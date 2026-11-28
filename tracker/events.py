@@ -312,7 +312,7 @@ def live_list(key: str) -> dict:
         import json as _json
         d = _json.loads(f.read_text())
         d = {k: [str(x).strip() for x in (d.get(k) or []) if str(x).strip()]
-             for k in ("youtube", "kick", "twitch", "tiktok", "exclude", "count", "india", "not_india", "import")}
+             for k in ("youtube", "kick", "twitch", "tiktok", "exclude", "count", "india", "not_india", "import", "fix")}
         print(f"Live list {key}: " + ", ".join(f"{k} {len(v)}" for k, v in d.items()))
     except Exception as e:
         print(f"Live list {key}: {str(e)[:120]}")
@@ -1975,6 +1975,12 @@ def run_fast_forever():
                 except Exception as e:
                     print(f"Tournament clean-up: {str(e)[:150]}")
                     store.kv_set("scene_fix_tours_err", {"error": str(e)[:200], "ts": int(time.time())})
+                try:                 # corrections the owner approved (28 Nov: FFWS final, CEGC 3 Nov)
+                    from tracker import scanfix
+                    scanfix.run_once()
+                except Exception as e:
+                    print(f"Corrections: {str(e)[:150]}")
+                    store.kv_set("fix_err", {"error": str(e)[:200], "ts": int(time.time())})
                 for ev in evs:       # streams missed by the counter, from the scan (off air, every 10 minutes)
                     try:
                         import_scan(ev["key"])

@@ -308,7 +308,7 @@ Copy `.env.example` to `.env`. Every setting is optional.
 | `EVENT_WEB_PORT` | `8092` | Website port |
 | `EVENT_PUBLIC_LINK`, `EVENT_TUNNEL_NAME`, `EVENT_PUBLIC_URL` | | Cloudflare tunnel and public address |
 | `AUTO_UPDATE`, `AUTO_UPDATE_MIN` | `true`, `10` | Self-update from GitHub |
-| `BACKUP_NIGHTLY`, `BACKUP_KEEP` | `true`, `3` | Nightly database backups |
+| `BACKUP_NIGHTLY`, `BACKUP_COPIES` | `true`, `2` | Nightly database backups (BACKUP_KEEP is no longer read) |
 | `PREDICT_OPEN_BMIC` | `1` | Whether the BMIC Predict & Win page is on (picks still lock at the set time) |
 | `TRACKER_DB` | `data/tracker.db` | Database location |
 
