@@ -51,6 +51,51 @@ def _where(cols: list, t0: int, t1: int):
 
 
 CHUNK = 1_000_000     # rows per CSV file (a big table becomes name_1.csv, name_2.csv ...)
+STEP = 100_000        # rowids per read
+
+
+class _Rows:
+    """A cursor stand-in: .description and the rows, read in short slices. One long read keeps the database log from
+    being reset for as long as it runs (28 Nov, the first weekly zip: a single read of the week ran for hours, the log
+    grew past 1.8 GB, and the checkpointer cut off every page read on the site every 2 minutes). Slices of a fraction
+    of a second each let the log reset between them."""
+
+    def __init__(self, description, rows):
+        self.description, self._rows = description, rows
+
+    def __iter__(self):
+        return iter(self._rows)
+
+
+def _by_rowid(c, t: str, wh) -> _Rows:
+    desc = c.execute(f"SELECT * FROM {t} LIMIT 0").description
+    lo, hi = c.execute(f"SELECT MIN(rowid), MAX(rowid) FROM {t}").fetchone()
+    cond, args = (f" AND ({wh[0]})", tuple(wh[1])) if wh else ("", ())
+
+    def gen():
+        if lo is None:
+            return
+        a = lo - 1
+        while a < hi:
+            yield from c.execute(f"SELECT * FROM {t} WHERE rowid > ? AND rowid <= ?{cond}", (a, a + STEP) + args).fetchall()
+            a += STEP
+    return _Rows(desc, gen())
+
+
+_SC_HOURLY = ("SELECT (ts/3600)*3600 AS hour, sid, game, MAX(viewers) AS peak, CAST(AVG(viewers) AS INTEGER) AS avg, "
+              "COUNT(*) AS readings FROM sc_samples WHERE ts >= ? AND ts < ? GROUP BY hour, sid, game")
+
+
+def _scan_hourly(c, t0: int, t1: int) -> _Rows:
+    """The live scan per channel per hour, one hour per read (the ts index makes each one quick)."""
+    desc = c.execute(_SC_HOURLY + " LIMIT 0", (0, 0)).description
+
+    def gen():
+        h = (t0 // 3600) * 3600
+        while h < t1:
+            yield from c.execute(_SC_HOURLY, (max(h, t0), min(h + 3600, t1))).fetchall()
+            h += 3600
+    return _Rows(desc, gen())
 
 
 def _csv(tmp: str, base: str, cur, ts_col=None) -> tuple:
@@ -104,14 +149,14 @@ def build(t0: int, t1: int, label: str) -> list:
         try:
             cols = [r[1] for r in c.execute(f"PRAGMA table_info({t})")]
             if t == "sc_samples":     # every stream every few minutes: hourly peak and average per channel
-                cur = c.execute("SELECT (ts/3600)*3600 AS hour, sid, game, MAX(viewers) AS peak, CAST(AVG(viewers) AS INTEGER) "
-                                "AS avg, COUNT(*) AS readings FROM sc_samples WHERE ts >= ? AND ts < ? GROUP BY hour, sid, game "
-                                "ORDER BY hour", (t0, t1))
-                names, n = _csv(tmp, "sc_samples_hourly", cur, "hour")
+                names, n = _csv(tmp, "sc_samples_hourly", _scan_hourly(c, t0, t1), "hour")
                 note = "live scan, per channel per hour: peak, average, readings"
             else:
                 wh = _where(cols, t0, t1)
-                cur = c.execute(f"SELECT * FROM {t}" + (f" WHERE {wh[0]}" if wh else ""), wh[1] if wh else ())
+                try:
+                    cur = _by_rowid(c, t, wh)
+                except sqlite3.OperationalError:             # a table without rowids: one read
+                    cur = c.execute(f"SELECT * FROM {t}" + (f" WHERE {wh[0]}" if wh else ""), wh[1] if wh else ())
                 names, n = _csv(tmp, t, cur, "ts" if "ts" in cols else None)
                 note = "rows in the period" if wh else "current state (no time column)"
             files += names
