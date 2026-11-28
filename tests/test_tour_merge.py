@@ -62,6 +62,16 @@ assert g["peak_today"] == 610000
 i = scene.tour_data("FFWS Global Finals 2026", "in")
 assert {"day": "2026-11-27", "peak": 462201} not in i["days"] and 610000 not in [p[1] for p in i["series"]]
 
+# no copy in memory (after a restart): the copy saved on disk, else one built in the background
+eventpage._cache.pop(K, None)
+eventpage._disk_load = lambda k: {"days": [{"date": "2026-11-03", "peak": 117225}]} if k == K else None
+assert scene._trk_history(K, now)[0] == {"2026-11-03": 117225}
+eventpage._disk_load = lambda k: None
+built = []
+eventpage._refresh = lambda k: (built.append(k), eventpage._REFRESHING.discard(k))
+assert scene._trk_history(K, now) == ({}, [])
+time.sleep(0.2)
+assert built == [K], built
 # its tracker not counting (broadcast over): off air on the page and in the live strip, as in the table
 events._MEMROWS[K] = (time.time() - 60, rows)
 g = scene.tour_data("FFWS Global Finals 2026", "global")
