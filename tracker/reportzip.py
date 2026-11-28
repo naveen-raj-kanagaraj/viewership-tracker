@@ -104,6 +104,8 @@ def _csv(tmp: str, base: str, cur, ts_col=None) -> tuple:
     tsi = header.index(ts_col) if ts_col in header else -1
     names, n, f, w = [], 0, None, None
     for r in cur:
+        if n % 100_000 == 0 and _free() < MIN_FREE:
+            raise RuntimeError(f"disk nearly full ({_free() / 1e9:.1f} GB free)")
         if n % CHUNK == 0:
             if f:
                 f.close()
@@ -128,6 +130,14 @@ def _csv(tmp: str, base: str, cur, ts_col=None) -> tuple:
         os.replace(os.path.join(tmp, names[0]), os.path.join(tmp, f"{base}_1.csv"))
         names[0] = f"{base}_1.csv"
     return names, n
+
+
+MIN_FREE = 3e9        # bytes: a table stops exporting below this (a full disk stops the tracker's own writes)
+
+
+def _free() -> float:
+    import shutil
+    return shutil.disk_usage(OUT).free
 
 
 def build(t0: int, t1: int, label: str) -> list:
@@ -162,6 +172,10 @@ def build(t0: int, t1: int, label: str) -> list:
             files += names
             readme.append(f"{', '.join(names)}: {n:,} rows, {note}")
         except Exception as e:
+            if "disk nearly full" in str(e):
+                c.close()
+                shutil.rmtree(tmp, ignore_errors=True)
+                raise                                    # not sent: tried again in 30 minutes
             readme.append(f"{t}: not exported ({str(e)[:100]})")
     c.close()
     with open(os.path.join(tmp, "README.txt"), "w") as f:
@@ -240,7 +254,7 @@ def due(now: float = None):
 
 def tick():
     """Called every minute: starts a due zip on its own thread (never two at once)."""
-    if _BUSY[0]:
+    if _BUSY[0] or _free() < 2 * MIN_FREE:
         return
     d = due()
     if not d:

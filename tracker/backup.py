@@ -24,17 +24,48 @@ def folder() -> str:
     return d
 
 
+MARGIN = 3e9          # bytes left free after a backup (the live database's log grows while it runs)
+
+
+def _clear_parts():
+    """Half-made copies (a backup stopped by a restart or a full disk) are of no use and can be as big as the database."""
+    for p in glob.glob(os.path.join(folder(), "*.part")):
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+
+
+def room() -> tuple:
+    """(free bytes, bytes a backup needs): the database and its log, plus a margin."""
+    import shutil
+    need = sum(os.path.getsize(f) for f in (store.DB_PATH, store.DB_PATH + "-wal") if os.path.exists(f)) + MARGIN
+    return shutil.disk_usage(folder()).free, need
+
+
 def make() -> str:
-    """One backup now. Returns its path."""
+    """One backup now. Returns its path. Refuses when the disk can't hold it: a full disk stops the tracker's own
+    writes (28 Nov: 3.8 GB free while a 6.4 GB copy was being made)."""
+    _clear_parts()
+    free, need = room()
+    if free < need:
+        raise RuntimeError(f"not enough disk: {free / 1e9:.1f} GB free, a backup needs {need / 1e9:.1f} GB")
     dest = os.path.join(folder(), f"tracker-{datetime.now().strftime('%Y-%m-%d')}.db")
     tmp = dest + ".part"
     src = sqlite3.connect(store.DB_PATH, timeout=30)
     out = sqlite3.connect(tmp)
     try:
-        src.backup(out, pages=4096, sleep=0.05)     # in chunks, so the live tracker is never blocked for long
-    finally:
+        # One step: one consistent read of the whole database. In pieces, every write the tracker made between two
+        # pieces (every 2 seconds) started the copy again from the first page, so it could run for hours. A reader
+        # never blocks the writers in WAL mode.
+        src.backup(out, pages=-1)
+    except BaseException:
         out.close()
         src.close()
+        _clear_parts()
+        raise
+    out.close()
+    src.close()
     os.replace(tmp, dest)
     try:                                       # the accounts (Sign in with Google), when there are any
         from tracker import auth
@@ -62,6 +93,8 @@ def start():
     """Nightly backup thread for the running tracker."""
     if os.getenv("BACKUP_NIGHTLY", "true").lower() != "true":
         return
+
+    _clear_parts()                       # left by a backup the last restart stopped
 
     def loop():
         while True:
