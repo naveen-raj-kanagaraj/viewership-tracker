@@ -603,6 +603,8 @@ def _health() -> dict:
         "chat_lang": _chat_lang(),
         "daily_csv": store.kv_get("ev_csv_last"),
         "report_zip": store.kv_get("report_zip_last"),
+        "minutely": dict(__import__("tracker.events", fromlist=["x"]).MINUTE),
+        "autoupdate": dict(__import__("tracker.autoupdate", fromlist=["x"]).LAST),
         "fixes": {"ffws_plan": store.kv_get(__import__("tracker.scanfix", fromlist=["x"]).PLAN),
                   "ffws_done": store.kv_get(__import__("tracker.scanfix", fromlist=["x"]).DONE),
                   "cegc": store.kv_get("fix_cegc_3nov_v1"), "error": store.kv_get("fix_err")},

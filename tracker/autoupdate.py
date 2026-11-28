@@ -121,6 +121,10 @@ def watchdog():
     threading.Thread(target=loop, daemon=True, name="watchdog").start()
 
 
+LAST = {}     # the last check and the last change (health page): live-list updates don't restart, so the running
+             # code's commit alone doesn't show them (28 Nov)
+
+
 def start():
     watchdog()
     if os.getenv("AUTO_UPDATE", "true").lower() != "true":
@@ -134,6 +138,9 @@ def start():
                 r = check_once()
                 if r != "up to date":
                     print(f"Auto-update: {r}", flush=True)
+                    LAST.update(changed=r, changed_ts=int(time.time()))
             except Exception as e:
-                print(f"Auto-update check failed: {str(e)[:160]}", flush=True)
+                r = f"failed: {str(e)[:160]}"
+                print(f"Auto-update check {r}", flush=True)
+            LAST.update(ts=int(time.time()), result=r[:200], every_min=every // 60)
     threading.Thread(target=loop, daemon=True).start()
