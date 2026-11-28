@@ -24,11 +24,13 @@ from datetime import datetime
 from tracker import events, store
 
 FFWS, FFWS_DAY, FFWS_TOUR = "lp-ffws-global-17ea", "2026-11-28", "FFWS Global Finals 2026"
-PLAN, DONE = "fix_ffws_final_plan", "fix_ffws_final_v1"
+PLAN, DONE = "fix_ffws_final_plan2", "fix_ffws_final_v1"
 CEGC_FLAG = "fix_cegc_3nov_v1"
 NEAR = 90            # a tracker reading this close (s): the tracker counted that stream then
-JOIN = 600           # scan readings further apart than this are not joined
-EDGE = 150           # a reading counts this long before the first / after the last
+JOIN = 1500          # scan readings up to this far apart are joined in a line (the scan saved every 20 minutes
+                     # during the final: plan 1 joined only under 10 minutes and counted each reading for 2.5 minutes,
+                     # so the added viewers came and went and made a peak at 9:21 PM that wasn't there)
+EDGE = 600           # a reading counts this long before the first / after the last (half a scan apart)
 
 
 def _value(pts: list, xs: list, t: float) -> int:
@@ -79,9 +81,9 @@ def plan(key: str = None, day: str = None, tour: str = None) -> dict:
                 if not spans:
                     cand.append({"sid": sid, "name": name, "ok": False, "why": "no video of the event"})
                     continue
-                for s0, s1 in spans:                 # the video's own time (a little either side, for the line's ends)
+                for s0, s1 in spans:                 # the readings while the scan saw that video
                     pts += c.execute("SELECT ts, MAX(viewers) FROM sc_samples WHERE sid=? AND ts BETWEEN ? AND ? AND viewers>0 "
-                                     "GROUP BY ts", (sid, s0 - EDGE, s1 + EDGE)).fetchall()
+                                     "GROUP BY ts", (sid, s0, s1)).fetchall()
                 cid = sid[3:]
             else:
                 cid = ""
@@ -105,6 +107,9 @@ def plan(key: str = None, day: str = None, tour: str = None) -> dict:
                 "SELECT s.ts FROM ev_samples s JOIN ev_streams e ON e.event=s.event AND e.vid=s.vid WHERE s.event=? AND "
                 "s.ts BETWEEN ? AND ? AND s.viewers>0 AND (s.vid=? OR (?<>'' AND e.channel_id=?))",
                 (key, b0 - 300, b1 + 300, vid, cid, cid))})
+            if have:                                 # the tracker counted it: its own readings stand, nothing added
+                cand.append({"sid": sid, "name": name, "ok": False, "why": f"counted by the tracker ({len(have)} readings)"})
+                continue
             title = ctitle or ""
             kind = events.kind_of(ev, {"vid": vid, "channel": name, "channel_id": cid, "title": title})
             cand.append({"sid": sid, "name": name, "vid": vid, "cid": cid, "title": title, "kind": kind, "ok": True,
@@ -140,7 +145,7 @@ def plan(key: str = None, day: str = None, tour: str = None) -> dict:
            "added": sorted(({"sid": x["sid"], "name": x["name"], "kind": x["kind"], "readings": len(x["pts"]),
                              "max_added": added[x["sid"]], "tracker_had": len(x["have"])} for x in ok if added[x["sid"]]),
                            key=lambda z: -z["max_added"]),
-           "left_out": [{"sid": x["sid"], "name": x["name"], "why": x["why"]} for x in cand if not x["ok"]][:40],
+           "left_out": [{"sid": x["sid"], "name": x["name"], "why": x["why"]} for x in cand if not x["ok"]][:60],
            "made": int(time.time())}
     return {"summary": out, "rows": new, "ok": [x for x in ok if added[x["sid"]]], "after": after}
 
