@@ -108,20 +108,33 @@ def data(key: str = None) -> dict:
     with _cache_lock:
         hit = _cache.get(ev["key"])
         if hit and time.time() - hit[0] < (6 if hit[1].get("official_live") else 30):   # live numbers come from memory (_overlay)
-            return {**hit[1], "now": time.time()}
+            return _settled({**hit[1], "now": time.time()}, ev["key"])
         if hit:                                  # any copy, however old: answer now, rebuild in the background (26 Nov,
             if ev["key"] not in _REFRESHING:     # PMGC Day 1: a 5-minute-old copy made every request rebuild the stats
                 _REFRESHING.add(ev["key"])       # itself, each one waiting on the database, and the site stopped loading)
                 threading.Thread(target=_refresh, args=(ev["key"],), daemon=True).start()
-            return {**hit[1], "now": time.time()}
+            return _settled({**hit[1], "now": time.time()}, ev["key"])
         disk = _disk_load(ev["key"])             # after a restart: the copy saved on disk, while the first build runs
         if disk:                                 # (27 Nov: a cold build took minutes and the PMGC page was blank)
             _cache[ev["key"]] = (0, disk)
             if ev["key"] not in _REFRESHING:
                 _REFRESHING.add(ev["key"])
                 threading.Thread(target=_refresh, args=(ev["key"],), daemon=True).start()
-            return {**disk, "now": time.time()}
+            return _settled({**disk, "now": time.time()}, ev["key"])
     return _build(ev)
+
+
+def _settled(d: dict, key: str) -> dict:
+    """A copy built while the broadcast was on, served after it ended because its rebuild is slow or keeps failing,
+    never shows the broadcast as live (28 Nov: the FFWS page showed 12 streams 'live' with the same numbers for two
+    hours after the final, while the rebuild was cut off every 2 minutes). Live means readings in the last 10 minutes,
+    or the live counter's memory now."""
+    if not d.get("official_live") or time.time() - (d.get("updated") or 0) < 600:
+        return d
+    mt = events._MEMT.get(key)
+    if mt and time.time() - mt[-1][0] < 20:
+        return d
+    return {**d, "official_live": False, "live": [], "wp_tail": {}}
 
 
 _REFRESHING = set()

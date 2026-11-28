@@ -26,6 +26,7 @@ _tl = threading.local()
 
 HOLDER = {}          # who holds the write lock right now (health page)
 INTERRUPT_PAGES = int(os.getenv("WAL_INTERRUPT_PAGES", "375000"))
+CALM_SEC = 1800      # after interrupting the readers didn't free the log: wait this long before interrupting again
 
 
 def write_slices(sql: str, rows, n: int = 1000):
@@ -214,7 +215,7 @@ def checkpointer(every: int = 30):
         import time as _t
         c = sqlite3.connect(DB_PATH, check_same_thread=False, isolation_level=None)
         c.execute("PRAGMA busy_timeout=200")
-        n, fails = 0, 0
+        n, fails, calm = 0, 0, 0
         while True:
             t0 = _t.time()
             try:
@@ -222,7 +223,7 @@ def checkpointer(every: int = 30):
                 n += 1
                 tr = None
                 big = log > 250000                # ~1 GB
-                if fails >= 2 and n % 4 == 0 and log > INTERRUPT_PAGES:   # only when the log is over ~1.5 GB: interrupting
+                if fails >= 2 and n % 4 == 0 and log > INTERRUPT_PAGES and t0 >= calm:   # log over ~1.5 GB: interrupting
                     # also kills long background jobs (22 Nov: rankings hadn't finished in 51 hours)
                     # Two resets in a row found readers in the way (a page read running for minutes or a cursor left
                     # half-read keeps an old snapshot). Stop them: interrupt every read connection's running query
@@ -251,6 +252,11 @@ def checkpointer(every: int = 30):
                         tr = c.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
                         c.execute("PRAGMA busy_timeout=200")
                     print(f"WAL checkpoint: readers interrupted, reset {'done' if tr and not tr[0] else 'busy'}")
+                    if not (tr and not tr[0]):
+                        # Still busy: what holds the log is a read the checkpointer can't stop (a long background
+                        # job). Interrupting again cuts off every page read and holds the writes ~15 s for nothing
+                        # (28 Nov: every 2 minutes for hours during the weekly zip; the FFWS page never rebuilt).
+                        calm = t0 + CALM_SEC
                 elif (n % 4 == 0 and not big) or (big and n % 30 == 0):
                     # Reset the file with the tracker's writes held. Normally there is little to copy, so 2 s is plenty.
                     # When it has grown (a long read kept it from resetting), wait up to 20 s every 10 minutes for the

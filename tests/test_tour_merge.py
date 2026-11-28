@@ -62,6 +62,27 @@ assert g["peak_today"] == 610000
 i = scene.tour_data("FFWS Global Finals 2026", "in")
 assert {"day": "2026-11-27", "peak": 462201} not in i["days"] and 610000 not in [p[1] for p in i["series"]]
 
+# its tracker not counting (broadcast over): off air on the page and in the live strip, as in the table
+events._MEMROWS[K] = (time.time() - 60, rows)
+g = scene.tour_data("FFWS Global Finals 2026", "global")
+assert g["now"] == 0 and g["live_count"] == 0 and g["live"] == [] and g["peak"] == 633000, (g["now"], g["live_count"])
+tours = {"FFWS Global Finals 2026": {"name": "FFWS Global Finals 2026", "games": {"Free Fire": 1}, "viewers": 194,
+                                     "streams": [{"sid": "yt:UCzz9", "name": "x", "viewers": 194}]}}
+scene.tour_show = lambda *a: True
+assert scene._tour_list(tours, "global") == []
+events._MEMROWS[K] = (time.time(), rows)
+lst = scene._tour_list(tours, "global")
+assert len(lst) == 1 and lst[0]["viewers"] == 159600 and lst[0]["streams"] == 4, lst
+# a stale copy of the tracker page (its rebuild cut off) never shows live after the broadcast
+from tracker import eventpage as ep
+old = {"official_live": True, "updated": time.time() - 7200, "live": [{"vid": "v9"}], "peak": 1}
+events._MEMT.pop(K, None)
+assert ep._settled(dict(old), K)["official_live"] is False and ep._settled(dict(old), K)["live"] == []
+assert ep._settled(dict(old, updated=time.time() - 30), K)["official_live"] is True          # readings a moment ago
+events._MEMT[K] = [(time.time(), 1, 1, 1, 0, 0)]
+assert ep._settled(dict(old), K)["official_live"] is True                                   # counting right now
+events._MEMT.pop(K, None)
+
 # a TikTok stream counts when the site's tournament matcher puts its title on the event
 ev = {"key": K, "match": ["ffws global finals 2026"], "videos": [], "excluded": [], "tour": "FFWS Global Finals 2026"}
 scene.tournament = lambda t, g="": "FFWS Global Finals 2026" if "ffws" in t.lower() else None

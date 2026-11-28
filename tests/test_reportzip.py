@@ -26,6 +26,18 @@ rows = z.read("ev_ticks.csv").decode().strip().splitlines()
 assert len(rows) == 2 and rows[0].startswith("time_ist,event,ts"), rows        # the old tick is outside the week
 hr = z.read("sc_samples_hourly.csv").decode().strip().splitlines()
 assert 2 <= len(hr) <= 3, hr
+assert sum(int(r.split(",")[-1]) for r in hr[1:]) == 30, hr                       # every reading, each hour once
+# read in short slices (28 Nov: one long read held the database log for hours): same files, slice by slice
+with store._lock:
+    c = store.conn()
+    c.executemany("INSERT INTO ev_ticks VALUES ('ffws',?,?,1,1,0,0)", [(now - 500 - i, i) for i in range(40)])
+    c.commit()
+reportzip.STEP = 7
+z2 = zipfile.ZipFile(reportzip.build(now - 7 * 86400, now + 60, "test-week-2")[0])
+r2 = z2.read("ev_ticks.csv").decode().strip().splitlines()
+assert len(r2) == 42 and sorted(r2[1:])[-1] == sorted(rows[1:] + r2[1:])[-1], len(r2)
+assert z2.read("sc_samples_hourly.csv") == z.read("sc_samples_hourly.csv")
+reportzip.STEP = 100_000
 # due: Sunday 00:05 IST -> weekly; 1st of the month 00:05 IST -> monthly first
 sun = datetime(2026, 11, 29, 0, 5, tzinfo=reportzip.IST).timestamp()
 d = reportzip.due(sun)

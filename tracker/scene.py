@@ -3709,6 +3709,9 @@ def tour_data(name: str, region: str = "global") -> dict:
             live = merged
             nowv = sum(x["viewers"] for x in live)
             pk = max(pk or 0, nowv)
+        else:                                    # its tracker isn't counting: the broadcast is over (or not started),
+            live, nowv = [], 0                   # as in the esports table (28 Nov: after the FFWS final this page had
+                                                 # 8 leftover streams 'live', the table 0 and the tracker 12)
         if peak_ok and (ev.get("peak") or 0) > (pk or 0):
             pk, tot = ev["peak"], (ev["peak"], ev.get("peak_at")) + tuple(tot[2:] if tot else (None, None, None))
         if peak_ok:                              # peak by day and today's line as on the tracker's page
@@ -3752,6 +3755,8 @@ def _tour_list(tours: dict, region: str) -> list:
         st = sorted(t["streams"], key=lambda s_: -s_["viewers"])
         e = _tour_tracker(t["name"], region)
         merged = _trk_merge(e, region, st)[0] if e else None
+        if e and merged is None:                 # it has a tracker and the tracker isn't counting: off air
+            continue
         if merged is not None:                   # the tracker's streams and count, as on the tournament page
             st = merged
             t = {**t, "viewers": sum(x["viewers"] for x in st)}
