@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS yt_videos (vid TEXT PRIMARY KEY, sid TEXT, ts INTEGER
     comments INTEGER, secs INTEGER, live INTEGER, approx INTEGER, updated INTEGER);
 CREATE TABLE IF NOT EXISTS sc_tour_ch (tour TEXT, sid TEXT, day TEXT, peak INTEGER, peak_at INTEGER, mins REAL,
     hw REAL, india INTEGER, title TEXT, PRIMARY KEY (tour, sid, day));
+CREATE TABLE IF NOT EXISTS sc_daily (day TEXT, sid TEXT, game TEXT, peak INTEGER, peak_at INTEGER, mins REAL, hw REAL,
+    PRIMARY KEY (day, sid, game));
 CREATE TABLE IF NOT EXISTS sc_reg (ts INTEGER, region TEXT, game TEXT, viewers INTEGER, streams INTEGER, PRIMARY KEY (region, game, ts));
 CREATE TABLE IF NOT EXISTS sc_tour (tour TEXT, region TEXT, peak INTEGER, peak_at INTEGER, first_ts INTEGER, last_ts INTEGER,
     hw REAL, PRIMARY KEY (tour, region));""")
@@ -49,6 +51,8 @@ for m in range(0, 61, 20):                       # scan readings every 20 minute
         c.execute("INSERT INTO sc_samples VALUES (?,?,?,?)", (t0 + m * 60, sid, v + (m * 10 if sid == "tiktok:ffesportsbr" else 0), "Free Fire"))
 for m in range(-360, 60, 3):                     # othman: live all evening, 20 minutes of it on FFWS
     c.execute("INSERT INTO sc_samples VALUES (?,?,?,?)", (t0 + m * 60, "kick:othman", 8000, "Free Fire"))
+for sid, mins in (("kick:othman", 420), ("tiktok:ffesportsbr", 70), ("tiktok:ffesportsvn", 64)):   # the scan's minutes that day
+    c.execute("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", (D, sid, "Free Fire", 1, t0, mins, 0))
 c.execute("INSERT INTO sc_vstreams VALUES ('vr','yt:UCrit',?,?,7000,?,0,1)", (t0 + 1800, t0 + 3600, t0 + 1800))
 c.execute("INSERT INTO yt_videos (vid, sid, title) VALUES ('vr','yt:UCrit','FFWS GLOBAL FINALS 2026 WATCH PARTY')")
 c.commit()

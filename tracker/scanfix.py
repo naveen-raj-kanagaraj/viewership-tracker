@@ -24,7 +24,7 @@ from datetime import datetime
 from tracker import events, store
 
 FFWS, FFWS_DAY, FFWS_TOUR = "lp-ffws-global-17ea", "2026-11-28", "FFWS Global Finals 2026"
-PLAN, DONE = "fix_ffws_final_plan2", "fix_ffws_final_v1"
+PLAN, DONE = "fix_ffws_final_plan3", "fix_ffws_final_v1"
 CEGC_FLAG = "fix_cegc_3nov_v1"
 NEAR = 90            # a tracker reading this close (s): the tracker counted that stream then
 JOIN = 1500          # scan readings up to this far apart are joined in a line (the scan saved every 20 minutes
@@ -58,7 +58,6 @@ def plan(key: str = None, day: str = None, tour: str = None) -> dict:
     if not ev or not win:
         return {"error": "no such event or broadcast day"}
     _, b0, b1 = win[0]
-    d0 = int(datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=events.REPORT_TZ).timestamp())
     with store.reading():
         c = events._db()
         chans = c.execute("""SELECT t.sid, t.peak, t.mins, t.title, ch.name FROM sc_tour_ch t
@@ -91,11 +90,12 @@ def plan(key: str = None, day: str = None, tour: str = None) -> dict:
                 if not events.relevant(ev, s):
                     cand.append({"sid": sid, "name": name, "ok": False, "why": "the tracker's rules turn it away"})
                     continue
-                allday = [r[0] for r in c.execute("SELECT DISTINCT ts FROM sc_samples WHERE sid=? AND ts BETWEEN ? AND ? AND "
-                                                  "viewers>0 ORDER BY ts", (sid, d0, d0 + 86400))]
-                live_min = sum(b - a for a, b in zip(allday, allday[1:]) if b - a <= JOIN) / 60
-                if live_min > 1.5 * (mins or 0) + 15:      # live much longer that day than the scan had it on the event
-                    cand.append({"sid": sid, "name": name, "ok": False, "why": f"live {round(live_min)} min that day, "
+                # live much longer that day than the scan had it on the event: it streamed other things too. Both in
+                # the scan's own minutes (sc_daily and sc_tour_ch count the same way; plan 2 compared them with
+                # minutes from the readings, which during the final were 20 minutes apart, and left everyone out)
+                day_min = c.execute("SELECT COALESCE(SUM(mins), 0) FROM sc_daily WHERE sid=? AND day=?", (sid, day)).fetchone()[0]
+                if day_min > 1.5 * (mins or 0) + 15:
+                    cand.append({"sid": sid, "name": name, "ok": False, "why": f"live {round(day_min)} min that day, "
                                  f"{round(mins or 0)} min of it on the event: other streams too"})
                     continue
                 pts = c.execute("SELECT ts, MAX(viewers) FROM sc_samples WHERE sid=? AND ts BETWEEN ? AND ? AND viewers>0 "
