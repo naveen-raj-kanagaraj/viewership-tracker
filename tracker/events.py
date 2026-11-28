@@ -1949,6 +1949,9 @@ def fast_healthy() -> bool:
     return time.time() - _FASTSTATE["ok_ts"] < max(FAST_SEC * 2 ** _FASTSTATE.get("slow", 0) * 5, 20)
 
 
+MINUTE = {}      # the minutely loop: when it last started, which step it is on (health page)
+
+
 def run_fast_forever():
     """Background thread: live counters for every active event."""
     repair_once()
@@ -1956,6 +1959,7 @@ def run_fast_forever():
 
     def minutely():   # alerts and the 10-minute data export run on their own thread so they never delay a count
         while True:
+            MINUTE.update(ts=int(time.time()), step="start")
             try:
                 from tracker import eventlog, dataexport
                 try:
@@ -1975,22 +1979,26 @@ def run_fast_forever():
                 except Exception as e:
                     print(f"Tournament clean-up: {str(e)[:150]}")
                     store.kv_set("scene_fix_tours_err", {"error": str(e)[:200], "ts": int(time.time())})
+                MINUTE["step"] = "corrections"
                 try:                 # corrections the owner approved (28 Nov: FFWS final, CEGC 3 Nov)
                     from tracker import scanfix
                     scanfix.run_once()
                 except Exception as e:
                     print(f"Corrections: {str(e)[:150]}")
                     store.kv_set("fix_err", {"error": str(e)[:200], "ts": int(time.time())})
+                MINUTE["step"] = "import_scan"
                 for ev in evs:       # streams missed by the counter, from the scan (off air, every 10 minutes)
                     try:
                         import_scan(ev["key"])
                     except Exception as e:
                         print(f"Import {ev.get('key')}: {str(e)[:150]}")
+                MINUTE["step"] = "day CSV"
                 for ev in evs:       # the daily CSV first: it is quick and must not wait behind the slower jobs
                     try:
                         eventlog.send_day_csv(ev)
                     except Exception as e:
                         print(f"Event log {ev.get('key')} send_day_csv: {str(e)[:150]}")
+                MINUTE["step"] = "event checks"
                 for ev in evs:
                     if ev.get("active"):
                         for f in (eventlog.check, eventlog.check_roster, dataexport.tick):
@@ -2000,6 +2008,7 @@ def run_fast_forever():
                                 print(f"Event log {ev.get('key')} {f.__name__}: {str(e)[:150]}")
             except Exception as e:
                 print(f"Event log failed: {str(e)[:150]}")
+            MINUTE.update(step="sleep", done=int(time.time()))
             time.sleep(60)
     threading.Thread(target=minutely, daemon=True).start()
     while True:
