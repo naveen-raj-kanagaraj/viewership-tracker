@@ -31,18 +31,22 @@ t0 = int(datetime(2026, 11, 28, 20, 0, tzinfo=events.REPORT_TZ).timestamp())
 for i in range(0, 3600, 2):                      # one hour of 2-second totals: official 500,000, watch 300,000
     c.execute("INSERT INTO ev_ticks VALUES (?,?,?,?,?,?,?)", (K, t0 + i, 800000 + i, 2, 500000, 300000 + i, 0))
 c.execute("INSERT INTO ev_streams VALUES (?,?,?,?,?,?,?,?,?,?)", (K, "tiktok:ffesportsvn", "Free Fire Esports VN", "", "FFWS", "official", t0, t0, 3464, t0))
-c.execute("INSERT INTO ev_samples VALUES (?,?,?,?)", (K, t0 + 3000, "tiktok:ffesportsvn", 3464))   # the tracker saw VN once
+c.execute("INSERT INTO ev_samples VALUES (?,?,?,?)", (K, t0 + 5000, "tiktok:ffesportsvn", 3464))   # VN once, after the broadcast
+c.execute("INSERT INTO ev_streams VALUES (?,?,?,?,?,?,?,?,?,?)", (K, "kick:nonstop", "nonstop", "", "FFWS WP", "watch party", t0, t0, 2000, t0))
+for i in range(0, 1800, 30):                     # nonstop: counted by the tracker for half the hour
+    c.execute("INSERT INTO ev_samples VALUES (?,?,?,?)", (K, t0 + i, "kick:nonstop", 2000))
 chans = [("tiktok:ffesportsbr", "Free Fire Esports BR", "FFWS | GLOBAL FINALS | FINAL", 60),
          ("tiktok:ffesportsvn", "Free Fire Esports VN", "CHUNG KET FFWS GF 2026", 60),
          ("tiktok:jotinhaa", "Jotinha", "ranked free fire ffws", 60),              # playing: the tracker's rules say no
          ("kick:othman", "othman", "FFWS watch", 20),                              # live all day, 20 min of it on FFWS
-         ("yt:UCrit", "Ritik", "", 60)]
+         ("yt:UCrit", "Ritik", "", 60), ("kick:nonstop", "nonstop", "FFWS WP", 60)]
 for sid, name, title, mins in chans:
     c.execute("INSERT INTO sc_channels (sid, platform, name, title) VALUES (?,?,?,?)", (sid, sid.split(':')[0], name, title))
     c.execute("INSERT INTO sc_tour_ch VALUES (?,?,?,?,?,?,?,?,?)", (T, sid, D, 20000, t0, mins, 0, 0, title))
-for m in range(0, 61, 3):                        # scan readings every 3 minutes
-    for sid, v in (("tiktok:ffesportsbr", 20000), ("tiktok:ffesportsvn", 25000), ("tiktok:jotinhaa", 3000), ("yt:UCrit", 7000)):
-        c.execute("INSERT INTO sc_samples VALUES (?,?,?,?)", (t0 + m * 60, sid, v, "Free Fire"))
+for m in range(0, 61, 20):                       # scan readings every 20 minutes (as during the final)
+    for sid, v in (("tiktok:ffesportsbr", 20000), ("tiktok:ffesportsvn", 25000), ("tiktok:jotinhaa", 3000), ("yt:UCrit", 7000),
+                   ("kick:nonstop", 2500)):
+        c.execute("INSERT INTO sc_samples VALUES (?,?,?,?)", (t0 + m * 60, sid, v + (m * 10 if sid == "tiktok:ffesportsbr" else 0), "Free Fire"))
 for m in range(-360, 60, 3):                     # othman: live all evening, 20 minutes of it on FFWS
     c.execute("INSERT INTO sc_samples VALUES (?,?,?,?)", (t0 + m * 60, "kick:othman", 8000, "Free Fire"))
 c.execute("INSERT INTO sc_vstreams VALUES ('vr','yt:UCrit',?,?,7000,?,0,1)", (t0 + 1800, t0 + 3600, t0 + 1800))
@@ -55,29 +59,31 @@ added = {a["sid"]: a for a in s["added"]}
 assert set(added) == {"tiktok:ffesportsbr", "tiktok:ffesportsvn", "yt:UCrit"}, s
 assert added["tiktok:ffesportsbr"]["kind"] == "official" and added["yt:UCrit"]["kind"] == "watch party"
 why = {x["sid"]: x["why"] for x in s["left_out"]}
-assert "rules" in why["tiktok:jotinhaa"] and "other streams" in why["kick:othman"], why
+assert "rules" in why["tiktok:jotinhaa"] and "other streams" in why["kick:othman"] and "counted by the tracker" in why["kick:nonstop"], why
+# joined across the 20-minute gaps: BR 20,200 at 20 min, 20,400 at 40 min, so 20,300 at 30 min
+assert scanfix._value([(0, 20200), (1200, 20400)], [0, 1200], 600) == 20300
 assert s["peak_before"] == 800000 + 3598
 # at the last tick: BR 20,000 + VN 25,000 (the tracker's one VN reading is 598 s earlier) + Ritik 7,000
-assert s["peak_after"] == 800000 + 3598 + 52000, s["peak_after"]
+assert s["peak_after"] == 800000 + 3598 + 20599 + 25000 + 7000, s["peak_after"]
 # nothing changed until the live list says apply
 assert c.execute("SELECT MAX(total) FROM ev_ticks WHERE event=?", (K,)).fetchone()[0] == 803598
 scanfix.run_once()
-assert store.kv_get(scanfix.PLAN)["peak_after"] == 855598 and not store.kv_get(scanfix.DONE)
+assert store.kv_get(scanfix.PLAN)["peak_after"] == 856197 and not store.kv_get(scanfix.DONE)
 assert c.execute("SELECT MAX(total) FROM ev_ticks WHERE event=?", (K,)).fetchone()[0] == 803598
 events._LL[K] = (time.time() + 1e9, 0, {"fix": ["apply-1"]})
 scanfix.run_once()
 r = store.kv_get(scanfix.DONE)
-assert r and r["peak_after"] == 855598, r
+assert r and r["peak_after"] == 856197, r
 row = c.execute("SELECT total, live, official, watch FROM ev_ticks WHERE event=? AND ts=?", (K, t0 + 3598)).fetchone()
-assert tuple(row) == (855598, 5, 545000, 310598), tuple(row)
-row = c.execute("SELECT total FROM ev_ticks WHERE event=? AND ts=?", (K, t0 + 3000)).fetchone()   # VN counted by the tracker then
-assert row[0] == 803000 + 20000 + 7000, row[0]
-assert c.execute("SELECT kind, peak FROM ev_streams WHERE event=? AND vid='tiktok:ffesportsbr'", (K,)).fetchone()[:] == ("official", 20000)
+assert tuple(row) == (856197, 5, 545599, 310598), tuple(row)
+row = c.execute("SELECT total FROM ev_ticks WHERE event=? AND ts=?", (K, t0 + 600)).fetchone()   # 10 min in, before Ritik's video
+assert row[0] == 800600 + 20100 + 25000, row[0]
+assert c.execute("SELECT kind, peak FROM ev_streams WHERE event=? AND vid='tiktok:ffesportsbr'", (K,)).fetchone()[:] == ("official", 20600)
 assert c.execute("SELECT channel_id FROM ev_streams WHERE event=? AND vid='vr'", (K,)).fetchone()[0] == "UCrit"
 pb = store.kv_get(f"event_peak_break:{K}")
-assert pb["total"] == 855598 and {x["vid"] for x in pb["streams"]} >= {"tiktok:ffesportsbr", "vr"}, pb
+assert pb["total"] == 856197 and {x["vid"] for x in pb["streams"]} >= {"tiktok:ffesportsbr", "vr"}, pb
 scanfix.run_once()                               # once only
-assert c.execute("SELECT MAX(total) FROM ev_ticks WHERE event=?", (K,)).fetchone()[0] == 855598
+assert c.execute("SELECT MAX(total) FROM ev_ticks WHERE event=?", (K,)).fetchone()[0] == 856197
 
 # CEGC 3 Nov: worldwide readings above the tracker's total at the same moment come down to it
 g0 = int(datetime(2026, 11, 3, 15, 0, tzinfo=events.REPORT_TZ).timestamp())
