@@ -1,0 +1,255 @@
+"""One-time corrections the owner approved (28 Nov 2026), run once from the minutely loop.
+
+FFWS Global Finals 2026, final day (28 Nov IST): the tracker missed streams the site-wide scan filed under the event
+(TikTok accounts the old TikTok rule turned away: Free Fire Esports BR, Garena Free Fire Brasil, Garena Free Fire VN,
+most of Free Fire Esports VN; a few YouTube streams). For every 2-second total of that broadcast, each missed stream's
+viewers (the scan's readings, joined in a straight line when under 10 minutes apart) are added where the tracker had
+no reading of that stream, and the stream is added to the tracker's lists. The tracker page, the tournament page and
+the esports table then show one peak.
+  Two steps, so the numbers can be checked before anything changes: the plan (what would be added, peak before and
+  after) is saved first (kv fix_ffws_final_plan, on /api/health); it is applied only when the event's live list says
+  "fix": ["apply-1"] (a live-list commit, no restart).
+  A stream counts only if the tracker's own rules accept it (events.relevant with its title then) and only for the time
+  it was on the event: a YouTube video whose title names it (sc_vstreams), elsewhere only when the channel's readings
+  that day span about the time the scan had it under the event (else it streamed other things too: left out).
+
+CEGC 2026, 3 Nov: the worldwide totals still had the Portuguese channel the tracker dropped that day (125,648 at the
+peak vs the tracker's 117,225); that day's per-stream readings are gone, so each worldwide reading of that day is
+capped at the tracker's total at the same moment.
+"""
+import bisect
+import time
+from datetime import datetime
+
+from tracker import events, store
+
+FFWS, FFWS_DAY, FFWS_TOUR = "lp-ffws-global-17ea", "2026-11-28", "FFWS Global Finals 2026"
+PLAN, DONE = "fix_ffws_final_plan", "fix_ffws_final_v1"
+CEGC_FLAG = "fix_cegc_3nov_v1"
+NEAR = 90            # a tracker reading this close (s): the tracker counted that stream then
+JOIN = 600           # scan readings further apart than this are not joined
+EDGE = 150           # a reading counts this long before the first / after the last
+
+
+def _value(pts: list, xs: list, t: float) -> int:
+    i = bisect.bisect_right(xs, t)
+    a = pts[i - 1] if i > 0 else None
+    b = pts[i] if i < len(pts) else None
+    if a and b and b[0] - a[0] <= JOIN:
+        return int(a[1] + (b[1] - a[1]) * (t - a[0]) / ((b[0] - a[0]) or 1))
+    if a and t - a[0] <= EDGE:
+        return int(a[1])
+    if b and b[0] - t <= EDGE:
+        return int(b[1])
+    return 0
+
+
+def _near(have: list, t: float) -> bool:
+    i = bisect.bisect_left(have, t - NEAR)
+    return i < len(have) and have[i] <= t + NEAR
+
+
+def plan(key: str = None, day: str = None, tour: str = None) -> dict:
+    key, day, tour = key or FFWS, day or FFWS_DAY, tour or FFWS_TOUR
+    ev = events.get(key)
+    win = [w for w in events.broadcast_windows(key) if w[0] == day] if ev else []
+    if not ev or not win:
+        return {"error": "no such event or broadcast day"}
+    _, b0, b1 = win[0]
+    d0 = int(datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=events.REPORT_TZ).timestamp())
+    with store.reading():
+        c = events._db()
+        chans = c.execute("""SELECT t.sid, t.peak, t.mins, t.title, ch.name FROM sc_tour_ch t
+                             LEFT JOIN sc_channels ch ON ch.sid=t.sid WHERE t.tour=? AND t.day=? ORDER BY t.peak DESC""",
+                          (tour, day)).fetchall()
+        cand = []
+        for sid, cpk, mins, ctitle, name in chans:
+            name = name or sid.split(":", 1)[1]
+            plat = sid.split(":", 1)[0]
+            pts, vid, why = [], sid.lower(), ""
+            if plat == "yt":
+                vid, spans = None, []
+                for v, f0, f1 in c.execute("SELECT vid, first_ts, last_ts FROM sc_vstreams WHERE sid=? AND first_ts<=? AND last_ts>=?",
+                                           (sid, b1, b0)):
+                    r = c.execute("SELECT title FROM yt_videos WHERE vid=?", (v,)).fetchone()
+                    ti = (r and r[0]) or ctitle or ""
+                    if events.relevant(ev, {"vid": v, "channel": name, "channel_id": sid[3:], "title": ti}):
+                        spans.append((max(f0, b0 - JOIN), min(f1, b1 + JOIN)))
+                        vid = vid or v
+                if not spans:
+                    cand.append({"sid": sid, "name": name, "ok": False, "why": "no video of the event"})
+                    continue
+                for s0, s1 in spans:                 # the video's own time (a little either side, for the line's ends)
+                    pts += c.execute("SELECT ts, MAX(viewers) FROM sc_samples WHERE sid=? AND ts BETWEEN ? AND ? AND viewers>0 "
+                                     "GROUP BY ts", (sid, s0 - EDGE, s1 + EDGE)).fetchall()
+                cid = sid[3:]
+            else:
+                cid = ""
+                s = {"vid": vid, "channel": name, "channel_id": "", "title": ctitle or ""}
+                if not events.relevant(ev, s):
+                    cand.append({"sid": sid, "name": name, "ok": False, "why": "the tracker's rules turn it away"})
+                    continue
+                allday = [r[0] for r in c.execute("SELECT DISTINCT ts FROM sc_samples WHERE sid=? AND ts BETWEEN ? AND ? AND "
+                                                  "viewers>0 ORDER BY ts", (sid, d0, d0 + 86400))]
+                live_min = sum(b - a for a, b in zip(allday, allday[1:]) if b - a <= JOIN) / 60
+                if live_min > 1.5 * (mins or 0) + 15:      # live much longer that day than the scan had it on the event
+                    cand.append({"sid": sid, "name": name, "ok": False, "why": f"live {round(live_min)} min that day, "
+                                 f"{round(mins or 0)} min of it on the event: other streams too"})
+                    continue
+                pts = c.execute("SELECT ts, MAX(viewers) FROM sc_samples WHERE sid=? AND ts BETWEEN ? AND ? AND viewers>0 "
+                                "GROUP BY ts", (sid, b0 - JOIN, b1 + JOIN)).fetchall()
+            pts = sorted({(int(a), int(b)) for a, b in pts})
+            if not pts:
+                continue
+            have = sorted({r[0] for r in c.execute(
+                "SELECT s.ts FROM ev_samples s JOIN ev_streams e ON e.event=s.event AND e.vid=s.vid WHERE s.event=? AND "
+                "s.ts BETWEEN ? AND ? AND s.viewers>0 AND (s.vid=? OR (?<>'' AND e.channel_id=?))",
+                (key, b0 - 300, b1 + 300, vid, cid, cid))})
+            title = ctitle or ""
+            kind = events.kind_of(ev, {"vid": vid, "channel": name, "channel_id": cid, "title": title})
+            cand.append({"sid": sid, "name": name, "vid": vid, "cid": cid, "title": title, "kind": kind, "ok": True,
+                         "pts": pts, "have": have})
+        ticks = c.execute("SELECT ts, total, live, official, watch, community FROM ev_ticks WHERE event=? AND ts BETWEEN ? AND ? "
+                          "ORDER BY ts", (key, b0, b1)).fetchall()
+    ok = [x for x in cand if x["ok"]]
+    for x in ok:
+        x["xs"] = [p[0] for p in x["pts"]]
+    new, added = [], {x["sid"]: 0 for x in ok}
+    for t in ticks:
+        tot, n, off, wat = t[1], t[2], t[3], t[4]
+        for x in ok:
+            if _near(x["have"], t[0]):
+                continue
+            v = _value(x["pts"], x["xs"], t[0])
+            if v <= 0:
+                continue
+            added[x["sid"]] = max(added[x["sid"]], v)
+            tot, n = tot + v, n + 1
+            if x["kind"] == "official":
+                off += v
+            else:
+                wat += v
+        if tot != t[1]:
+            new.append((tot, n, off, wat, key, t[0]))
+    before = max(ticks, key=lambda t: t[1]) if ticks else None
+    after = max([(r[5], r[0]) for r in new] + [(t[0], t[1]) for t in ticks if t[1] > 0], key=lambda z: z[1]) if ticks else None
+    when = lambda ts: datetime.fromtimestamp(ts, events.REPORT_TZ).strftime("%I:%M:%S %p IST") if ts else ""
+    out = {"event": key, "day": day, "window": [b0, b1], "ticks": len(ticks), "ticks_changed": len(new),
+           "peak_before": before[1] if before else 0, "peak_before_at": when(before[0]) if before else "",
+           "peak_after": after[1] if after else 0, "peak_after_at": when(after[0]) if after else "",
+           "added": sorted(({"sid": x["sid"], "name": x["name"], "kind": x["kind"], "readings": len(x["pts"]),
+                             "max_added": added[x["sid"]], "tracker_had": len(x["have"])} for x in ok if added[x["sid"]]),
+                           key=lambda z: -z["max_added"]),
+           "left_out": [{"sid": x["sid"], "name": x["name"], "why": x["why"]} for x in cand if not x["ok"]][:40],
+           "made": int(time.time())}
+    return {"summary": out, "rows": new, "ok": [x for x in ok if added[x["sid"]]], "after": after}
+
+
+def apply(key: str = None, day: str = None, tour: str = None) -> dict:
+    key = key or FFWS
+    p = plan(key, day, tour)
+    if "summary" not in p:
+        return p
+    s = p["summary"]
+    peak_ts = p["after"][0] if p["after"] else 0
+    with store._lock:
+        c = events._db()
+        c.executemany("UPDATE ev_ticks SET total=?, live=?, official=?, watch=? WHERE event=? AND ts=?", p["rows"])
+        fine = c.execute("SELECT 1 FROM ev_fine WHERE event=? AND ts BETWEEN ? AND ? LIMIT 1", (key, *s["window"])).fetchone()
+        for x in p["ok"]:
+            fill = [(t, v) for t, v in x["pts"] if not _near(x["have"], t)]
+            if not fill:
+                continue
+            c.executemany("INSERT INTO ev_samples (event, ts, vid, viewers) VALUES (?,?,?,?)", [(key, int(t), x["vid"], int(v)) for t, v in fill])
+            if fine:
+                c.executemany("INSERT INTO ev_fine (event, ts, vid, viewers) VALUES (?,?,?,?)", [(key, int(t), x["vid"], int(v)) for t, v in fill])
+            pk = max(fill, key=lambda z: z[1])
+            c.execute("""INSERT INTO ev_streams (event, vid, channel, channel_id, title, kind, first_seen, last_seen, peak, peak_at)
+                         VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(event, vid) DO UPDATE SET
+                         first_seen=MIN(ev_streams.first_seen, excluded.first_seen),
+                         last_seen=MAX(ev_streams.last_seen, excluded.last_seen),
+                         peak_at=CASE WHEN excluded.peak > ev_streams.peak THEN excluded.peak_at ELSE ev_streams.peak_at END,
+                         peak=MAX(ev_streams.peak, excluded.peak)""",
+                      (key, x["vid"], x["name"], x["cid"], x["title"], x["kind"], fill[0][0], fill[-1][0], int(pk[1]), pk[0]))
+        # who made up the new peak: the tracker's readings nearest to it, plus the added streams at that moment
+        near = c.execute("SELECT ts FROM ev_samples WHERE event=? AND ts BETWEEN ? AND ? ORDER BY ABS(ts-?) LIMIT 1",
+                         (key, peak_ts - 60, peak_ts + 60, peak_ts)).fetchone()
+        streams = []
+        if near:
+            streams = [{"vid": r[0], "viewers": r[1], "channel": r[2], "title": r[3], "kind": r[4]} for r in c.execute(
+                "SELECT s.vid, s.viewers, e.channel, e.title, e.kind FROM ev_samples s JOIN ev_streams e ON e.event=s.event AND "
+                "e.vid=s.vid WHERE s.event=? AND s.ts=? AND s.viewers>0", (key, near[0]))]
+        have = {z["vid"] for z in streams}
+        for x in p["ok"]:
+            v = 0 if _near(x["have"], peak_ts) else _value(x["pts"], x["xs"], peak_ts)
+            if v > 0 and x["vid"] not in have:
+                streams.append({"vid": x["vid"], "viewers": v, "channel": x["name"], "title": x["title"], "kind": x["kind"]})
+        c.commit()
+    store.kv_set(f"event_peak_break:{key}", {"ts": int(peak_ts), "total": s["peak_after"],
+                                             "streams": sorted(streams, key=lambda z: -z["viewers"])})
+    _forget(key)
+    s = dict(s, applied=int(time.time()))
+    store.kv_set(DONE, s)
+    print(f"FFWS final corrected: peak {s['peak_before']} -> {s['peak_after']}, {len(s['added'])} streams added, "
+          f"{s['ticks_changed']} readings changed", flush=True)
+    return s
+
+
+def _forget(key: str):
+    """Every copy built from the old numbers."""
+    import os
+    try:
+        from tracker import eventpage
+        eventpage._cache.pop(key, None)
+        try:
+            os.remove(eventpage._disk_path(key))
+        except OSError:
+            pass
+    except Exception:
+        pass
+    for k in [k for k in list(getattr(events, "_DAYS", {})) if isinstance(k, tuple) and k and k[0] == key]:
+        events._DAYS.pop(k, None)
+    for d in ("_WHO", "_BEST"):
+        getattr(events, d, {}).pop(key, None)
+
+
+def cegc_cap(tour: str = "CEGC 2026", key: str = "cegc", day: str = "2026-11-03") -> dict:
+    """CEGC worldwide, 3 Nov: each reading capped at the tracker's total at the same moment (owner: use 117,225)."""
+    with store.reading():
+        c = events._db()
+        rows = c.execute("SELECT ts, viewers FROM sc_reg WHERE region='tour:global' AND game=? AND date(ts + 19800, 'unixepoch')=?",
+                         (tour, day)).fetchall()
+        if not rows:
+            return {"error": "no readings"}
+        tk = c.execute("SELECT ts, total FROM ev_ticks WHERE event=? AND ts BETWEEN ? AND ? ORDER BY ts",
+                       (key, rows[0][0] - 600, max(r[0] for r in rows) + 600)).fetchall()
+    xs = [t[0] for t in tk]
+    upd = []
+    for ts, v in rows:
+        i = bisect.bisect_left(xs, ts)
+        best = min((tk[j] for j in (i - 1, i) if 0 <= j < len(tk)), key=lambda t: abs(t[0] - ts), default=None)
+        if best and abs(best[0] - ts) <= 120 and v > best[1]:
+            upd.append((best[1], tour, ts))
+    with store._lock:
+        c = events._db()
+        old = c.execute("SELECT peak FROM sc_tour WHERE tour=? AND region='global'", (tour,)).fetchone()
+        c.executemany("UPDATE sc_reg SET viewers=? WHERE region='tour:global' AND game=? AND ts=?", upd)
+        pk = c.execute("SELECT ts, viewers FROM sc_reg WHERE region='tour:global' AND game=? ORDER BY viewers DESC LIMIT 1", (tour,)).fetchone()
+        if pk:
+            c.execute("UPDATE sc_tour SET peak=?, peak_at=? WHERE tour=? AND region='global'", (pk[1], pk[0], tour))
+        c.commit()
+    return {"readings": len(rows), "capped": len(upd), "peak_before": old[0] if old else None, "peak_after": pk[1] if pk else None,
+            "ts": int(time.time())}
+
+
+def run_once():
+    """From the minutely loop."""
+    if not store.kv_get(CEGC_FLAG):
+        store.kv_set(CEGC_FLAG, cegc_cap())
+    if store.kv_get(DONE):
+        return
+    if "apply-1" in (events.live_list(FFWS).get("fix") or []):
+        apply()
+    elif not store.kv_get(PLAN):
+        p = plan()
+        store.kv_set(PLAN, p.get("summary") or p)

@@ -3617,24 +3617,21 @@ def tours_overview(region: str = "global") -> dict:
                 (not e.get("lp") and tour_tag(x["name"]) == tour_tag(e["name"]))]
         scan = [s for x in same for s in (live.get(x["name"]) or {}).get("streams") or []]
         merged, peak_ok = _trk_merge(e, region, scan)     # the same streams and numbers as the tournament page
+        covers = peak_ok and (region == "in") != bool(e.get("world"))
         if not peak_ok:                  # a worldwide tracker on India pages: India's own numbers, not its totals
             e["peak"], e["peak_at"] = 0, None
-            if merged is None:
-                e["viewers"], e["live"] = 0, False
-        if merged is not None:
+        if merged is None:               # not counting: off air, as on the tournament page
+            e["viewers"], e["live"], e["streams"] = 0, False, 0
+        else:
             e["viewers"], e["live"], e["streams"] = sum(x["viewers"] for x in merged), True, len(merged)
             e["peak"] = max(e.get("peak") or 0, e["viewers"])
         for x in same:
             rows.remove(x)
             e["game"] = e.get("game") or x["game"]
             e["start"], e["end"] = e.get("start") or x.get("start"), e.get("end") or x.get("end")
-            if x["peak"] > (e.get("peak") or 0):
+            if x["peak"] > (e.get("peak") or 0) and not (covers and e.get("peak")):   # where it covers: its own peak
                 e["peak"], e["peak_at"] = x["peak"], x.get("peak_at") or e.get("peak_at")
             e["hw"] = max(e.get("hw") or 0, x["hw"])
-            if merged is None:
-                if x["live"] and x["viewers"] > (e["viewers"] if e["live"] else 0):
-                    e["viewers"], e["live"] = x["viewers"], True
-                e["streams"] = max(e.get("streams") or 0, x["streams"])
             e["slug"] = x["slug"]
             if _lp_named(x["name"]) and len(x["name"]) > len(e["name"]):
                 e["name"] = x["name"]                 # 'CEGC' tracker shows as its edition, 'CEGC 2026' (26 Nov)
@@ -3720,16 +3717,19 @@ def tour_data(name: str, region: str = "global") -> dict:
         else:                                    # its tracker isn't counting: the broadcast is over (or not started),
             live, nowv = [], 0                   # as in the esports table (28 Nov: after the FFWS final this page had
                                                  # 8 leftover streams 'live', the table 0 and the tracker 12)
-        if peak_ok and (ev.get("peak") or 0) > (pk or 0):
+        covers = (region == "in") != bool(ev.get("world"))     # the tracker covers this page's region
+        if peak_ok and ev.get("peak") and (covers or ev["peak"] > (pk or 0)):
+            # where it covers the region its peak is the peak (owner, 28 Nov: one peak on every page; the scan's
+            # sum of readings taken minutes apart had FFWS at 885,028, the tracker 877,877)
             pk, tot = ev["peak"], (ev["peak"], ev.get("peak_at")) + tuple(tot[2:] if tot else (None, None, None))
         if peak_ok:                              # peak by day and today's line as on the tracker's page
             tdays, tser = _trk_history(ev.get("key"), d0)
             if tdays:
                 dd = {d: v for d, v, _ in days}
                 for d, v in tdays.items():
-                    dd[d] = max(dd.get(d, 0), v)
+                    dd[d] = v if covers else max(dd.get(d, 0), v)
                 days = [(d, v, 0) for d, v in sorted(dd.items())]
-            if tser and (region == "in") != bool(ev.get("world")):    # the tracker covers this page's region
+            if tser and covers:
                 today, step = tser, max(1, len(tser) // 600)
     return {"name": name, "slug": slug(name), "region": region, "game": g, "art": cat_art(g) if g else "",
             "liquipedia": info.get("url"), "start": info.get("start"), "end": info.get("end"), "status": info.get("status"),

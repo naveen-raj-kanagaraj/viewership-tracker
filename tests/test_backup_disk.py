@@ -46,4 +46,11 @@ try:
 except RuntimeError as e:
     assert "disk nearly full" in str(e)
 assert not os.path.exists(os.path.join(reportzip.OUT, "low.tmp"))
+# keep 2 (owner, 28 Nov), whatever the old BACKUP_KEEP says; pruned at start, not only after the next backup
+os.environ["BACKUP_KEEP"] = "3"
+for d in ("2026-11-25", "2026-11-26", "2026-11-27"):
+    open(os.path.join(backup.folder(), f"tracker-{d}.db"), "w").write("x")
+backup.prune()
+left = sorted(f for f in os.listdir(backup.folder()) if f.startswith("tracker-") and f.endswith(".db"))
+assert len(left) == 2 and left[-1] > "tracker-2026-11-27", left
 print("BACKUP DISK OK")

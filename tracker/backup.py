@@ -2,7 +2,7 @@
 
 `python track.py backup` makes one now; the running tracker makes one every night (about 03:30 IST, when traffic is
 lowest). Each is a complete, consistent SQLite file made with SQLite's own online backup (safe while the tracker is
-writing), saved as backups/tracker-YYYY-MM-DD.db. The newest BACKUP_KEEP (default 3) are kept. backups/ is git-ignored
+writing), saved as backups/tracker-YYYY-MM-DD.db. The newest BACKUP_COPIES (default 2; owner, 28 Nov: 3 filled the disk) are kept. backups/ is git-ignored
 (the database holds Predict & Win player data): copy a backup to another disk or cloud folder yourself, or set
 BACKUP_DIR to a folder that syncs (iCloud Drive, Google Drive, Dropbox).
 """
@@ -43,6 +43,25 @@ def room() -> tuple:
     return shutil.disk_usage(folder()).free, need
 
 
+def _keep() -> int:
+    """How many nightly copies to keep: BACKUP_COPIES, default 2 (owner, 28 Nov: three copies of ~6.5 GB filled the
+    disk). The old BACKUP_KEEP (3 in the .env made from .env.example) is no longer read."""
+    try:
+        return max(1, int(os.getenv("BACKUP_COPIES") or 2))
+    except ValueError:
+        return 2
+
+
+def prune():
+    keep = max(1, _keep())
+    for old in sorted(glob.glob(os.path.join(folder(), "tracker-*.db")))[:-keep]:
+        try:
+            os.remove(old)
+            print(f"Backup removed (keeping {keep}): {os.path.basename(old)}", flush=True)
+        except OSError:
+            pass
+
+
 def make() -> str:
     """One backup now. Returns its path. Refuses when the disk can't hold it: a full disk stops the tracker's own
     writes (28 Nov: 3.8 GB free while a 6.4 GB copy was being made)."""
@@ -79,11 +98,11 @@ def make() -> str:
                 a.close()
             os.replace(ud + ".part", ud)
             os.chmod(ud, 0o600)
-            for old in sorted(glob.glob(os.path.join(folder(), "users-*.db")))[:-max(1, int(os.getenv("BACKUP_KEEP", "3")))]:
+            for old in sorted(glob.glob(os.path.join(folder(), "users-*.db")))[:-max(1, _keep())]:
                 os.remove(old)
     except Exception as e:
         print(f"Accounts backup failed: {str(e)[:120]}")
-    keep = max(1, int(os.getenv("BACKUP_KEEP", "3")))
+    keep = max(1, _keep())
     for old in sorted(glob.glob(os.path.join(folder(), "tracker-*.db")))[:-keep]:
         os.remove(old)
     return dest
@@ -95,6 +114,7 @@ def start():
         return
 
     _clear_parts()                       # left by a backup the last restart stopped
+    prune()                              # down to the number kept now, not only after the next backup
 
     def loop():
         while True:
