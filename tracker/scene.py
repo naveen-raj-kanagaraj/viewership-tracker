@@ -3487,11 +3487,19 @@ def _tracked_events(region: str) -> list:
 
 
 def _trk_history(key: str, d0: float):
-    """A tracker's peak by day {date: peak} and today's line [(ts, total)], from its page's copy in memory (no database
-    read; empty until the tracker page has been built once)."""
+    """A tracker's peak by day {date: peak} and today's line [(ts, total)], from its page's copy in memory, else the
+    copy saved on disk (no database read). With neither (after a restart nobody had opened the tracker page: 28 Nov,
+    CEGC's India page had 46,365 for 3 Nov, its tracker 1.17 lakh) the copy is built in the background for next time."""
     try:
         from tracker import eventpage
         hit = eventpage._cache.get(key) if key else None
+        if not hit and key:
+            disk = eventpage._disk_load(key)
+            if disk:
+                hit = (0, disk)
+            elif key not in eventpage._REFRESHING:
+                eventpage._REFRESHING.add(key)
+                threading.Thread(target=eventpage._refresh, args=(key,), daemon=True).start()
     except Exception:
         hit = None
     if not hit:
