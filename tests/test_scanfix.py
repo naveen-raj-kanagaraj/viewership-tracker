@@ -55,7 +55,11 @@ for sid, mins in (("kick:othman", 420), ("tiktok:ffesportsbr", 70), ("tiktok:ffe
     c.execute("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", (D, sid, "Free Fire", 1, t0, mins, 0))
 c.execute("INSERT INTO sc_vstreams VALUES ('vr','yt:UCrit',?,?,7000,?,0,1)", (t0 + 1800, t0 + 3600, t0 + 1800))
 c.execute("INSERT INTO yt_videos (vid, sid, title) VALUES ('vr','yt:UCrit','FFWS GLOBAL FINALS 2026 WATCH PARTY')")
+for m in range(0, 81, 20):                       # the scan ran every 20 minutes (and once more after the hour)
+    c.execute("INSERT INTO sc_reg VALUES (?,?,?,?,?)", (t0 + m * 60, "tour:global", T, 1, 1))
 c.commit()
+# a scan that didn't see a stream reads 0: VN not seen at 80 min, so 10 min after its last reading it is at half
+assert scanfix._value([(0, 26000), (1200, 0)], [0, 1200], 600) == 13000
 
 p = scanfix.plan()
 s = p["summary"]

@@ -24,13 +24,13 @@ from datetime import datetime
 from tracker import events, store
 
 FFWS, FFWS_DAY, FFWS_TOUR = "lp-ffws-global-17ea", "2026-11-28", "FFWS Global Finals 2026"
-PLAN, DONE = "fix_ffws_final_plan3", "fix_ffws_final_v1"
+PLAN, DONE = "fix_ffws_final_plan4", "fix_ffws_final_v1"
 CEGC_FLAG = "fix_cegc_3nov_v1"
 NEAR = 90            # a tracker reading this close (s): the tracker counted that stream then
 JOIN = 1500          # scan readings up to this far apart are joined in a line (the scan saved every 20 minutes
                      # during the final: plan 1 joined only under 10 minutes and counted each reading for 2.5 minutes,
                      # so the added viewers came and went and made a peak at 9:21 PM that wasn't there)
-EDGE = 600           # a reading counts this long before the first / after the last (half a scan apart)
+EDGE = 300           # a reading counts this long before the first / after the last when no scan says otherwise
 
 
 def _value(pts: list, xs: list, t: float) -> int:
@@ -114,10 +114,18 @@ def plan(key: str = None, day: str = None, tour: str = None) -> dict:
             kind = events.kind_of(ev, {"vid": vid, "channel": name, "channel_id": cid, "title": title})
             cand.append({"sid": sid, "name": name, "vid": vid, "cid": cid, "title": title, "kind": kind, "ok": True,
                          "pts": pts, "have": have})
+        scans = [r[0] for r in c.execute("SELECT DISTINCT ts FROM sc_reg WHERE region='tour:global' AND game=? AND ts BETWEEN ? AND ? "
+                                         "ORDER BY ts", (tour, b0 - JOIN, b1 + JOIN))]
         ticks = c.execute("SELECT ts, total, live, official, watch, community FROM ev_ticks WHERE event=? AND ts BETWEEN ? AND ? "
                           "ORDER BY ts", (key, b0, b1)).fetchall()
     ok = [x for x in cand if x["ok"]]
     for x in ok:
+        # a scan that ran and didn't see the stream reads 0 (it had ended, or not started): the line goes to 0 there
+        # instead of holding the last reading (plan 3 held Free Fire Esports VN at 26,632 for 10 minutes after its
+        # last reading, although the next scan, 20 minutes later, didn't find it)
+        seen = {p[0] for p in x["pts"]}
+        lo, hi = x["pts"][0][0] - JOIN, x["pts"][-1][0] + JOIN
+        x["pts"] = sorted(x["pts"] + [(t, 0) for t in scans if lo <= t <= hi and all(abs(t - u) > 60 for u in seen)])
         x["xs"] = [p[0] for p in x["pts"]]
     new, added = [], {x["sid"]: 0 for x in ok}
     for t in ticks:
@@ -162,7 +170,7 @@ def apply(key: str = None, day: str = None, tour: str = None) -> dict:
         c.executemany("UPDATE ev_ticks SET total=?, live=?, official=?, watch=? WHERE event=? AND ts=?", p["rows"])
         fine = c.execute("SELECT 1 FROM ev_fine WHERE event=? AND ts BETWEEN ? AND ? LIMIT 1", (key, *s["window"])).fetchone()
         for x in p["ok"]:
-            fill = [(t, v) for t, v in x["pts"] if not _near(x["have"], t)]
+            fill = [(t, v) for t, v in x["pts"] if v > 0 and not _near(x["have"], t)]
             if not fill:
                 continue
             c.executemany("INSERT INTO ev_samples (event, ts, vid, viewers) VALUES (?,?,?,?)", [(key, int(t), x["vid"], int(v)) for t, v in fill])
