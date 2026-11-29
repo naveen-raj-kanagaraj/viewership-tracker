@@ -1663,28 +1663,111 @@ def _owner() -> bool:
     return _key_ok() or _auth.is_admin()
 
 
+_TWDEV = {}            # the Twitch device code being shown on /admin/twitch-connect, and how it went
+
+
+def _twitch_device_wait(d: dict):
+    """Ask Twitch every few seconds whether the owner entered the code; keep the login when they did."""
+    from tracker import platforms
+    i, sec = platforms._keys("twitch")
+    while time.time() < d["t_end"] and _TWDEV.get("device_code") == d["device_code"]:
+        time.sleep(int(d.get("interval") or 5))
+        try:
+            data = {"client_id": i, "scopes": _TW_SCOPES, "device_code": d["device_code"],
+                    "grant_type": "urn:ietf:params:oauth:grant-type:device_code"}
+            if sec:
+                data["client_secret"] = sec
+            t = platforms._http.post("https://id.twitch.tv/oauth2/token", data=data, timeout=15)
+            j = t.json() if "json" in t.headers.get("content-type", "") else {}
+        except Exception as e:
+            print(f"Twitch connect: {str(e)[:100]}")
+            continue
+        if t.status_code == 200 and j.get("access_token"):
+            v = platforms._http.get("https://id.twitch.tv/oauth2/validate", headers={"Authorization": "OAuth " + j["access_token"]}, timeout=10)
+            login = (v.json() if v.status_code == 200 else {}).get("login", "?")
+            store.kv_set("twitch_user", json.dumps({"refresh": j.get("refresh_token"), "login": login}))
+            platforms._tok["twitch_user"] = (j["access_token"], time.time() + int(j.get("expires_in") or 3600))
+            with store._lock:                 # read every Twitch channel's followers on the next profile run
+                c = store.main()
+                c.execute("UPDATE ch_profile SET checked=0 WHERE sid LIKE 'twitch:%' AND followers IS NULL")
+                c.commit()
+            _TWDEV.update(status="connected", login=login)
+            print(f"Twitch connected as {login}: follower counts on the next profile run")
+            return
+        if "pending" not in (j.get("message") or "").lower():
+            _TWDEV.update(status="failed", error=j.get("message") or f"HTTP {t.status_code}")
+            return
+    if _TWDEV.get("device_code") == d["device_code"]:
+        _TWDEV.update(status="expired")
+
+
+_TW_SCOPES = "clips:edit"     # also lets Moments clip big Twitch spikes; follower totals need no permission
+
+
 @app.route("/admin/twitch-connect")
 def admin_twitch_connect():
-    """Owner-only: connect the owner's Twitch account (no permissions asked) so the site can read follower counts,
-    which tell real channels from viewbotted ones. Needs this callback URL added to the Twitch app at
-    dev.twitch.tv: <site>/admin/twitch-callback."""
+    """Owner-only: connect the owner's Twitch account so the site can read Twitch follower counts, which tell real
+    channels from viewbotted ones. Twitch's device code (owner, 29 Nov: "its not working ... just run this"): this
+    page shows a code, the owner opens twitch.tv/activate (already signed in there) and approves. No callback URL to
+    register at dev.twitch.tv, nothing to type into a terminal."""
+    import html as _h
     if not _owner():
         return Response("Not found", status=404, mimetype="text/plain")
-    import secrets, urllib.parse
-    from tracker import platforms, eventpage
+    from tracker import platforms
     if not platforms._keys("twitch"):
         return Response("TWITCH_CLIENT_ID / TWITCH_CLIENT_SECRET missing in .env", status=500, mimetype="text/plain")
-    st = secrets.token_urlsafe(24)
-    store.kv_set("twitch_oauth_state", json.dumps({"s": st, "t": time.time()}))
-    q = urllib.parse.urlencode({"client_id": platforms._keys("twitch")[0], "response_type": "code", "scope": "",
-                                "redirect_uri": eventpage.SITE_URL + "/admin/twitch-callback", "state": st})
-    return redirect("https://id.twitch.tv/oauth2/authorize?" + q)
+    try:
+        saved = store.kv_get("twitch_user") or {}
+        saved = json.loads(saved) if isinstance(saved, str) else saved
+    except ValueError:
+        saved = {}
+    now, new = time.time(), request.args.get("new") == "1"
+    kq = ("&key=" + _h.escape(request.args.get("key", ""))) if request.args.get("key") else ""
+    if saved.get("refresh") and not new and _TWDEV.get("status") != "waiting":
+        body = (f"<h1>Twitch is connected</h1><p>Account: <b>{_h.escape(str(saved.get('login') or _TWDEV.get('login') or '?'))}</b>. "
+                "Follower counts are read for every Twitch channel, so viewbotted ones drop out of the rankings.</p>"
+                f"<p><a href='/admin/twitch-connect?new=1{kq}'>Connect a different account</a></p>")
+    else:
+        if new or not _TWDEV or now > _TWDEV.get("t_end", 0) or _TWDEV.get("status") in ("failed", "expired"):
+            i, _ = platforms._keys("twitch")
+            r = platforms._http.post("https://id.twitch.tv/oauth2/device", data={"client_id": i, "scopes": _TW_SCOPES}, timeout=15)
+            if r.status_code != 200:
+                return _admin_page(Response(f"Twitch didn't give a code (HTTP {r.status_code}): {_h.escape(r.text[:200])}",
+                                            mimetype="text/plain"))
+            d = r.json()
+            _TWDEV.clear()
+            _TWDEV.update(d, t_end=now + int(d.get("expires_in") or 1800), status="waiting")
+            threading.Thread(target=_twitch_device_wait, args=(dict(_TWDEV),), daemon=True).start()
+        st = _TWDEV.get("status")
+        if st == "connected":
+            body = (f"<h1>Twitch connected</h1><p>Account: <b>{_h.escape(_TWDEV.get('login', '?'))}</b>. Follower counts for "
+                    "every Twitch channel are read within the next hour; viewbotted channels then drop out of the rankings.</p>"
+                    "<p>You can close this tab.</p>")
+        elif st == "waiting":
+            uri = _TWDEV.get("verification_uri") or "https://www.twitch.tv/activate"
+            body = ("<h1>Connect Twitch</h1><p>1. Tap the button (it opens Twitch with the code filled in).<br>"
+                    "2. Sign in to Twitch if asked and press <b>Activate</b>, then <b>Authorize</b>.</p>"
+                    f"<p class='code'>{_h.escape(_TWDEV.get('user_code', ''))}</p>"
+                    f"<p><a class='btn' href='{_h.escape(uri)}' target='_blank' rel='noopener'>Open Twitch</a></p>"
+                    "<p class='mute'>This page updates by itself when it's done. The code works for 30 minutes.</p>"
+                    "<meta http-equiv='refresh' content='4'>")
+        else:
+            body = (f"<h1>Not connected</h1><p>{_h.escape(_TWDEV.get('error') or 'The code expired.')}</p>"
+                    f"<p><a class='btn' href='/admin/twitch-connect?new=1{kq}'>Get a new code</a></p>")
+    page = ("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+            "<title>Connect Twitch</title><style>body{background:#0b0b12;color:#eeeef5;font:16px/1.5 system-ui,sans-serif;margin:0;padding:28px 18px;max-width:560px}"
+            "h1{font-size:24px;margin:0 0 12px}.code{font:700 44px/1 ui-monospace,monospace;letter-spacing:.12em;color:#b6f23a;margin:22px 0}"
+            ".btn{display:inline-block;background:#9146ff;color:#fff;text-decoration:none;font-weight:700;padding:12px 18px}"
+            ".mute{color:#8d8ca3;font-size:14px}a{color:#b6f23a}</style></head><body>" + body + "</body></html>")
+    return _admin_page(Response(page, mimetype="text/html"))
 
 
 @app.route("/admin/twitch-callback")
 def admin_twitch_callback():
     import html as _h
     from tracker import platforms, eventpage
+    if not request.args.get("state"):         # opened by hand: the connect page does it all now (device code)
+        return redirect("/admin/twitch-connect")
     try:
         saved = json.loads(store.kv_get("twitch_oauth_state") or "{}")
     except ValueError:

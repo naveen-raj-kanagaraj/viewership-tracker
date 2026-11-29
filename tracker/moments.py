@@ -21,6 +21,7 @@ Where it links:
 Twitch clips need a Twitch account connected once: `python track.py twitch-login` (device code: open
 twitch.tv/activate and type the code). Tokens are kept in the database (kv twitch_user), never in git.
 """
+import json
 import os
 import re
 import threading
@@ -295,7 +296,13 @@ def _links(mid, sid, plat, vid, start):
 # ---------- Twitch account (for clips) ----------
 
 def _user() -> dict:
-    return store.kv_get("twitch_user") or {}
+    u = store.kv_get("twitch_user") or {}
+    if isinstance(u, str):                    # the site's connect page saves it as JSON text
+        try:
+            u = json.loads(u)
+        except ValueError:
+            u = {}
+    return u if isinstance(u, dict) else {}
 
 
 def _user_token():
