@@ -734,14 +734,14 @@ function dashStudio(type){const K=D.kpis||{},loc=GL?'en-US':'en-IN',where=GL?'Wo
  const dayBars=(D.daily||[]).slice(-14).map(z=>({label:dshort(z.day),value:z.peak}));
  const badge=(b,i,k,lab)=>({rank:i+1,line:'Ranked',name:b.name,scope:'Top streamers '+(GL?'worldwide':'in India')+' · '+PERB[per],value:b[k],f:k==='hw'?'short':'',metric:lab,avatar:big(b.logo),plat:b.platform});
  if(type==='chan'){const ch=CH[SHARESID];if(!ch)return null;const P=ch.periods||{},pk=P['30d']&&P['30d'].peak?'30d':'7d',PK=P[pk]||{},bi=(D.board||[]).findIndex(b=>b.sid===SHARESID);
-  return {designs:['peak','tiles','badge','curve','report'],file:ch.name,data:{...base,kicker:(NAMES[ch.platform]||'')+' channel',date:pk==='30d'?'Last 30 days':'Last 7 days',title:ch.name,
+  return {designs:['peak','tiles','badge','curve'],file:ch.name,data:{...base,kicker:(NAMES[ch.platform]||'')+' channel',date:pk==='30d'?'Last 30 days':'Last 7 days',title:ch.name,
    sub:[ch.game||'',ch.country||''].filter(Boolean).join(' · '),art:'',avatar:big(ch.logo),hero:{value:PK.peak,label:'Peak viewers',note:pk==='30d'?'last 30 days':'last 7 days'},
    stats:[{label:'Average viewers',value:PK.avg,f:'short'},{label:'Hours watched',value:PK.hw,f:'short'},PK.hours?{label:'Hours live',value:hmTxt(PK.hours)}:null,P.all&&P.all.peak?{label:'All-time peak',value:P.all.peak,f:'short'}:null].filter(Boolean),
    days:(ch.days||[]).slice().sort((a,b)=>a.day<b.day?-1:1).slice(-14).filter(z=>z.peak).map(z=>({label:dshort(z.day),value:z.peak})),
    badge:bi>=0?badge(D.board[bi],bi,'peak','peak viewers'):{line:'Peak viewers',name:ch.name,scope:pk==='30d'?'Last 30 days':'Last 7 days',value:PK.peak,metric:'watching at once',avatar:big(ch.logo),plat:ch.platform}},
    text:`${ch.name}: peak ${fmt(PK.peak)} in the ${pk==='30d'?'last 30 days':'last 7 days'}, ${fmt(PK.hw)} hours watched.`}}
  if(type==='now'||type==='chart'){const B=brd('peak');
-  return {designs:type==='chart'?['curve','peak','tiles','report']:['peak','tiles','bars','curve','board','split','report'],file:(CAT||SEC||(GL?'global':'india'))+'-'+type,
+  return {designs:type==='chart'?['curve','peak','tiles']:['peak','tiles','bars','curve','board','split'],file:(CAT||SEC||(GL?'global':'india'))+'-'+type,
    data:{...base,hero:{value:K.peak_today,label:'Peak viewers',note:'last 24 hours',at:K.peak_today_at?'at '+ctm(K.peak_today_at,{hour:'numeric',minute:'2-digit'})+' '+CZ.lb+(K.peak_lead?' · led by '+K.peak_lead.name:''):''},
     stats:kStats,items:B.map(b=>chItem(b,'peak')),itemsTitle:'Top channels',metric:'peak viewers',series:(D.series||[]).filter(p=>p[1]>0),days:dayBars,
     split:plat,splitTitle:'Watching now by platform',splitLabel:'watching now',splitF:'short'},
@@ -758,12 +758,12 @@ function dashStudio(type){const K=D.kpis||{},loc=GL?'en-US':'en-IN',where=GL?'Wo
    data:{...base,kicker:'Personal bests',title:'New personal bests today',items:L.map(s=>({name:s.name,value:Math.max(s.peak||0,s.viewers||0),img:big(s.logo),plat:s.platform,sub:'best before '+fmt(s.was)})),
     itemsTitle:'New personal bests',metric:'peak viewers',badge:pbB(L[0])},text:`New personal bests ${WHERE} today: ${L.slice(0,3).map(s=>`${s.name} ${fmt(Math.max(s.peak||0,s.viewers||0))}`).join(' | ')}.`}}
  if(type==='cats'){const R=(D.categories||[]).filter(g=>g.game!=='Other').sort((a,b)=>b.viewers-a.viewers).slice(0,12);
-  return {designs:['board','bars','split','report'],file:'categories',data:{...base,kicker:'Live now',title:(SEC?SECNAME[SEC]:'Games')+' live now',sub:where+' · watching now',
+  return {designs:['board','bars','split'],file:'categories',data:{...base,kicker:'Live now',title:(SEC?SECNAME[SEC]:'Games')+' live now',sub:where+' · watching now',
    items:R.map(g=>({name:g.game,value:g.viewers,img:g.art,sq:1,sub:`${g.streams} live · top: ${g.top}`})),itemsTitle:(SEC?SECNAME[SEC]:'Games')+' live now',metric:'watching now',
    split:R.map(g=>({name:g.game,value:g.viewers})),splitTitle:'Share of watching now',splitLabel:'watching now',splitF:'short'},
    text:`${SEC?SECNAME[SEC]:'Games'} live now ${WHERE}: ${R.slice(0,3).map((g,i)=>`${i+1}. ${g.game} ${fmt(g.viewers)}`).join(' | ')}.`}}
  if(type==='tours'){const R=(D.tournaments||[]).slice(0,12);if(!R.length)return null;
-  return {designs:['board','bars','peak','report'],file:'esports-live',data:{...base,kicker:'Esports',title:'Esports live now',sub:where+' · official streams and co-streams together',
+  return {designs:['board','bars','peak'],file:'esports-live',data:{...base,kicker:'Esports',title:'Esports live now',sub:where+' · official streams and co-streams together',
    hero:{value:R[0].viewers,label:R[0].name,note:'watching now'},items:R.map(t=>({name:t.name,value:t.viewers,img:t.art,sq:1,sub:`${t.game} · ${t.streams} streams`})),itemsTitle:'Esports live now',metric:'watching now'},
    text:`Esports live now ${WHERE}: ${R.slice(0,3).map((t,i)=>`${i+1}. ${t.name} ${fmt(t.viewers)}`).join(' | ')}.`}}
  if(type==='sections'){const R=(D.sections||[]).filter(z=>z.viewers).slice(0,10);
@@ -772,10 +772,10 @@ function dashStudio(type){const K=D.kpis||{},loc=GL?'en-US':'en-IN',where=GL?'Wo
    split:R.slice(0,6).map(z=>({name:z.name,value:z.viewers})),splitTitle:'What people are watching',splitLabel:'watching now',splitF:'short'},
    text:`What ${GL?'the world':'India'} is watching live right now: ${R.slice(0,3).map((z,i)=>`${i+1}. ${z.name} ${fmt(z.viewers)}`).join(' | ')}.`}}
  if(type==='hist'){const R=(D.history||[]).slice().sort((a,b)=>b.peak-a.peak).slice(0,10);if(!R.length)return null;
-  return {designs:['bars','board','report'],file:'history',data:{...base,kicker:'Till date',title:(D.history_game||CATNAME)+' events',sub:'Peak viewers, official streams and co-streams together',
+  return {designs:['bars','board'],file:'history',data:{...base,kicker:'Till date',title:(D.history_game||CATNAME)+' events',sub:'Peak viewers, official streams and co-streams together',
    items:R.map(h=>({name:h.name,value:h.peak,sub:h.date||h.day||''})),itemsTitle:(D.history_game||CATNAME)+' events',metric:'peak viewers'},text:`${D.history_game||CATNAME} viewership till date.`}}
  const lab={hw:'hours watched',peak:'peak viewers',avg:'average viewers'}[sort],B=boardList().slice(0,12);if(!B.length)return null;
- return {designs:['board','bars','badge','report'],variants:B.slice(1,3).map((b,i)=>({id:'rank'+(i+2),name:'#'+(i+2)+' '+b.name,design:'badge',data:{badge:badge(b,i+1,sort,lab)}})),file:'top-streamers',
+ return {designs:['board','bars','badge'],variants:B.slice(1,3).map((b,i)=>({id:'rank'+(i+2),name:'#'+(i+2)+' '+b.name,design:'badge',data:{badge:badge(b,i+1,sort,lab)}})),file:'top-streamers',
   data:{...base,kicker:'Top streamers',date:PERB[per],title:'Top streamers '+(GL?'worldwide':'in India'),sub:sc+' · by '+lab,items:B.map(b=>chItem(b,sort)),itemsTitle:'Top streamers',itemsSub:sc+' · '+PERB[per],metric:lab,badge:badge(B[0],0,sort,lab),
    takeaways:B.slice(0,4).map((b,i)=>({head:`#${i+1} ${b.name}`,body:`${fmt(b[sort])} ${lab}${sort!=='peak'?' · peak '+fmt(b.peak):''}${b.game?' · '+b.game:''}`}))},
   text:`Top streamers ${WHERE}, ${PERB[per]} by ${lab}: ${B.slice(0,3).map((b,i)=>`${i+1}. ${b.name}`).join(' | ')}.`}}

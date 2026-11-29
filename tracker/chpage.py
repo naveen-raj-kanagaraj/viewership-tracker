@@ -221,18 +221,27 @@ function drawVids(){const cv=document.getElementById('vidchart'),j=VID;if(!cv||!
 window.addEventListener('resize',()=>{drawVids();if(CDATA)viewsCard(CDATA)});
 // ---- share studio (/sk.js): ranks as achievement cards, the channel's numbers, a live day (owner, 29 Nov)
 const SKLOC=location.pathname.startsWith('/india')?'en-IN':'en-US',sdl=d=>new Date(d+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'});
-const topPct=o=>o.rank===1?'No. 1':'TOP '+Math.max(1,Math.ceil(100*o.rank/Math.max(1,o.of)))+'%';
-async function chStudio(){const c=CDATA;if(!c||!window.SK)return;const P=c.periods||{},pk=['30d','7d','today','all'].map(k=>[k,P[k]]).find(z=>z[1]&&(z[1].peak||z[1].hw));
- const per=pk?{'30d':'last 30 days','7d':'last 7 days','today':'today','all':'all time'}[pk[0]]:'',p=pk?pk[1]:{};
+async function chStudio(){const c=CDATA;if(!c||!window.SK)return;const P=c.periods||{},pk=['7d','30d','today','all'].map(k=>[k,P[k]]).find(z=>z[1]&&(z[1].peak||z[1].hw));
+ const PER={'30d':'last 30 days','7d':'last 7 days','today':'today','all':'all time'},per=pk?PER[pk[0]]:'',p=pk?pk[1]:{};
  let B=[];try{B=await (await fetch('/api/badges?sid='+encodeURIComponent(SID))).json()}catch(e){}
- const plat=NAMES[c.platform]||'',days=(c.days||[]).slice().sort((a,b)=>a.day<b.day?-1:1).slice(-14);
+ const plat=NAMES[c.platform]||'',yt_=c.platform==='youtube',st=c.stats||{},g7=st.gain_7d||{},g30=st.gain_30d||{},fol=(c.profile||{}).followers,days=(c.days||[]).slice().sort((a,b)=>a.day<b.day?-1:1).slice(-14);
+ const one=(id,name,line,value,metric,f)=>({id,name,design:'badge',data:{badge:{line,name:c.name,scope:[plat,c.game].filter(Boolean).join(' · '),value,f,metric,avatar:c.logo,plat:c.platform}}});
+ const plus=v=>'+'+full(v);
+ // one number per card, the channel's face and name on each
+ const cards=[p.peak?one('peak','Peak viewers','Peak live viewers',p.peak,'watching at once · '+per):null,
+  yt_&&g7.views>0?one('views7','Views gained, 7 days','Views gained',plus(g7.views),'channel views · last 7 days'):null,
+  yt_&&g30.views>0?one('views30','Views gained, 30 days','Views gained',plus(g30.views),'channel views · last 30 days'):null,
+  yt_&&g7.subs>0?one('subs7','Subscribers gained','Subscribers gained',plus(g7.subs),'last 7 days'):null,
+  p.hw?one('hw','Hours watched','Hours watched',p.hw,'hours watched live · '+per,'full'):null,
+  p.avg?one('avg','Average viewers','Average viewers',p.avg,'live viewers on average · '+per):null,
+  yt_&&st.subs?one('subs','Subscribers','Subscribers',st.subs,'on YouTube','short'):!yt_&&fol?one('fol','Followers','Followers',fol,'on '+plat,'short'):null].filter(Boolean);
+ const rk=B.filter(o=>o.by&&o.rank<=100).slice(0,4).map((o,i)=>({id:'rank'+i,name:'#'+o.rank+' '+o.title,design:'badge',data:{badge:{rank:o.rank,line:'Ranked',name:c.name,scope:o.title+(o.by?' · '+o.by:''),avatar:c.logo,plat:c.platform}}}));
+ const V=rk.concat(cards),first=V[0];
  const data={kicker:plat+' channel',date:per,title:c.name,sub:[c.game,c.country].filter(Boolean).join(' · '),avatar:c.logo,loc:SKLOC,tz:CZ,path:location.pathname,
   hero:p.peak?{value:p.peak,label:'Peak viewers',note:per}:null,
-  stats:[p.hw?{label:'Hours watched',value:p.hw,f:'short'}:null,p.avg?{label:'Average viewers',value:p.avg,f:'short'}:null,p.hours?{label:'Hours live',value:Math.round(p.hours)}:null,p.days?{label:'Days live',value:p.days}:null].filter(Boolean),
-  days:days.filter(z=>z.peak).map(z=>({label:sdl(z.day),value:z.peak})),series:(c.recent||[]).length>4?c.recent:[],
-  badge:B[0]?{rank:B[0].rank,line:'Ranked',name:c.name,scope:B[0].title+' · '+B[0].by,value:topPct(B[0]),metric:'of '+B[0].of+' channels',avatar:c.logo,plat:c.platform}:null};
- const variants=B.slice(1,4).map((o,i)=>({id:'rank'+(i+1),name:'Rank #'+o.rank,design:'badge',data:{badge:{rank:o.rank,line:'Ranked',name:c.name,scope:o.title+' · '+o.by,value:topPct(o),metric:'of '+o.of+' channels',avatar:c.logo,plat:c.platform}}}));
- SK.open({data,designs:['badge','peak','tiles','curve','report'],variants,file:c.name,title:c.name,
+  stats:[p.hw?{label:'Hours watched',value:p.hw,f:'short'}:null,p.avg?{label:'Average viewers',value:p.avg,f:'short'}:null,yt_&&g7.views>0?{label:'Views gained, 7 days',value:g7.views,f:'short'}:null,p.hours?{label:'Hours live',value:Math.round(p.hours)}:null].filter(Boolean),
+  days:days.filter(z=>z.peak).map(z=>({label:sdl(z.day),value:z.peak})),series:(c.recent||[]).length>4?c.recent:[],badge:first?first.data.badge:null};
+ SK.open({data,designs:['badge','peak','tiles','curve'],variants:V.slice(1),file:c.name,title:c.name,
   text:B[0]?`#${B[0].rank} ${B[0].title} ${B[0].by} on ${location.host}: ${c.name}. ${location.href} @letsgrowesports`:`${c.name} on letsgrowesports. ${location.href} @letsgrowesports`})}
 document.getElementById('chshare').onclick=chStudio;
 // ---- share card: the channel's performance as an image
@@ -319,7 +328,7 @@ async function dayShare(day,btn){if(btn)btn.disabled=true;try{const d=await (awa
    hero:{value:EV?EV.peak:d.peak,label:'Peak viewers',note:S.length>1?'all '+S.length+' streams at once':'watching at once',at:(EV?EV.peak_at:d.peak_at)?'at '+ctm(EV?EV.peak_at:d.peak_at,{hour:'numeric',minute:'2-digit'})+' '+CZ.lb:''},
    stats:[{label:'Average viewers',value:avg,f:'short'},d.hw?{label:'Hours watched',value:d.hw,f:'short'}:null,d.views?{label:'Views',value:d.views,f:'short'}:null,d.live_mins?{label:'Minutes live',value:d.live_mins}:null].filter(Boolean),
    series:P,items:WP?WP.map(w=>({name:w.channel,value:w.peak})):[],itemsTitle:'Watch party leaders',metric:'peak viewers'};
-  SK.open({data,designs:['peak','curve','tiles','report','board'],extra:[{id:'classic',name:'Classic',blob:async()=>await dayCard(d,true)||await dayCard(d,false)}],file:(ttl||'live-day')+'-'+d.day,title:ttl,
+  SK.open({data,designs:['peak','curve','tiles','board'],extra:[{id:'classic',name:'Classic',blob:async()=>await dayCard(d,true)||await dayCard(d,false)}],file:(ttl||'live-day')+'-'+d.day,title:ttl,
    text:`${ttl}: peak ${full(data.hero.value)} watching live${S.length>1?' across '+S.length+' streams':''}. ${location.href} @letsgrowesports`});return}
  try{await document.fonts.ready}catch(e){}SBLOB=await dayCard(d,true)||await dayCard(d,false);if(!SBLOB)return;
  const ttl=cleanT(((d.streams||[])[0]||{}).title)||(CDATA&&CDATA.name)||'';window.SHNAME=(ttl||'live-day').replace(/\W+/g,'-').slice(0,60);
@@ -332,7 +341,7 @@ document.getElementById('vshare').onclick=async()=>{if(!VID||!CDATA)return;
    hero:{value:j.views,label:'Views on posts',note:RNAME[VRANGE],f:'short'},
    stats:[S.subs!=null?{label:'Subscribers',value:S.subs,f:'short'}:null,{label:'Posted',value:j.count},{label:'Average per post',value:j.avg,f:'short'},j.engagement!=null?{label:'Engagement',value:j.engagement+'%'}:null,S.views!=null?{label:'Lifetime views',value:S.views,f:'short'}:null].filter(Boolean),
    items:V.slice(0,10).map(v=>({name:v.title,value:v.views,f:'short',img:v.vid?'https://i.ytimg.com/vi/'+v.vid+'/mqdefault.jpg':'',sub:KINDN[kindOf(v)]})),itemsTitle:'Top posts',metric:'views'},
-   designs:['peak','tiles','board','report'],extra:[{id:'classic',name:'Classic',blob:async()=>await shareCard(true)||await shareCard(false)}],file:c.name+'-performance',title:c.name,
+   designs:['peak','tiles','board'],extra:[{id:'classic',name:'Classic',blob:async()=>await shareCard(true)||await shareCard(false)}],file:c.name+'-performance',title:c.name,
    text:`${c.name}: ${fmt(j.views)} views on ${j.count} posts, ${RNAME[VRANGE]}. ${location.href} @letsgrowesports`});return}
  try{await document.fonts.ready}catch(e){}window.SHNAME=window.SHTXT='';SBLOB=await shareCard(true)||await shareCard(false);if(!SBLOB)return;
  document.getElementById('simg').src=URL.createObjectURL(SBLOB);document.getElementById('smodal').style.display='flex'};
@@ -375,7 +384,7 @@ function rankBadges(c){const R=c.ranks||[];if(!R.length)return '';const yt_=c.pl
  const best={};R.forEach(r=>{const k=r.scope;if(!best[k]||r.rank/Math.max(r.of,1)<best[k].rank/Math.max(best[k].of,1))best[k]=r});
  const order=['country','category','game','world'].filter(k=>best[k]);
  return `<div class="rks" style="grid-column:1/-1">${order.map(k=>{const r=best[k],q=new URLSearchParams({mode:'channels',platform:c.platform,metric:r.metric,...(k==='country'?{country:c.country_code||''}:{}),...(k==='category'?{category:r.where}:{})});
-  return `<a class="rk g${r.rank<=3?r.rank:0}" href="${RP}/rankings?${q}" title="${r.rank} of ${r.of} tracked ${NAMES[c.platform]} channels"><b>#${full(r.rank)}</b>${esc(r.where)} · ${ML[r.metric]} <span style="opacity:.7">of ${full(r.of)}</span></a>`}).join('')}</div>`}
+  return `<a class="rk g${r.rank<=3?r.rank:0}" href="${RP}/rankings?${q}"><b>#${full(r.rank)}</b>${esc(r.where)} · ${ML[r.metric]}</a>`}).join('')}</div>`}
 const hm=s=>{s=+s||0;const h=Math.floor(s/3600),m=Math.round(s%3600/60);return h?`${h}h ${m}m`:`${m}m`};
 async function load(){try{const r_=await fetch('/api/channel?sid='+encodeURIComponent(SID)+'&t='+Math.floor(Date.now()/15000));if(!r_.ok){setTimeout(load,5000);return}const c=await r_.json();if(!c.sid){setTimeout(load,5000);return}CH[SID]=c;
  const S=c.stats,now=LV.on&&LV.last!=null?LV.last:(LV.checked&&!LV.on?0:c.now);   // the 2-second count wins over the page data (which can be minutes old)
@@ -448,7 +457,7 @@ async function badges(){try{const O=await (await fetch('/api/badges?sid='+encode
  document.getElementById('bpng').onclick=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),s=3;c.width=im.naturalWidth*s;c.height=im.naturalHeight*s;const x=c.getContext('2d');x.scale(s,s);x.drawImage(im,0,0);
   c.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=(CDATA&&CDATA.name||'badge').replace(/[^\w-]+/g,'_')+'_rank.png';a.click()},'image/png')};im.src=document.getElementById('bimg').src};
  draw()}catch(e){}}
-load();past();moms();videos();badges();tourneys();liveTick();setInterval(()=>{if(!document.hidden){load();if(!LV.on)liveTick()}},15000);
+load();past();moms();videos();tourneys();liveTick();setInterval(()=>{if(!document.hidden){load();if(!LV.on)liveTick()}},15000);
 
 (async function deepLoad(){if(!SID.startsWith('yt:'))return;let D;try{D=await (await fetch('/api/deep?sid='+encodeURIComponent(SID))).json()}catch(e){return}
  const pc=x=>x==null?'-':(x*100).toFixed(x<.1?2:1)+'%',F={long:'Videos',short:'Shorts',live:'Live streams'},S=D.standing||{},FM=Object.keys(S.formats||{});

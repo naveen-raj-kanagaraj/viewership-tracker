@@ -187,6 +187,13 @@
   // ---------- designs ----------
   const D = {};
 
+  // the line under a list's title: where and when, never the title again ('Top Kick channels' / 'Top Kick channels India')
+  const listSub = d => {
+    const t = String(d.itemsTitle || d.title || '').trim(); let s0 = String(d.itemsSub || (d.itemsTitle ? d.title : d.sub) || '').trim();
+    if (t && s0.toLowerCase().startsWith(t.toLowerCase())) s0 = s0.slice(t.length).replace(/^[\s·,|-]+/, '');
+    return s0;
+  };
+  const metricLine = (x, L, d, y) => { if (!d.metric) return y; const m = fit(x, ('BY ' + d.metric).toUpperCase(), L.W - 2 * L.M, 700, 24, 16); spaced(x, m.t, L.M, y, F(700, m.s), C.lime, 3); return y; };
   D.peak = {name: 'Peak', ok: d => d.hero && d.hero.value, async draw(x, L, d) {
     await bgDark(x, L, d);
     const {M, W} = L; let y = header(x, L, d);
@@ -238,11 +245,11 @@
 
   D.bars = {name: 'Top channels', ok: d => items(d).length >= 3, async draw(x, L, d) {
     await bgDark(x, L, d, {noArt: true});
-    const {M, W} = L; let y = header(x, L, {...d, title: d.itemsTitle || d.title, sub: d.itemsSub || (d.itemsTitle ? d.title : d.sub)}, {size: L.sq ? 76 : 88});
+    const {M, W} = L; let y = header(x, L, {...d, title: d.itemsTitle || d.title, sub: listSub(d)}, {size: L.sq ? 76 : 88});
     const n = Math.min(L.st ? 7 : L.sq ? 5 : 6, items(d).length), it = items(d).slice(0, n);
     const ims = await Promise.all(it.map(i => SK.img(i.img)));
-    const slot = (W - 2 * M) / n, bw = Math.min(118, slot * .62), r = Math.min(46, slot * .3);
-    const lab = y + (L.st ? 90 : L.sq ? 50 : 70), base = L.st ? L.H - 470 : L.H - 230, top = lab + 30 + 22 + 46 + 2 * r + 24, mx = Math.max(...it.map(i => +i.value || 0), 1);
+    const slot = (W - 2 * M) / n, bw = Math.min(118, slot * .62), r = Math.min(46, slot * .3), nameS = slot < 150 ? 22 : slot < 190 ? 25 : 28;
+    const lab = y + (L.st ? 90 : L.sq ? 50 : 70), base = L.st ? L.H - 500 : L.H - 250, top = lab + 30 + 22 + 46 + 2 * r + 24, mx = Math.max(...it.map(i => +i.value || 0), 1);
     x.fillStyle = C.line; x.fillRect(M, base, W - 2 * M, 2);
     for (let k = 1; k <= 3; k++) { const gy = base - (base - top) * k / 3; x.setLineDash([3, 9]); x.strokeStyle = 'rgba(255,255,255,.08)'; x.lineWidth = 1; x.beginPath(); x.moveTo(M, gy); x.lineTo(W - M, gy); x.stroke(); x.setLineDash([]); }
     it.forEach((s, i) => {
@@ -256,21 +263,23 @@
       const fy = by - 22 - v.s - r - 10;
       pic(x, ims[i], cx, fy - (s.sq ? r * .2 : 0), s.sq ? r * .9 : r, {c: i ? 'rgba(255,255,255,.3)' : C.lime, w: i ? 2 : 4, gap: 3}, s.name, s.sq);
       if (s.plat) platDot(x, s.plat, cx + r * .75, fy + r * .75, 8);
-      const nm = fit(x, s.name, slot - 10, 600, n > 5 ? 24 : 27, 16, false); T(x, nm.t, cx, base + 40, nm.font, C.ink, 'center');
-      const tg = s.tag || (s.sub ? String(s.sub).split(' · ')[0] : ''); if (tg) { const sb = fit(x, String(tg).toUpperCase(), slot - 12, 600, 19, 13); T(x, sb.t, cx, base + 68, sb.font, C.mute, 'center'); }
+      // every name the same size, on up to two lines (owner, 29 Nov: names must read, not everyone knows the logo)
+      x.font = B(700, nameS); const nl = wrap(x, s.name, slot - 12, 2);
+      nl.forEach((l, k) => T(x, l, cx, base + 40 + k * (nameS + 4), B(700, nameS), C.ink, 'center'));
+      const tg = s.tag || (s.sub ? String(s.sub).split(' · ')[0] : ''); if (tg) { const sb = fit(x, String(tg).toUpperCase(), slot - 12, 600, 19, 13); T(x, sb.t, cx, base + 40 + 2 * (nameS + 4) + 20, sb.font, C.mute, 'center'); }
     });
-    if (d.metric) spaced(x, ('BY ' + d.metric).toUpperCase(), M, lab, F(700, 22), C.lime, 3);
+    metricLine(x, L, d, lab);
     footer(x, L, d);
   }};
 
   D.board = {name: 'Leaderboard', ok: d => items(d).length >= 4, async draw(x, L, d) {
     await bgDark(x, L, d, {noArt: true});
-    const {M, W} = L; let y = header(x, L, {...d, title: d.itemsTitle || d.title, sub: d.itemsTitle ? d.title : d.sub}, {size: L.sq ? 72 : 84});
-    const room = (L.st ? L.H - 330 : L.H - 120) - (y + 40), rh0 = L.st ? 118 : L.sq ? 84 : 92;
-    const n = Math.min(items(d).length, Math.max(4, Math.floor(room / rh0)), L.st ? 10 : 10), it = items(d).slice(0, n), rh = Math.min(rh0 * 1.25, room / n);
+    const {M, W} = L; let y = header(x, L, {...d, title: d.itemsTitle || d.title, sub: listSub(d)}, {size: L.sq ? 72 : 84});
+    if (d.metric) { y += 48; metricLine(x, L, d, y); }
+    const room = (L.st ? L.H - 240 : L.H - 120) - (y + 40), rh0 = L.st ? 72 : L.sq ? 84 : 92;
+    const n = Math.min(items(d).length, Math.max(4, Math.floor(room / rh0)), L.st ? 15 : 10), it = items(d).slice(0, n), rh = Math.min(rh0 * 1.25, room / n);
     const ims = await Promise.all(it.map(i => SK.img(i.img))), mx = Math.max(...it.map(i => +i.value || 0), 1);
-    if (d.metric) { spaced(x, String(d.metric).toUpperCase(), W - M, y + 30, F(700, 20), C.mute, 3, 'right'); }
-    y += 52;
+    y += 30;
     it.forEach((s, i) => {
       const cy = y + rh * i + rh / 2 - 6, r = Math.min(30, rh * .3);
       T(x, String(i + 1).padStart(2, '0'), M, cy + 13, F(700, 38), i < 3 ? RANKC[i] : C.dim);
@@ -387,56 +396,6 @@
         if (lx + w + 30 > W - M) return; x.fillStyle = s.c || (PLAT[s.key] || [])[1] || [C.lime, C.purple, C.cyan, C.orange, C.pink][i % 5]; x.fillRect(lx, y - 18, 14, 14); T(x, t, lx + 22, y - 3, F(600, 26), C.ink); lx += w + 52; });
     }
     footer(x, L, d);
-  }};
-
-  const autoTakeaways = d => {
-    if ((d.takeaways || []).length) return d.takeaways;
-    const out = [], it = items(d);
-    if (d.hero && d.hero.value) out.push({big: val(d.hero.value, d.hero.f), head: String(d.hero.label || 'peak viewers'), body: [d.hero.note, d.hero.at].filter(Boolean).join(' · ')});
-    if (it[0]) out.push({head: `${it[0].name} led with ${it[0].label || val(it[0].value, it[0].f)}`, body: [it[0].sub, d.metric ? String(d.metric).toLowerCase() : ''].filter(Boolean).join(' · ')});
-    (d.stats || []).slice(0, 4).forEach(s => { if (out.length < 4) out.push({big: val(s.value, s.f), head: String(s.label), body: s.note || ''}); });
-    if (it[1] && out.length < 4) out.push({head: `${it[1].name}: ${val(it[1].value, it[1].f)}`, body: 'second' + (d.metric ? ' by ' + String(d.metric).toLowerCase() : '')});
-    return out.slice(0, 4);
-  };
-  D.report = {name: 'Report', ok: d => autoTakeaways(d).length >= 3, async draw(x, L, d) {
-    const {M, W, H} = L; x.fillStyle = C.paper; x.fillRect(0, 0, W, H); grain(x, W, H, .05, 'multiply');
-    x.fillStyle = C.lime; x.fillRect(0, 0, W, 14);
-    let y = header(x, L, {...d, kicker: 'KEY TAKEAWAYS'}, {paper: true, size: L.sq ? 72 : 86}) + (L.st ? 90 : L.sq ? 40 : 60);
-    const tk = autoTakeaways(d), cols = 2, gw = 22, cw = (W - 2 * M - gw) / cols, rows = Math.ceil(tk.length / cols);
-    const bottom = L.st ? H - 330 : H - 120;
-    const lh = L.sq ? 36 : 41, it0 = items(d);
-    const need = Math.max(...tk.map(k => { x.font = B(700, L.sq ? 30 : 34); const hl = wrap(x, k.head, cw - 56, 3).length; x.font = B(500, 24);
-      const bl = k.body ? wrap(x, k.body, cw - 56, L.sq ? 2 : 3).length : 0; return 140 + (hl - 1) * lh + (bl ? 18 + bl * 31 : 0) + 30; }));
-    let chartH = !L.sq && it0.length >= 3 ? Math.min(L.st ? 560 : 380, bottom - y - rows * need - (rows - 1) * gw - 40) : 0; if (chartH < 220) chartH = 0;
-    const it = it0.slice(0, Math.max(3, Math.min(L.st ? 7 : 5, Math.floor((chartH - 50) / 56))));
-    const ch2 = Math.min(L.st ? (chartH ? 440 : 620) : chartH ? 330 : 420, (bottom - y - chartH - (chartH ? 40 : 0) - (rows - 1) * gw) / rows);
-    tk.forEach((k, i) => {
-      const ch = ch2, X = M + (i % cols) * (cw + gw), Y = y + Math.floor(i / cols) * (ch + gw);
-      rr(x, X, Y, cw, ch, 10); x.fillStyle = '#ffffff'; x.fill(); x.strokeStyle = C.pLine; x.lineWidth = 2; x.stroke();
-      T(x, String(i + 1).padStart(2, '0'), X + 26, Y + 70, F(700, 60), C.pInk);
-      x.fillStyle = C.lime; x.fillRect(X + 28, Y + 84, 44, 8);
-      x.beginPath(); x.arc(X + cw - 40, Y + 46, 16, 0, Math.PI * 2); x.fillStyle = C.pInk; x.fill();
-      x.beginPath(); x.moveTo(X + cw - 47, Y + 46); x.lineTo(X + cw - 33, Y + 46); x.moveTo(X + cw - 38, Y + 40); x.lineTo(X + cw - 32, Y + 46); x.lineTo(X + cw - 38, Y + 52); x.strokeStyle = C.lime; x.lineWidth = 3; x.stroke();
-      if (k.big) {           // a number card: the number large at the foot, what it is above it
-        const bs = Math.min(L.sq ? 64 : 96, Math.max(48, ch * .3)), bv = fit(x, k.big, cw - 52, 700, bs, 34);
-        T(x, bv.t, X + 24, Y + ch - 28 - (k.body ? 30 : 0), bv.font, C.pInk);
-        spaced(x, String(k.head).toUpperCase(), X + 26, Y + ch - 28 - (k.body ? 30 : 0) - bv.s * .86 - 14, F(700, 21), C.pMute, 2);
-        if (k.body) { const bb = fit(x, k.body, cw - 52, 500, 22, 15, false); T(x, bb.t, X + 26, Y + ch - 26, bb.font, C.pMute); }
-        return;
-      }
-      x.font = B(700, L.sq ? 30 : 34); const hl = wrap(x, k.head, cw - 56, 3); hl.forEach((l, j) => T(x, l, X + 26, Y + 140 + j * (L.sq ? 36 : 41), B(700, L.sq ? 30 : 34), C.pInk));
-      if (k.body) { x.font = B(500, 24); const bl = wrap(x, k.body, cw - 56, L.sq ? 2 : 3); bl.forEach((l, j) => T(x, l, X + 26, Y + 140 + hl.length * (L.sq ? 36 : 41) + 18 + j * 31, B(500, 24), C.pMute)); }
-    });
-    if (chartH) {
-      let cy = y + rows * (ch2 + gw) + 26; const mx = Math.max(...it.map(i => +i.value || 0), 1), lw = 300, bx = M + lw, bwid = W - M - bx - 150, rh = (chartH - 50) / it.length;
-      spaced(x, String(d.itemsTitle || 'Top channels').toUpperCase() + (d.metric ? ' · ' + String(d.metric).toUpperCase() : ''), M, cy, F(700, 22), C.pMute, 3); cy += 34;
-      it.forEach((s, i) => { const yy = cy + i * rh, bh = Math.min(30, rh * .55);
-        const nm = fit(x, s.name, lw - 20, 700, 28, 18, false); T(x, nm.t, M, yy + bh * .8, nm.font, C.pInk);
-        x.fillStyle = 'rgba(17,17,23,.07)'; x.fillRect(bx, yy, bwid, bh); x.fillStyle = i ? '#7a62e8' : C.pInk; x.fillRect(bx, yy, Math.max(4, bwid * (+s.value || 0) / mx), bh);
-        if (!i) { x.fillStyle = C.lime; x.fillRect(bx, yy + bh - 6, Math.max(4, bwid * (+s.value || 0) / mx), 6); }
-        T(x, s.label || val(s.value, s.f || 'short'), W - M, yy + bh * .82, F(700, 32), C.pInk, 'right'); });
-    }
-    footer(x, L, d, {paper: true});
   }};
 
   D.split = {name: 'Split', ok: d => (d.split || []).filter(s => s.value > 0).length >= 2, async draw(x, L, d) {

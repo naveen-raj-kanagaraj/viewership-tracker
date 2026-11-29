@@ -150,7 +150,7 @@ function catStudio(k){const T0=k==='tr',QQ=document.getElementById('cq').value.t
  const items=L.map(r=>({name:r.game,value:T0?Math.max(0,r.change):r.viewers,label:T0?pct(r.change):undefined,img:r.art,sq:1,
   sub:T0?full(r.viewers)+' watching now':`${full(r.streams)} live${r.change!=null?' · '+pct(r.change)+' in 24h':''}`}));
  const title=T0?'Trending categories':'Top categories'+(SEC?' · '+(SECN[SEC]||SEC):'');
- return {designs:T0?['board','bars','report']:['board','bars','split','tiles','report'],file:T0?'trending-categories':'top-categories',
+ return {designs:T0?['board','bars']:['board','bars','split','tiles'],file:T0?'trending-categories':'top-categories',
   data:{kicker:T0?'Trending':'Live now',date:new Date().toLocaleDateString(CZ.loc,{timeZone:CZ.tz,day:'numeric',month:'short'}),title,sub:where+' · '+(T0?'biggest rise against 24 hours ago':'watching now'),
    loc:CZ.loc,tz:CZ,path:location.pathname,items,itemsTitle:title,itemsSub:where,metric:T0?'rise in 24 hours':'watching now',
    hero:T0?null:{value:tot,label:'Watching now',note:'every category'},stats:[{label:'Categories live',value:J.rows.filter(r=>r.viewers>0).length},{label:'Live streams',value:J.rows.reduce((a,r)=>a+(r.streams||0),0),f:'short'},{label:'Top category',value:L[0].game}],

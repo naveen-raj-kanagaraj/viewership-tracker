@@ -279,12 +279,12 @@ function rkStudio(){const CH=MODE==='channels',L=((CH?CR&&CR.rows:R&&R.rows)||[]
  const pl=document.getElementById('period'),pt=!CH&&pl&&pl.selectedOptions&&pl.selectedOptions[0]?pl.selectedOptions[0].text:'';
  const title=CH?`Top ${NAMES[C.platform]||''} channels`:`Top ${S.platform?(NAMES[S.platform]||'')+' ':''}${cat?cat+' ':({gaming:'gaming ',esports:'esports '})[S.sec]||''}streamers`;
  const scope=[title,cat&&CH?cat:'',where,pt].filter(Boolean).join(' · ');
- const items=L.slice(0,12).map(s=>({name:s.name,value:raw(s),label:txt(s),img:s.logo,plat:s.platform,tag:s.game||s.category||NAMES[s.platform],sub:[NAMES[s.platform],s.game||s.category,s.country_name].filter(Boolean).join(' · ')}));
+ const items=L.slice(0,15).map(s=>({name:s.name,value:raw(s),label:txt(s),img:s.logo,plat:s.platform,tag:s.game||s.category||NAMES[s.platform],sub:[NAMES[s.platform],s.game||s.category,s.country_name].filter(Boolean).join(' · ')}));
  const bd=(s,i)=>({rank:i+1,line:'Ranked',name:s.name,scope,value:txt(s),metric:lab,avatar:s.logo,plat:s.platform});
- const data={kicker:'Rankings',date:pt||(CH?PLAB(C.metric.split('_')[1]):''),title:title+' '+where,sub:'by '+lab.toLowerCase(),loc:REGION==='in'?'en-IN':'en-US',tz:CZ,path:location.pathname,
+ const data={kicker:'Rankings',date:pt||(CH?PLAB(C.metric.split('_')[1]):''),title:title+' '+where,sub:where+' · by '+lab.toLowerCase(),loc:REGION==='in'?'en-IN':'en-US',tz:CZ,path:location.pathname,
   items,itemsTitle:title,itemsSub:[where,pt].filter(Boolean).join(' · '),metric:lab,badge:bd(L[0],0),
   takeaways:L.slice(0,4).map((s,i)=>({head:`#${i+1} ${s.name}`,body:`${txt(s)} ${lab.toLowerCase()}${s.game?' · '+s.game:''}`}))};
- SK.open({data,designs:['board','bars','badge','report'],variants:L.slice(1,3).map((s,i)=>({id:'rank'+(i+2),name:'#'+(i+2)+' '+s.name,design:'badge',data:{badge:bd(s,i+1)}})),
+ SK.open({data,designs:['board','bars','badge'],variants:L.slice(1,3).map((s,i)=>({id:'rank'+(i+2),name:'#'+(i+2)+' '+s.name,design:'badge',data:{badge:bd(s,i+1)}})),
   extra:[{id:'podium',name:'Podium',blob:async f=>{const keep=FMT;FMT=f==='story'?'story':'post';try{return await makeCard(true)||await makeCard(false)}finally{FMT=keep}}}],
   file:'rankings',title:title+' '+where,text:`${title} ${where}: `+L.slice(0,3).map((s,i)=>`${i+1}. ${s.name}`).join(' | ')+' '+location.href+' @letsgrowesports'});return true}
 document.getElementById('share').onclick=async()=>{if(rkStudio())return;const L0=MODE==='channels'?(CR&&CR.rows):(R&&R.rows);if(!L0||!L0.length)return;try{await document.fonts.ready}catch(e){}blob=await makeCard(true)||await makeCard(false);

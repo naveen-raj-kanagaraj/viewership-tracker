@@ -31,7 +31,24 @@ ranks.compute()
 R_ = ranks._R["rows"]
 assert set(R_) == {"yt:UCcarry", "kick:mix"}, sorted(R_)
 assert R_["yt:UCcarry"]["category"] == "Gaming" and R_["kick:mix"]["category"] == "Sports"
+# not Indian beats YouTube's self-set country (29 Nov: UH Sports, Nepal's HORAA channels ranked in India); the
+# stored India flag follows the verdicts too, so India's boards and leaderboards drop them
+R.text = json.dumps({"india": ["kick:newin"], "not_india": ["yt:UCnep", "kick:nepk"], "block": [], "category": {}})
+assert overrides.fetch()
+c.executemany("INSERT INTO sc_channels (sid, platform, name, india, country, title) VALUES (?,?,?,?,?,?)",
+              [("yt:UCnep", "youtube", "Cr7 HORAA", 1, "IN", ""), ("kick:nepk", "kick", "nepk", 1, "", "BGMI live"),
+               ("kick:newin", "kick", "newin", 0, "", "GTA")])
+c.executemany("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", [(d, s, "BGMI", 5000, 0, 120, 6000) for s in ("yt:UCnep", "kick:nepk", "kick:newin")])
+c.commit()
+scene.INDIA_SIDS.add("kick:someone")                     # india_known() is never empty on the server
+scene.mark_known_india()
+fl = dict(c.execute("SELECT sid, india FROM sc_channels WHERE sid IN ('yt:UCnep','kick:nepk','kick:newin')").fetchall())
+assert fl == {"yt:UCnep": 0, "kick:nepk": 0, "kick:newin": 1}, fl
+ranks.compute()
+R_ = ranks._R["rows"]
+assert R_["yt:UCnep"]["country"] == "" and R_["kick:newin"]["country"] == "IN", (R_["yt:UCnep"]["country"], R_["kick:newin"]["country"])
+assert "yt:UCnep" not in {r["sid"] for r in ranks.top("all", "peak_7d", "IN")["rows"]}
 # a broken download never replaces the last good copy
 R.text = "not json"
-assert not overrides.fetch() and overrides.blocked("kick:botter")
+assert not overrides.fetch() and "yt:UCnep" in overrides.not_india()
 print("OVERRIDES OK")

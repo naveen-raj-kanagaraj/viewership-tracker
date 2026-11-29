@@ -109,7 +109,7 @@ function skData(){const d=D,loc=REGION==='in'?'en-IN':'en-US',C=d.channels||[],h
   items:C.slice(0,12).map(c=>({name:c.name,value:c.peak,img:c.logo,plat:c.platform,sub:lang(c.language)!=='Unknown'?lang(c.language):PF[c.platform]})),itemsTitle:'Top channels',metric:'peak viewers',
   series:(d.series||[]).map(p=>[p[0],p[1]]),days:(d.days||[]).map(z=>({label:dd(z.day),value:z.peak})),
   split:Object.entries(hw).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({name:PF[k]||k,key:k,value:v})),splitTitle:'Hours watched by platform',splitLabel:'hours watched',splitF:'short',splitTotal:d.hw}}
-document.getElementById('shb').onclick=()=>{if(!window.SK)return;SK.open({data:skData(),designs:['peak','bars','curve','board','tiles','report','split'],file:SLUG,title:D.name,
+document.getElementById('shb').onclick=()=>{if(!window.SK)return;SK.open({data:skData(),designs:['peak','bars','curve','board','tiles','split'],file:SLUG,title:D.name,
  text:`${D.name}: peak ${full(D.peak)} watching across every channel. ${location.href} @letsgrowesports`})};
 </script>__SK__</body></html>"""
 

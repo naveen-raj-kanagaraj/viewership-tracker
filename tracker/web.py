@@ -1153,7 +1153,9 @@ def api_topch():
     from tracker import scene as sc_
     # the rankings' own time is in the key: new rankings are served the moment they exist, never a copy of the old ones
     # (23 Nov: fresh rankings were ready but the page kept the pre-restart copy while the rebuild queue was busy)
-    key = f"/api/topch:{plat}:{metric}:{country}:{category}:{game}:{limit}:{sc_.RULES_V}:{int(ranks._R['at'])}"
+    key = _topch_key(plat, metric, country, category, game, limit)
+    if len(_TOPCH_USED) < 2000 or (plat, metric, country, category, game, limit) in _TOPCH_USED:
+        _TOPCH_USED[(plat, metric, country, category, game, limit)] = time.time()   # rebuilt ahead after new rankings
     hit = _MEMO.get(key)
     if hit and b'"updated":0,' in hit[1] and ranks._R["at"]:
         _MEMO.pop(key, None)                  # built before the rankings loaded: never serve that empty answer again
@@ -1164,6 +1166,83 @@ def api_topch():
         _MEMO.pop(key, None)                  # rankings not loaded yet: don't keep it here or at Cloudflare (22 Nov: 0 channels for hours)
         r.headers["X-Short-Cache"] = "1"
     return r
+
+
+def _topch_key(plat, metric, country, category, game, limit):
+    from tracker import ranks, scene as sc_
+    return f"/api/topch:{plat}:{metric}:{country}:{category}:{game}:{limit}:{sc_.RULES_V}:{int(ranks._R['at'])}"
+
+
+_TOPCH_USED = {}       # (platform, metric, country, category, game, limit) -> last asked
+
+
+def _topch_views():
+    """The channel-ranking views to have ready: every tab of India's rankings page (each platform, its metrics, 24 h /
+    7 / 30 days) and the world's default ones, plus any view someone opened in the last 3 days."""
+    out = []
+    for c in ("IN", ""):
+        for plat, cat, bases in (("all", "", ("peak", "avg", "live")), ("youtube", "Gaming", ("views", "subs", "peak", "avg", "live")),
+                                 ("kick", "", ("peak", "avg", "live", "views", "subs")), ("twitch", "", ("peak", "avg", "live", "views", "subs"))):
+            for b in bases:
+                for p in (("24h", "7d", "30d") if c else ("7d",)):
+                    out.append((plat, f"{b}_{p}", c, cat, "", 100))
+    now = time.time()
+    out += [v for v, t in sorted(_TOPCH_USED.items(), key=lambda kv: -kv[1]) if now - t < 3 * 86400 and v not in out][:300]
+    return out
+
+
+def _warm_rankings_once(at, wait=20) -> int:
+    """Build every view of the rankings `at` that isn't built yet and drop the older rankings' copies. -1 when newer
+    rankings arrived meanwhile (start over), else how many views were built."""
+    from tracker import ranks, scene
+    n = 0
+    for v in _topch_views():
+        if int(ranks._R.get("at") or 0) != at:
+            return -1                             # newer rankings arrived: start over with those
+        while wait and scene.overloaded():
+            time.sleep(wait)
+        key = _topch_key(*v)
+        lock = _MLOCK.setdefault(key, threading.Lock())
+        try:
+            with lock:
+                if key not in _MEMO:
+                    plat, metric, country, category, game, limit = v
+                    _MEMO_TTL[key] = 1800
+                    _memo_build(key, _jdump(lambda: ranks.top(plat, metric, country, category, limit=limit, game=game)))
+                    n += 1
+        except Exception as e:
+            print(f"Rankings warm {v[:3]}: {str(e)[:100]}")
+            continue
+        old = key.rsplit(":", 1)[0] + ":"
+        for k in [k for k in list(_MEMO) if k.startswith(old) and not k.startswith(key)]:
+            _MEMO.pop(k, None)                    # the previous rankings' copy (and its visitor version)
+            _MLOCK.pop(k, None)
+        if wait:
+            time.sleep(0.3)
+    return n
+
+
+def _warm_rankings():
+    """Owner, 29 Nov: "the rankings or change of tabs takes a lot of time to load". Each new set of rankings (about
+    every 30 minutes) gets new cache keys, so every tab was built from scratch the first time someone opened it.
+    Now each view is built in the background right after new rankings exist, one at a time, pausing while the
+    server is behind; the old copies are dropped as their new ones are ready."""
+    from tracker import ranks
+    time.sleep(60)
+    done_at = None
+    while True:
+        try:
+            at = int(ranks._R.get("at") or 0)
+            if at and at != done_at:
+                t0 = time.time()
+                n = _warm_rankings_once(at)
+                if n >= 0:
+                    done_at = at
+                    if n:
+                        print(f"Rankings warm: {n} views built in {time.time() - t0:.0f}s")
+        except Exception as e:
+            print(f"Rankings warm: {str(e)[:120]}")
+        time.sleep(15)
 
 
 SID_RX = r"(yt:UC[\w-]{22}|(twitch|kick):[a-z0-9_-]{2,40})"
@@ -2145,6 +2224,7 @@ def run():
     threading.Thread(target=india_marks, daemon=True).start()
     threading.Thread(target=_warm_forever, daemon=True).start()
     threading.Thread(target=_warm_more, daemon=True).start()
+    threading.Thread(target=_warm_rankings, daemon=True).start()
     try:
         from waitress import serve   # production server if installed (pip install waitress)
         serve(app, host="127.0.0.1", port=PORT, threads=48, connection_limit=2000, channel_timeout=30, _quiet=True)
