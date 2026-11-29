@@ -1679,7 +1679,15 @@ def seeds() -> dict:
 
 
 def blocked() -> set:
-    return set(store.kv_get("scene_blocked") or [])
+    from tracker import overrides            # + the daily review's blocks by id, YouTube included (29 Nov: blocked
+    return set(store.kv_get("scene_blocked") or []) | set(overrides.get()["block"])   # YouTube channels stayed on boards)
+
+
+def not_india_ids() -> set:
+    """The owner's / daily review's 'not Indian' ids: kept out of India's boards even before the stored flag catches
+    up (YouTube's self-set country 'India' made Nepal's HORAA channels Indian, 29 Nov)."""
+    from tracker import overrides
+    return overrides.not_india()
 
 
 # Removed by the owner from every list (not streamers / scams), matched by name on any platform. 19 Nov: Dino Prasad.
@@ -3419,9 +3427,9 @@ def _live_base_build(region: str):
     # and pages showed "-" and "Nothing live"). Kick/Twitch viewers are the 2-second readings anyway, and streams that
     # ended there drop out at once; only YouTube numbers can be up to one scan old.
     fresh = time.time() - last < max(SCENE_SEC * 3, FRESH_SEC)
-    now, seen, live = time.time(), set(), []
+    now, seen, live, ni = time.time(), set(), [], not_india_ids()
     for r in (_SCAN["rows"] if fresh else []):
-        if r["sid"] in blk or r["sid"] in seen or (region == "in" and not r["india"]) or name_blocked(r.get("name")):
+        if r["sid"] in blk or r["sid"] in seen or (region == "in" and (not r["india"] or r["sid"] in ni)) or name_blocked(r.get("name")):
             continue
         seen.add(r["sid"])
         x = dict(r)
@@ -4106,9 +4114,10 @@ def _day_rows_read(c, d0: str, region: str, game):
     rows = [dict(r) for r in (c.execute(q + " AND d.game = ? GROUP BY d.sid, d.game HAVING MAX(d.peak) >= ?",
                                         (d0, game, RANK_MIN_PEAK)) if game
                               else c.execute(q + " GROUP BY d.sid, d.game HAVING MAX(d.peak) >= ?", (d0, RANK_MIN_PEAK)))]
+    ni = not_india_ids() if region == "in" else set()
     for r in rows:                            # worked out once per scan, not on every page build
         r["_sec"] = section_of(r["game"])
-        r["_bad"] = name_blocked(r["name"]) or not_in_game(r["name"], r["game"], r["sid"])
+        r["_bad"] = name_blocked(r["name"]) or not_in_game(r["name"], r["game"], r["sid"]) or r["sid"] in ni
     for kk in [kk for kk, v in list(_DR.items()) if time.time() - v[0] > 3600]:
         _DR.pop(kk, None)
     _DR[(d0, region, game)] = (time.time(), rows, cur)
@@ -4373,14 +4382,14 @@ def rankings(region="global", metric="hw", period="day", date="", cat="", countr
         args = [s_.strftime("%Y-%m-%d"), e.strftime("%Y-%m-%d")]
         rows = _rank_base(args[0], args[1], e >= today)       # cached; every filter below runs in memory
         out, games, ctrs = {}, {}, {}
-        blk = blocked()
+        blk, ni = blocked(), not_india_ids()
         secs, cts = {}, {}
         tot = {}                              # each channel's hours watched in the period, every game
         for r in rows:
             tot[r["sid"]] = tot.get(r["sid"], 0) + (r["hw"] or 0)
         for r in rows:
             sid, g = r["sid"], r["game"]
-            if sid in blk or (region == "in" and not r["india"]) or (game and g != game) \
+            if sid in blk or (region == "in" and (not r["india"] or sid in ni)) or (game and g != game) \
                     or (platform in platforms.NAMES and r["platform"] != platform):
                 continue
             if sec:

@@ -48,6 +48,18 @@ ranks.compute()
 R_ = ranks._R["rows"]
 assert R_["yt:UCnep"]["country"] == "" and R_["kick:newin"]["country"] == "IN", (R_["yt:UCnep"]["country"], R_["kick:newin"]["country"])
 assert "yt:UCnep" not in {r["sid"] for r in ranks.top("all", "peak_7d", "IN")["rows"]}
+# India's boards drop them before the stored flag catches up, and blocked YouTube ids leave every board
+R.text = json.dumps({"india": ["kick:newin"], "not_india": ["yt:UCnep", "kick:nepk", "yt:UCnep2"], "block": ["yt:UCfake"], "category": {}})
+assert overrides.fetch()
+c.executemany("INSERT INTO sc_channels (sid, platform, name, india, country, title) VALUES (?,?,?,?,?,?)",
+              [("yt:UCnep2", "youtube", "SkyHORAA", 1, "IN", ""), ("yt:UCfake", "youtube", "Fake NFL LIVE", 1, "IN", "")])
+c.executemany("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", [(d, s, "BGMI", 5000, 0, 120, 6000) for s in ("yt:UCnep2", "yt:UCfake")])
+c.commit()
+assert "yt:UCfake" in scene.blocked()
+rows = {r["sid"]: r for r in scene._day_rows_read(c, d, "in", None)}
+assert rows["yt:UCnep2"]["_bad"] and not rows["kick:newin"]["_bad"]
+lb = {r["sid"] for r in scene.rankings("in", "peak", "week")["rows"]}
+assert "kick:newin" in lb and not lb & {"yt:UCnep2", "yt:UCfake", "yt:UCnep"}, lb
 # a broken download never replaces the last good copy
 R.text = "not json"
 assert not overrides.fetch() and "yt:UCnep" in overrides.not_india()
