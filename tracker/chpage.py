@@ -219,7 +219,7 @@ function drawVids(){const cv=document.getElementById('vidchart'),j=VID;if(!cv||!
  cv.onclick=e=>{const p=near(e);if(!p)return;if(B||matchMedia('(hover:none)').matches&&tip.style.display!=='block'){show(e,p);return}window.open(VURL(p[2]),'_blank','noopener')}}
 window.addEventListener('resize',()=>{drawVids();if(CDATA)viewsCard(CDATA)});
 // ---- share card: the channel's performance as an image
-function loadImg(u){return new Promise(r=>{if(!u)return r(null);const i=new Image();i.crossOrigin='anonymous';i.onload=()=>r(i);i.onerror=()=>r(null);i.src=u})}
+function loadImg(u){return new Promise(r=>{if(!u)return r(null);const i=new Image();i.crossOrigin='anonymous';i.onload=()=>r(i);i.onerror=()=>r(null);i.src=/^https:/.test(u)&&!u.startsWith(location.origin)?'/imgp?u='+encodeURIComponent(u):u})}
 async function shareCard(withLogo){const c=CDATA,j=VID,S=(c&&c.stats)||{};const cv=document.createElement('canvas');cv.width=2160;cv.height=2700;const x=cv.getContext('2d');x.scale(2,2);
  x.fillStyle='#0b0b12';x.fillRect(0,0,1080,1350);const g=x.createRadialGradient(860,-60,10,860,-60,720);g.addColorStop(0,'rgba(124,92,255,.24)');g.addColorStop(1,'rgba(124,92,255,0)');x.fillStyle=g;x.fillRect(0,0,1080,1350);
  x.fillStyle='#b6f23a';x.font='700 30px "Barlow Condensed",sans-serif';

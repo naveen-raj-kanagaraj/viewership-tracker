@@ -110,7 +110,7 @@ document.getElementById('more').onclick=()=>{ALL=!ALL;render()};
 
 // share cards: the same table as the page (art, watching now, change, bars / 48-hour line), site address on the subtitle line
 let BLOB=null,KIND='top',FMT='post';
-function loadImg(u){return new Promise(r=>{if(!u)return r(null);const i=new Image();i.crossOrigin='anonymous';i.onload=()=>r(i);i.onerror=()=>r(null);i.src=u})}
+function loadImg(u){return new Promise(r=>{if(!u)return r(null);const i=new Image();i.crossOrigin='anonymous';i.onload=()=>r(i);i.onerror=()=>r(null);i.src=/^https:/.test(u)&&!u.startsWith(location.origin)?'/imgp?u='+encodeURIComponent(u):u})}
 const ICON=s=>'/caticon/'+(s||'other')+'.svg';
 async function makeCard(){const ST=FMT==='story',W=1080,H=ST?1920:1350,c=document.createElement('canvas');c.width=W*2;c.height=H*2;const x=c.getContext('2d');x.scale(2,2);
  x.fillStyle='#0b0b12';x.fillRect(0,0,W,H);const g=x.createRadialGradient(860,-60,10,860,-60,760);g.addColorStop(0,'rgba(124,92,255,.24)');g.addColorStop(1,'rgba(124,92,255,0)');x.fillStyle=g;x.fillRect(0,0,W,H);

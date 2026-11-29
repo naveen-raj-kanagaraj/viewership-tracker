@@ -208,14 +208,13 @@ body{font-size:14px}.wrap{padding:0 12px 20px}
 .btn{font-size:10px;padding:4px 8px}
 .secs{grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.sc{padding:9px}.sc .n{font-size:12px;gap:5px}.sc .n svg{width:14px;height:14px}
 .sc .v{font-size:16px;margin-top:3px}.sc .s{display:none}.sc.zero{display:none}
-.grid{display:flex;overflow-x:auto;gap:8px;scroll-snap-type:x mandatory;padding-bottom:4px;margin-right:-12px;scrollbar-width:none}.grid::-webkit-scrollbar{display:none}
-.gc{flex:0 0 152px;scroll-snap-align:start;padding:8px;gap:8px}
-.gc img,.gc .ph{width:36px;height:48px}.gc .n{font-size:13px}.gc .v{font-size:15px}.gc .s{display:none}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.gc{padding:7px 10px;gap:10px}.gc>span{display:grid!important;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:center;flex:1}
+.gc img,.gc .ph{width:30px;height:40px}.gc .n{font-size:14px}.gc .v{font-size:17px;grid-row:1/3;grid-column:2;text-align:right}.gc .s{display:block;font-size:11px}
 .two{gap:0}.list{margin-top:12px}.lh{padding:11px 12px;gap:6px}.lh h2{font-size:16px}.lh .r{margin-left:0;width:100%;justify-content:space-between}
 .tools{padding:0 12px 8px}.seg button{padding:5px 7px;font-size:10px}.lth{padding:5px 12px}
 .row{grid-template-columns:18px 34px minmax(0,1fr) auto;gap:8px;padding:8px 12px}.av,.av img,.av .ph{width:34px;height:34px}.row .nm{font-size:14px}.row .ds{font-size:11px}.row .vv{font-size:13px}
-.tours{display:flex;overflow-x:auto;gap:8px;scroll-snap-type:x mandatory;margin-right:-12px;scrollbar-width:none}.tours::-webkit-scrollbar{display:none}
-.tc{flex:0 0 86%;scroll-snap-align:start}
+.tours{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .evs{gap:8px}.ev{min-width:0;flex:1 1 100%;padding:10px 12px}
 #cv{height:190px}details.how{font-size:12px}
 .kpi #k3p{display:block;font-size:10.5px;margin-top:3px}.sbox{padding:0 12px 10px}.sres{left:12px;right:12px}
@@ -522,10 +521,10 @@ function render(){if(!D)return;const K=D.kpis||{};
  setH('secs',S.slice().sort((a,b)=>b.viewers-a.viewers).map(s=>`<a class="sc${s.viewers?'':' zero'}" href="${SU(s.key)}"><div class="n">${svg(s.key)}${esc(s.name)}</div><div class="v">${fmt(s.viewers)}</div><div class="s">${s.channels} live${s.items&&s.items.length?' · '+s.items.map(i=>esc(i.name)).join(', '):''}</div></a>`).join(''));
  const C=(D.categories||[]);
  setT('gl',SEC?''+SECNAME[SEC]:'Games & categories');setT('gh',SEC?`${SECNAME[SEC]} live now, by ${SEC==='gaming'||SEC==='esports'?'game':'category'}`:'Games & categories live now');
- const gw=document.getElementById('grid').clientWidth||1100,gc=Math.max(1,Math.floor((gw+10)/180)),TOPN=gc*Math.ceil(18/gc);   // whole rows only
- const gAll=window._gAll,gN=window.innerWidth<600?C.length:(gAll?C.length:TOPN);
+ const PHN=window.innerWidth<600,gw=document.getElementById('grid').clientWidth||1100,gc=Math.max(1,Math.floor((gw+10)/180)),TOPN=PHN?10:gc*Math.ceil(18/gc);   // whole rows only; phones: a list of 10, then Show all (owner, 29 Nov: no sideways swipe)
+ const gAll=window._gAll,gN=gAll?C.length:TOPN;
  setH('grid',C.slice(0,gN).map(g=>`<a class="gc" href="${CU(esc(g.slug))}">${art(g.game,g.art)}<span style="min-width:0"><div class="n">${esc(g.game)}</div><div class="v">${fmt(g.viewers)}</div><div class="s">${g.streams} live · ${esc(g.top)}</div></span></a>`).join('')||'<div class="empty">Nothing live here right now.</div>');
- {const gm=document.getElementById('gmore');gm.style.display=window.innerWidth>=600&&C.length>TOPN?'block':'none';gm.textContent=gAll?'Show top '+TOPN:`Show all ${C.length} games & categories`;gm.onclick=()=>{window._gAll=!gAll;render()}}
+ {const gm=document.getElementById('gmore');gm.style.display=C.length>TOPN?'block':'none';gm.textContent=gAll?'Show top '+TOPN:`Show all ${C.length} games & categories`;gm.onclick=()=>{window._gAll=!gAll;render()}}
  seg('plat',[['all','ALL'],['youtube','YOUTUBE'],['kick','KICK'],['twitch','TWITCH']],plat,v=>{plat=v;lAll=false;render()});
  const L=liveList(),ll=lAll||q?L.slice(0,300):L.slice(0,10);
  flipH('live',ll.map((x,i)=>rowX('l',x,`<span class="rk${i<3?' r'+(i+1):''}">${i+1}</span>${av(x)}<span style="min-width:0"><div class="nm">${esc(x.name)}<span class="pf">${({youtube:'YouTube',kick:'Kick',twitch:'Twitch',tiktok:'TikTok'})[x.platform]||''}</span><span class="car">&#9654;</span></div><div class="ds">${CAT?'':esc(x.game)+' · '}${esc(x.title)}</div></span><span class="vv">${full(x.viewers)}</span>`)).join('')||'<div class="empty">Nothing live right now.</div>');
@@ -602,7 +601,7 @@ function plot(x,W,H,S,fs){const pl=8*fs,pr=58*fs,pt=14*fs,pb=24*fs;
  x.font=`700 ${12*fs}px "Barlow",sans-serif`;const right=X(pk[0])>W-pr-90*fs;x.textAlign=right?'right':'left';x.fillText('PEAK '+fmt(pk[1]),X(pk[0])+(right?-8:8)*fs,Y(pk[1])-6*fs);x.textAlign='left'}
 window.addEventListener('resize',()=>{if(D){drawChart();drawHistCanvas()}});
 let cur=null;
-function loadImg(u){return new Promise(r=>{if(!u||!LOGOS)return r(null);const i=new Image();i.crossOrigin='anonymous';i.onload=()=>r(i);i.onerror=()=>r(null);i.src=u})}
+function loadImg(u){return new Promise(r=>{if(!u||!LOGOS)return r(null);const i=new Image();i.crossOrigin='anonymous';i.onload=()=>r(i);i.onerror=()=>r(null);i.src=/^https:/.test(u)&&!u.startsWith(location.origin)?'/imgp?u='+encodeURIComponent(u):u})}
 function base(title,sub){const c=document.createElement('canvas');c.width=2160;c.height=2700;const x=c.getContext('2d');x.scale(2,2);
  x.fillStyle='#0b0b12';x.fillRect(0,0,1080,1350);const g=x.createRadialGradient(860,-60,10,860,-60,700);g.addColorStop(0,'rgba(124,92,255,.22)');g.addColorStop(1,'rgba(124,92,255,0)');x.fillStyle=g;x.fillRect(0,0,1080,1350);
  x.fillStyle='#ffffff';x.font='700 64px "Barlow Condensed",sans-serif';x.fillText(title.slice(0,28),72,146);x.fillStyle='#a9a8be';x.font='600 24px "Barlow Condensed",sans-serif';x.fillText('by letsgrowesports',72,182);const WM='';x.font='600 22px "Barlow Condensed",sans-serif';const wmW=x.measureText(WM).width+28;x.textAlign='right';x.fillStyle='#a9a8be';x.fillText(WM,1008,218);x.textAlign='left';

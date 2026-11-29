@@ -663,7 +663,7 @@ sc._FASTV["kick:livey"] = [time.time(), 5200, 0]
 _r = c.get("/api/chlive?sid=kick:livey"); lv_ = sc.live_now("kick:livey")
 assert lv_["live"] and lv_["now"] == 5200 and lv_["series"][-1][1] == 5200 and "kick:livey" in sc.HOT, lv_
 assert not c.get("/api/chlive?sid=kick:nobodyhere").get_json()["live"]
-_h = c.get("/india").data; assert b"UNDER CONSTRUCTION" in _h, _h[:300]
+_h = c.get("/india").data; assert b"<b style=\"font-family:'Barlow Condensed',sans-serif;letter-spacing:.08em\">BETA</b>" in _h, _h[:300]
 assert b"liveTick" in c.get("/global/ch/kick:soulaman").data
 print("LIVE CARD OK")
 # privacy and terms pages, footer on every page

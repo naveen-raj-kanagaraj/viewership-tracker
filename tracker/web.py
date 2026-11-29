@@ -124,7 +124,7 @@ def _headers(resp):
         secs = 15
     if request.method != "GET" or resp.status_code >= 400 or request.args.get("auth") == "1":
         secs = None                       # POSTs, signed-in (auth=1), personal and error responses are never cached
-    if request.path.startswith(("/elogo/", "/tlogo/", "/pimg/", "/tmark/", "/gameart/", "/pmgc/logo/", "/brand/")):
+    if request.path.startswith(("/elogo/", "/tlogo/", "/pimg/", "/tmark/", "/gameart/", "/pmgc/logo/", "/brand/", "/imgp")):
         return resp
     swr = min(600, max(30, secs * 10)) if secs else 0      # an expired copy is shown at once while a fresh one loads
     resp.headers["Cache-Control"] = f"public, max-age={secs}, s-maxage={secs}, stale-while-revalidate={swr}" if secs else "no-store"
@@ -274,7 +274,7 @@ function ping(){if(document.hidden)return;try{fetch('/hit',{method:'POST',keepal
 ping();setInterval(ping,30000);document.addEventListener('visibilitychange',ping);
 document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('.rg a');if(!a)return;var h=a.getAttribute('href')||'';try{localStorage.setItem('lge_region',h.indexOf('/india')===0?'in':'global')}catch(x){}},true)})()</script>"""
 # Site-wide notice while the data is still being built up (owner, 29 Oct). Hidden in embeds.
-WIP = """<div id="wip" style="background:#ffd23f;color:#0b0b12;font:600 12px/1.35 'Barlow',system-ui,sans-serif;text-align:center;padding:6px 12px;position:relative;z-index:80"><b style="font-family:'Barlow Condensed',sans-serif;letter-spacing:.08em">UNDER CONSTRUCTION</b> &middot; Live viewer numbers are accurate and update every few seconds. Channel history and rankings are still being filled in.</div><script>if(/[?&]embed=/.test(location.search)){var w=document.getElementById('wip');w&&w.remove()}</script>"""
+WIP = """<div id="wip" style="background:#ffd23f;color:#0b0b12;font:600 11px/1.2 'Barlow',system-ui,sans-serif;text-align:center;padding:3px 10px;position:relative;z-index:80;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="font-family:'Barlow Condensed',sans-serif;letter-spacing:.08em">BETA</b> &middot; Live numbers are exact. History and rankings still filling in.</div><script>if(/[?&]embed=/.test(location.search)){var w=document.getElementById('wip');w&&w.remove()}</script>"""
 
 LEGAL = """<div id="legal" style="max-width:1100px;margin:0 auto;padding:14px 16px 64px;font:12px/1.6 system-ui,sans-serif;color:#8d8ca3;text-align:center">Uses <a href="https://www.youtube.com/t/terms" style="color:inherit">YouTube API Services</a> &middot; <a href="/terms" style="color:inherit">Terms</a> &middot; <a href="/privacy" style="color:inherit">Privacy</a> &middot; <a href="https://policies.google.com/privacy" style="color:inherit">Google Privacy Policy</a> &middot; Not affiliated with YouTube, Twitch or Kick</div><script>if(/[?&]embed=/.test(location.search)){var l=document.getElementById('legal');l&&l.remove()}</script>"""
 
@@ -1836,6 +1836,49 @@ def tmark(name):
     r = _memo(path, 3600, _file(path), "image/webp")
     r.headers["Cache-Control"] = "public, max-age=86400"
     return r
+
+
+_IMGP = {}                 # url -> (bytes, content type): logos served from this site for share cards
+_IMGP_HOSTS = ("static-cdn.jtvnw.net", "files.kick.com", "yt3.ggpht.com", "yt3.googleusercontent.com", "i.ytimg.com",
+               "tiktokcdn.com", "tiktokcdn-us.com", "ibyteimg.com", "kick.com")
+
+
+def _imgp_ok(u: str) -> bool:
+    from urllib.parse import urlparse
+    try:
+        p = urlparse(u)
+    except ValueError:
+        return False
+    h = (p.hostname or "").lower()
+    return p.scheme == "https" and not p.port and any(h == x or h.endswith("." + x) for x in _IMGP_HOSTS)
+
+
+@app.route("/imgp")
+def imgp():
+    """A logo or avatar from Twitch / Kick / YouTube / TikTok, served from this site. Share cards draw logos on a canvas,
+    and a browser only lets a page save a canvas whose images allow it; YouTube and Kick images don't, so share cards
+    came out without logos (owner, 29 Nov). Known image hosts only, no redirects, images only, 3 MB at most."""
+    u = (request.args.get("u") or "")[:600]
+    if not _imgp_ok(u):
+        return Response(status=404)
+    hit = _IMGP.get(u)
+    if not hit:
+        from tracker import platforms
+        try:
+            r = platforms._http.get(u, timeout=8, allow_redirects=False, stream=True, headers={"User-Agent": "Mozilla/5.0"})
+            ct = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            body = r.raw.read(3_000_001, decode_content=True) if r.status_code == 200 else b""
+            r.close()
+        except Exception:
+            return Response(status=502)
+        if r.status_code != 200 or not ct.startswith("image/") or ct == "image/svg+xml" or not body or len(body) > 3_000_000:
+            return Response(status=404)
+        if len(_IMGP) > 800:
+            _IMGP.clear()
+        hit = _IMGP[u] = (body, ct)
+    resp = Response(hit[0], mimetype=hit[1])
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
 
 
 @app.route("/pimg/<name>")

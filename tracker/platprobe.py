@@ -25,6 +25,15 @@ CHECKS = [
     ("facebook_mobile", "https://m.facebook.com/PUBGMOBILE/", r"PUBG MOBILE"),
     ("loco_home", "https://loco.com/", r"__NEXT_DATA__|viewer"),
     ("rooter_home", "https://www.rooter.gg/", r"__NEXT_DATA__|viewer|live"),
+    # China (owner, 29 Nov: "we need to track China as well"; Esports Charts' HoK Nation Clash 111K vs 1.6K here).
+    # Each platform's own public live list, as its web page reads it: which ones answer from the server, and how.
+    ("huya_list_hok", "https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&gameId=2336&tagAll=0&page=1", r'"totalCount"'),
+    ("huya_list_all", "https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&tagAll=0&page=1", r'"totalCount"'),
+    ("douyu_list_hok", "https://www.douyu.com/gapi/rkc/directory/mixList/2_181/1", r'"rl"'),
+    ("douyu_list_all", "https://www.douyu.com/gapi/rkc/directory/mixList/0_0/1", r'"rl"'),
+    ("bilibili_list", "https://api.live.bilibili.com/xlive/web-interface/v1/second/getList?platform=web&parent_area_id=3&area_id=0&sort_type=online&page=1", r'"online"'),
+    ("bilibili_room", "https://api.live.bilibili.com/room/v1/Room/get_info?room_id=6", r'"online"'),
+    ("douyin_home", "https://live.douyin.com/", r"RENDER_DATA|webcast"),
 ]
 WALL = re.compile(r"log ?in to facebook|you must log in|login_form|captcha|verify you are human|"
                   r"cf-chl|challenge-platform|access denied", re.I)
@@ -41,6 +50,11 @@ def probe() -> dict:
                          "final": r.url[:120], "marker": bool(re.search(ok, body)),
                          "wall": (WALL.search(body).group(0) if WALL.search(body) else ""),
                          "type": (r.headers.get("content-type") or "")[:40], "head": body[:160].replace("\n", " ")}
+            if "json" in (r.headers.get("content-type") or "") or body[:1] in "{[":
+                try:                       # the shape of a JSON answer: key paths with sample values (to build a reader)
+                    out[name]["keys"] = _keys(r.json())[:60]
+                except ValueError:
+                    pass
         except Exception as e:
             out[name] = {"error": str(e)[:160]}
     out["tiktok_handles"] = tiktok_handles()
@@ -60,10 +74,12 @@ TT_CANDIDATES = ["pubgmobile", "pubgmobileesports", "pubgmobile.esports", "pubgm
 
 def _keys(o, pre="", out=None, depth=0):
     out = [] if out is None else out
-    if isinstance(o, dict) and depth < 4:
+    if isinstance(o, dict) and depth < 5:
         for k, v in o.items():
-            out.append(pre + k + (":" + str(v)[:40] if not isinstance(v, (dict, list)) else ""))
+            out.append(pre + k + (":" + str(v)[:40] if not isinstance(v, (dict, list)) else f"[{len(v)}]" if isinstance(v, list) else ""))
             _keys(v, pre + k + ".", out, depth + 1)
+    elif isinstance(o, list) and o and depth < 5:          # a list: the shape of its first item
+        _keys(o[0], pre + "0.", out, depth + 1)
     return out
 
 

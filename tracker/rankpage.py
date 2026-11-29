@@ -67,7 +67,7 @@ __PANEL_CSS__
 <div class="wrap">
 <div class="crumb"><a href="__HOME__">__WHERECAP__</a> / RANKINGS</div>
 <h1>Top streamers <em>__WHERE__</em></h1>
-<p class="intro" id="intro">Ranked by what people actually watched live. Tap a streamer for their full numbers.</p>
+
 <div class="filters"><div class="seg" id="mode"></div></div>
 <div class="filters" id="cf" style="display:none"><div class="seg" id="cplat"></div><div class="seg" id="cmetric"></div><select id="cper" aria-label="Period"></select>
  <select id="ccat"><option value="">All categories</option></select><span style="position:relative;display:inline-block"><input id="cgame" placeholder="All games (type to search)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="background:var(--card,#16161f);color:inherit;border:1px solid #2a2a3a;border-radius:8px;padding:8px 10px;font:inherit;min-width:220px;width:100%;box-sizing:border-box"><div id="cgsug" style="display:none;position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:50;background:#16161f;border:1px solid #2a2a3a;border-radius:8px;max-height:280px;overflow-y:auto;-webkit-overflow-scrolling:touch"></div></span><datalist id="cgames"></datalist><select id="cctry"><option value="">All countries</option></select>
@@ -85,7 +85,7 @@ __PANEL_CSS__
 <div class="span" id="span"></div>
 <div class="podium" id="podium"></div>
 <div class="list"><div class="lth"><span>#</span><span class="lc">STREAMER</span><span id="h1c">HOURS WATCHED</span><span id="h2c">PEAK</span><span id="h3c">AVG</span></div><div id="rows"></div><button class="more" id="more"></button></div>
-<div class="note"><b>Engagement, like rate, typical views</b>: this site's own calculations from YouTube's public counts, not YouTube figures: the median over the channel's last 30 long videos (Shorts if it posts only Shorts) aged 3 to 90 days; engagement = (likes + comments) / views. Ranked for channels with 10K+ subscribers. <b>Super Chats</b>: what viewers paid in Super Chats and Super Stickers on the biggest YouTube live streams (the top 50 by viewers at any moment), converted at the day's exchange rate, before YouTube's cut. Smaller streams' Super Chats aren't read. <b>Views gained</b>: growth of a YouTube channel's total views (all its videos, not only live) between daily snapshots; it starts counting the day after a channel is first snapshotted. Hours watched = viewers x time live. Peak = most people watching at once. Average = hours watched / hours live. Days run midnight to midnight IST. Rank arrows compare with the period before (yesterday, last week, last month). Total views aren't published by Kick and Twitch for live streams, so they're not ranked here.</div>
+
 </div>
 <div class="modal" id="modal" style="position:fixed;inset:0;z-index:60;background:rgba(3,2,12,.82);display:none;align-items:center;justify-content:center;padding:16px"><div style="background:var(--bg2);border:1px solid var(--line);padding:14px;max-width:440px;width:100%;max-height:94vh;overflow:auto">
  <div class="seg" id="mfmt" style="margin-bottom:8px"><button data-f="post" class="on">POST 4:5</button><button data-f="story">STORY 9:16</button></div><img id="mimg" alt="Share card" style="width:100%;max-height:70vh;object-fit:contain;display:block;border:1px solid var(--line);margin-bottom:10px"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="mshare">SHARE</button><button class="btn" id="mdl">DOWNLOAD</button><button class="btn" id="mcopy">COPY LINK</button><button class="btn" id="mclose" style="background:none;color:var(--muted);border:1px solid var(--line)">CLOSE</button></div></div></div>
@@ -137,7 +137,6 @@ const CMV=(m,v)=>{if(v==null)return '-';const [b,p]=m.split('_');if(b==='eng'||b
  if((b==='views'&&YT()||b==='subs')&&p!=='all')return (v>0?'+':'')+fmt(v);return fmt(v)};
 const OTHERS=()=>{const p=C.per,b=C.base;if(b==='peak')return ['avg_'+p,'live_'+p];if(b==='avg')return ['peak_'+p,'live_'+p];if(b==='live')return ['peak_'+p,'avg_'+p];return b==='views'&&!YT()?['subs_'+p,'live_'+p]:b==='views'?['subs_'+p,'views_all']:b==='subs'?(YT()?['views_'+p,'subs_all']:['views_'+p,'live_'+p]):b==='views'&&!YT()?['subs_'+p,'live_'+p]:b==='eng'?['likes_'+p,'medv_'+p]:b==='likes'?['eng_'+p,'medv_'+p]:b==='medv'?['eng_'+p,'subs_all']:['subs_'+p,'subs_all']};
 function setMode(m){m='channels';MODE=m;document.querySelector('h1').innerHTML=(m==='live'?'Top streamers ':'Top channels ')+`<em>${WHERE}</em>`;document.getElementById('lf').style.display=m==='live'?'':'none';document.getElementById('cf').style.display=m==='channels'?'':'none';document.querySelector('.lth .lc').textContent=m==='live'?'STREAMER':'CHANNEL';
- document.getElementById('intro').textContent=m==='live'?'Ranked by what people actually watched live. Tap a streamer for their full numbers.':'Every YouTube, Twitch, Kick and TikTok channel that streams live (10+ viewers on our records), ranked by views, subscribers or growth. Tap one for its full stats.';
  document.getElementById('mode').style.display='none';m==='live'?go():goCh()}
 async function goCh(){if(!CMS().some(x=>x[0]===C.base))C.base=CMS()[0][0];C.metric=C.base+'_'+C.per;
  const p=new URLSearchParams({platform:C.platform,metric:C.metric});if(C.country)p.set('country',C.country);if(C.category)p.set('category',C.category);if(C.game)p.set('game',C.game);
@@ -214,7 +213,7 @@ async function go(force){const p=new URLSearchParams({region:REGION,period:S.per
 controls();setMode(MODE);setInterval(()=>{if(!document.hidden&&MODE==='live'&&R&&R.date===R.today)go(true)},60000);
 // share: top 10 as an image
 let blob=null;
-function loadImg(u){return new Promise(r=>{if(!u)return r(null);const i=new Image();i.crossOrigin='anonymous';i.onload=()=>r(i);i.onerror=()=>r(null);i.src=u})}
+function loadImg(u){return new Promise(r=>{if(!u)return r(null);const i=new Image();i.crossOrigin='anonymous';i.onload=()=>r(i);i.onerror=()=>r(null);i.src=/^https:/.test(u)&&!u.startsWith(location.origin)?'/imgp?u='+encodeURIComponent(u):u})}
 let FMT='post';
 async function makeCard(logos){const ST=FMT==='story',H=ST?1920:1350,RG=String((document.getElementById('srange')||{}).value||'0').split('-').map(Number),OFF0=Math.max(0,RG[0]||0),END0=RG[1]||OFF0+10;
  const c=document.createElement('canvas');c.width=2160;c.height=H*2;const x=c.getContext('2d');x.scale(2,2);
