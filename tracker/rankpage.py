@@ -69,7 +69,7 @@ __PANEL_CSS__
 <h1>Top streamers <em>__WHERE__</em></h1>
 
 <div class="filters"><div class="seg" id="mode"></div></div>
-<div class="filters" id="cf" style="display:none"><div class="seg" id="cplat"></div><div class="seg" id="cmetric"></div><select id="cper" aria-label="Period"></select>
+<div class="filters" id="cf" style="display:none"><div class="seg" id="cplat"></div><div class="seg" id="cmetric"></div><select id="cper" aria-label="Period"></select><span class="dt" id="crng" style="display:none"><input type="date" id="cfrom" aria-label="From"><span style="padding:0 2px;color:var(--muted);font-size:13px">to</span><input type="date" id="cto" aria-label="To"></span>
  <select id="ccat"><option value="">All categories</option></select><span style="position:relative;display:inline-block"><input id="cgame" placeholder="All games (type to search)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="background:var(--card,#16161f);color:inherit;border:1px solid #2a2a3a;border-radius:8px;padding:8px 10px;font:inherit;min-width:220px;width:100%;box-sizing:border-box"><div id="cgsug" style="display:none;position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:50;background:#16161f;border:1px solid #2a2a3a;border-radius:8px;max-height:280px;overflow-y:auto;-webkit-overflow-scrolling:touch"></div></span><datalist id="cgames"></datalist><select id="cctry"><option value="">All countries</option></select>
  <select id="srange" title="Which ranks to share"></select><button class="btn" id="cshare">SHARE</button></div>
 <div class="filters" id="lf">
@@ -124,22 +124,27 @@ if(MODE==='channels')S.metric='hw';
 if(LIVEQ){const PM={day:'24h','3d':'3d',week:'7d',month:'30d','3m':'3m','6m':'6m',ytd:'ytd','1y':'1y',all:'all'},BM={hw:'live',peak:'peak',avg:'avg'};
  C.base=BM[Q.get('metric')]||'live';C.per=PM[Q.get('period')]||'24h';C.platform=['youtube','twitch','kick'].includes(Q.get('platform'))?Q.get('platform'):'all';
  C.metric=C.base+'_'+C.per;if(Q.get('cat'))C.gslug=Q.get('cat')}
-const PERS=[['24h','Last 24 hours','24H'],['3d','Last 3 days','3 DAYS'],['7d','Last 7 days','7 DAYS'],['30d','Last 30 days','30 DAYS'],['3m','Last 3 months','3 MONTHS'],['6m','Last 6 months','6 MONTHS'],['ytd','This year','THIS YEAR'],['1y','Last 12 months','12 MONTHS'],['all','Lifetime','LIFETIME']];
+const PERS=[['24h','Last 24 hours','24H'],['3d','Last 3 days','3 DAYS'],['7d','Last 7 days','7 DAYS'],['30d','Last 30 days','30 DAYS'],['3m','Last 3 months','3 MONTHS'],['6m','Last 6 months','6 MONTHS'],['ytd','This year','THIS YEAR'],['1y','Last 12 months','12 MONTHS'],['all','Lifetime','LIFETIME'],['range','Pick dates','DATES']];
 {const qm=Q.get('metric')||'',LEG={vday:['views','24h'],v7:['views','7d'],growth:['views','30d'],views:['views','all'],size:['subs','all'],live:['live','30d'],eng:['eng','3m'],likes:['likes','3m'],medv:['medv','3m']};
  const mm=qm.match(/^(views|subs|live|peak|avg|eng|likes|medv)_(24h|3d|7d|30d|3m|6m|ytd|1y|all)$/);if(mm){C.base=mm[1];C.per=mm[2]}else if(LEG[qm]){[C.base,C.per]=LEG[qm]}
  if(!['youtube'].includes(C.platform)&&!['subs','live','views','peak','avg'].includes(C.base))C.base='subs';C.metric=C.base+'_'+C.per}
+if(/^\d{4}-\d{2}-\d{2}$/.test(Q.get('from')||'')&&/^\d{4}-\d{2}-\d{2}$/.test(Q.get('to')||'')){C.per='range';C.from=Q.get('from');C.to=Q.get('to');if(!['peak','avg','live'].includes(C.base))C.base='peak';C.metric=C.base+'_range'}
 const YT=()=>C.platform==='youtube';
-const PLAB=p=>(PERS.find(x=>x[0]===p)||[])[2]||'';
+// any dates (owner, 29 Nov: "give an option to choose the dates"): IST days, peak / average / hours watched
+const ISTD=(o=0)=>new Date(Date.now()+o*864e5).toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+const RLAB=()=>{if(!C.from||!C.to)return 'DATES';const a=new Date(C.from+'T12:00:00'),b=new Date(C.to+'T12:00:00'),m=d=>d.toLocaleDateString('en-GB',{month:'short'}).toUpperCase();
+ return C.from===C.to?`${b.getDate()} ${m(b)} ${b.getFullYear()}`:(a.getMonth()===b.getMonth()&&a.getFullYear()===b.getFullYear()?`${a.getDate()}\u2013${b.getDate()} ${m(b)}`:`${a.getDate()} ${m(a)} \u2013 ${b.getDate()} ${m(b)}`)+' '+b.getFullYear()};
+const PLAB=p=>p==='range'?RLAB():(PERS.find(x=>x[0]===p)||[])[2]||'';
 const CML=m=>{const [b,p]=m.split('_'),L=PLAB(p);if(b==='views')return YT()?(p==='all'?'TOTAL VIEWS':'VIEWS, '+L):(p==='all'?'PAST STREAM VIEWS':'PAST STREAM VIEWS, '+L);if(b==='subs')return p==='all'?(YT()?'SUBSCRIBERS':'FOLLOWERS'):(YT()?'SUBS GAINED, ':'FOLLOWERS GAINED, ')+L;
  if(b==='live')return 'HOURS WATCHED, '+L;if(b==='peak')return 'PEAK LIVE VIEWERS, '+L;if(b==='avg')return 'AVG LIVE VIEWERS, '+L;return ({eng:'ENGAGEMENT',likes:'LIKE RATE',medv:'TYPICAL VIEWS'})[b]+', '+L};
-const CMS=()=>C.platform==='all'?[['peak','PEAK LIVE'],['avg','AVG LIVE'],['live','HOURS WATCHED']]:YT()?[['views','VIEWS'],['subs','SUBSCRIBERS'],['peak','PEAK LIVE'],['avg','AVG LIVE'],['live','HOURS WATCHED'],['eng','ENGAGEMENT'],['likes','LIKE RATE'],['medv','TYPICAL VIEWS']]:[['peak','PEAK LIVE'],['avg','AVG LIVE'],['live','HOURS WATCHED'],['views','VIEWS'],['subs','FOLLOWERS']];
+const CMS=()=>C.per==='range'?[['peak','PEAK LIVE'],['avg','AVG LIVE'],['live','HOURS WATCHED']]:C.platform==='all'?[['peak','PEAK LIVE'],['avg','AVG LIVE'],['live','HOURS WATCHED']]:YT()?[['views','VIEWS'],['subs','SUBSCRIBERS'],['peak','PEAK LIVE'],['avg','AVG LIVE'],['live','HOURS WATCHED'],['eng','ENGAGEMENT'],['likes','LIKE RATE'],['medv','TYPICAL VIEWS']]:[['peak','PEAK LIVE'],['avg','AVG LIVE'],['live','HOURS WATCHED'],['views','VIEWS'],['subs','FOLLOWERS']];
 const CMV=(m,v)=>{if(v==null)return '-';const [b,p]=m.split('_');if(b==='eng'||b==='likes')return (v*100).toFixed(v<.1?2:1)+'%';if(b==='live')return fmt(v)+'h';
  if((b==='views'&&YT()||b==='subs')&&p!=='all')return (v>0?'+':'')+fmt(v);return fmt(v)};
 const OTHERS=()=>{const p=C.per,b=C.base;if(b==='peak')return ['avg_'+p,'live_'+p];if(b==='avg')return ['peak_'+p,'live_'+p];if(b==='live')return ['peak_'+p,'avg_'+p];return b==='views'&&!YT()?['subs_'+p,'live_'+p]:b==='views'?['subs_'+p,'views_all']:b==='subs'?(YT()?['views_'+p,'subs_all']:['views_'+p,'live_'+p]):b==='views'&&!YT()?['subs_'+p,'live_'+p]:b==='eng'?['likes_'+p,'medv_'+p]:b==='likes'?['eng_'+p,'medv_'+p]:b==='medv'?['eng_'+p,'subs_all']:['subs_'+p,'subs_all']};
 function setMode(m){m='channels';MODE=m;document.querySelector('h1').innerHTML=(m==='live'?'Top streamers ':'Top channels ')+`<em>${WHERE}</em>`;document.getElementById('lf').style.display=m==='live'?'':'none';document.getElementById('cf').style.display=m==='channels'?'':'none';document.querySelector('.lth .lc').textContent=m==='live'?'STREAMER':'CHANNEL';
  document.getElementById('mode').style.display='none';m==='live'?go():goCh()}
 async function goCh(){if(!CMS().some(x=>x[0]===C.base))C.base=CMS()[0][0];C.metric=C.base+'_'+C.per;
- const p=new URLSearchParams({platform:C.platform,metric:C.metric});if(C.country)p.set('country',C.country);if(C.category)p.set('category',C.category);if(C.game)p.set('game',C.game);
+ const p=new URLSearchParams({platform:C.platform,metric:C.metric});if(C.per==='range'){p.set('from',C.from);p.set('to',C.to)}if(C.country)p.set('country',C.country);if(C.category)p.set('category',C.category);if(C.game)p.set('game',C.game);
  history.replaceState(null,'',location.pathname+'?'+new URLSearchParams({mode:'channels',...Object.fromEntries(p)}));
  if(CN>100)p.set('limit','1000');
  const my=++SEQ;busy(true);let J;try{J=await getJ('/api/topch?'+p,60000)}catch(e){busy(false);return}if(my!==SEQ)return;busy(false);CR=J;
@@ -147,7 +152,11 @@ async function goCh(){if(!CMS().some(x=>x[0]===C.base))C.base=CMS()[0][0];C.metr
  setTimeout(()=>CMS().forEach(([b])=>{if(b!==C.base){const q=new URLSearchParams(p);q.set('metric',b+'_'+C.per);pre('/api/topch?'+q,60000)}}),600);
  seg('cplat',[['all','ALL PLATFORMS'],['youtube','YOUTUBE'],['twitch','TWITCH'],['kick','KICK']],C.platform,v=>{if(v!==C.platform)C.base=v==='youtube'?'views':'peak';C.platform=v;C.category=v==='youtube'?'Gaming':'';C.game='';goCh()});
  seg('cmetric',CMS(),C.base,v=>{C.base=v;goCh()});
- const cpe=document.getElementById('cper');cpe.innerHTML=PERS.map(([v,l])=>`<option value="${v}"${v===C.per?' selected':''}>${l}</option>`).join('');cpe.onchange=e=>{C.per=e.target.value;goCh()};
+ const cpe=document.getElementById('cper');cpe.innerHTML=PERS.map(([v,l])=>`<option value="${v}"${v===C.per?' selected':''}>${l}</option>`).join('');
+ cpe.onchange=e=>{C.per=e.target.value;if(C.per==='range'&&!(C.from&&C.to)){C.to=ISTD();C.from=ISTD(-6)}goCh()};
+ {const cr=document.getElementById('crng'),cf=document.getElementById('cfrom'),ctt=document.getElementById('cto');cr.style.display=C.per==='range'?'':'none';
+  if(C.per==='range'){const mx=ISTD(),mn=CR.history_from||'';[cf,ctt].forEach(i=>{i.max=mx;i.min=mn});cf.value=C.from;ctt.value=C.to;
+   const set=()=>{let a=cf.value,b=ctt.value;if(!a||!b)return;if(a>b)[a,b]=[b,a];if(a===C.from&&b===C.to)return;C.from=a;C.to=b;goCh()};cf.onchange=set;ctt.onchange=set}}
  const cc=document.getElementById('ccat');cc.innerHTML=`<option value="">${YT()?'All YouTube categories':'All sections'}</option>`+(CR.categories||[]).map(x=>`<option${x===C.category?' selected':''}>${esc(x)}</option>`).join('');
  if(C.gslug){const sl=x=>x.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');const g=(CR.games||[]).find(x=>sl(x)===C.gslug);delete C.gslug;if(g){C.game=g;return goCh()}}
  const cg=document.getElementById('cgame');if(C.game&&!(CR.games||[]).includes(C.game)&&!(CR.games||[]).length){C.game=''}
@@ -279,8 +288,8 @@ function rkStudio(){const CH=MODE==='channels',L=((CH?CR&&CR.rows:R&&R.rows)||[]
  const pl=document.getElementById('period'),pt=!CH&&pl&&pl.selectedOptions&&pl.selectedOptions[0]?pl.selectedOptions[0].text:'';
  const title=CH?`Top ${NAMES[C.platform]||''} channels`:`Top ${S.platform?(NAMES[S.platform]||'')+' ':''}${cat?cat+' ':({gaming:'gaming ',esports:'esports '})[S.sec]||''}streamers`;
  const scope=[title,cat&&CH?cat:'',where,pt].filter(Boolean).join(' · ');
- const items=L.slice(0,15).map(s=>({name:s.name,value:raw(s),label:txt(s),img:s.logo,plat:s.platform,tag:s.game||s.category||NAMES[s.platform],sub:[NAMES[s.platform],s.game||s.category,s.country_name].filter(Boolean).join(' · ')}));
- const bd=(s,i)=>({rank:i+1,line:'Ranked',name:s.name,scope,value:txt(s),metric:lab,avatar:s.logo,plat:s.platform});
+ const items=L.slice(0,15).map(s=>({name:s.name,value:raw(s),label:txt(s),img:s.logo,plat:s.platform,wr:CH&&C.country?s.world_rank||null:null,tag:s.game||s.category||NAMES[s.platform],sub:[NAMES[s.platform],s.game||s.category,s.country_name].filter(Boolean).join(' · ')}));
+ const bd=(s,i)=>({rank:i+1,line:'Ranked',name:s.name,scope,value:txt(s),metric:lab,avatar:s.logo,plat:s.platform,wr:CH&&C.country?s.world_rank||null:null});
  const data={kicker:'Rankings',date:pt||(CH?PLAB(C.metric.split('_')[1]):''),title:title+' '+where,sub:where+' · by '+lab.toLowerCase(),loc:REGION==='in'?'en-IN':'en-US',tz:CZ,path:location.pathname,
   items,itemsTitle:title,itemsSub:[where,pt].filter(Boolean).join(' · '),metric:lab,badge:bd(L[0],0),
   takeaways:L.slice(0,4).map((s,i)=>({head:`#${i+1} ${s.name}`,body:`${txt(s)} ${lab.toLowerCase()}${s.game?' · '+s.game:''}`}))};

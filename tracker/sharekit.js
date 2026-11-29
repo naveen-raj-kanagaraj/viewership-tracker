@@ -86,6 +86,27 @@
       while (last.length > 1 && x.measureText(last + '…').width > maxW) last = last.slice(0, -1); keep[maxLines - 1] = last + '…'; return keep; }
     return lines.map(l => { if (x.measureText(l).width <= maxW) return l; while (l.length > 1 && x.measureText(l + '…').width > maxW) l = l.slice(0, -1); return l + '…'; });
   };
+  // a channel name on up to `maxLines` lines without cutting it (owner, 29 Nov: names must be readable): long handles
+  // break where they naturally do (neyoo_ | gaming, jonathan | gaming, Camel | Case), letters only as a last resort
+  const SUFFIX = /(gaming|gamer|games|plays|play|live|official|esports|streams|tv|yt|ff|op|india)$/i;
+  const namePieces = w => { const out = []; let rest = w;
+    for (let k = 0; k < 3; k++) { const m = rest.length > 5 && rest.match(SUFFIX); if (!m || m.index < 3) break; out.unshift(rest.slice(m.index)); rest = rest.slice(0, m.index); }
+    return rest.split(/(?<=[_\-.])|(?<=[a-z])(?=[A-Z])|(?<=[a-zA-Z])(?=\d)/).filter(Boolean).concat(out); };
+  const nameLines = (x, t, maxW, maxLines, hard) => {
+    const tok = [];
+    String(t).split(/\s+/).filter(Boolean).forEach(w => {
+      if (x.measureText(w).width <= maxW) return tok.push([w, true]);
+      namePieces(w).forEach((p, i) => { while (hard && p.length > 1 && x.measureText(p).width > maxW) { let k = p.length; while (k > 1 && x.measureText(p.slice(0, k)).width > maxW) k--; tok.push([p.slice(0, k), !i && !tok.length]); p = p.slice(k); } tok.push([p, i === 0]); });
+    });
+    const lines = []; let cur = '';
+    for (const [p, sp] of tok) { const n = cur ? cur + (sp ? ' ' : '') + p : p; if (!cur || x.measureText(n).width <= maxW) cur = n; else { lines.push(cur); cur = p; } }
+    if (cur) lines.push(cur);
+    return lines;
+  };
+  // one size for every name in a list: the biggest at which all of them fit their lines whole
+  const nameSize = (x, names, maxW, maxLines, size, min) => {
+    for (let s = size; s >= min; s--) { x.font = B(700, s); if (names.every(n => { const L = nameLines(x, n, maxW, 99); return L.length <= maxLines && L.every(l => x.measureText(l).width <= maxW); })) return s; }
+    return min; };
   const titleLines = (x, t, maxW, size, min, maxLines, w) => {    // the biggest size at which the title fits its lines
     for (let s = size; s >= min; s -= 4) { x.font = F(w || 700, s); const L = wrap(x, t, maxW, 99); if (L.length <= maxLines && L.every(l => x.measureText(l).width <= maxW)) return {L, s}; }
     x.font = F(w || 700, min); return {L: wrap(x, t, maxW, maxLines), s: min};
@@ -248,8 +269,9 @@
     const {M, W} = L; let y = header(x, L, {...d, title: d.itemsTitle || d.title, sub: listSub(d)}, {size: L.sq ? 76 : 88});
     const n = Math.min(L.st ? 7 : L.sq ? 5 : 6, items(d).length), it = items(d).slice(0, n);
     const ims = await Promise.all(it.map(i => SK.img(i.img)));
-    const slot = (W - 2 * M) / n, bw = Math.min(118, slot * .62), r = Math.min(46, slot * .3), nameS = slot < 150 ? 22 : slot < 190 ? 25 : 28;
-    const lab = y + (L.st ? 90 : L.sq ? 50 : 70), base = L.st ? L.H - 500 : L.H - 250, top = lab + 30 + 22 + 46 + 2 * r + 24, mx = Math.max(...it.map(i => +i.value || 0), 1);
+    const slot = (W - 2 * M) / n, bw = Math.min(118, slot * .62), r = Math.min(46, slot * .3);
+    const nameS = nameSize(x, it.map(s => s.name), slot - 12, 2, slot < 150 ? 22 : slot < 190 ? 25 : 28, 18);
+    const lab = y + (L.st ? 90 : L.sq ? 50 : 70), base = L.st ? L.H - 500 : L.H - 250 - (it.some(i => i.wr) ? 26 : 0), top = lab + 30 + 22 + 46 + 2 * r + 24, mx = Math.max(...it.map(i => +i.value || 0), 1);
     x.fillStyle = C.line; x.fillRect(M, base, W - 2 * M, 2);
     for (let k = 1; k <= 3; k++) { const gy = base - (base - top) * k / 3; x.setLineDash([3, 9]); x.strokeStyle = 'rgba(255,255,255,.08)'; x.lineWidth = 1; x.beginPath(); x.moveTo(M, gy); x.lineTo(W - M, gy); x.stroke(); x.setLineDash([]); }
     it.forEach((s, i) => {
@@ -264,9 +286,11 @@
       pic(x, ims[i], cx, fy - (s.sq ? r * .2 : 0), s.sq ? r * .9 : r, {c: i ? 'rgba(255,255,255,.3)' : C.lime, w: i ? 2 : 4, gap: 3}, s.name, s.sq);
       if (s.plat) platDot(x, s.plat, cx + r * .75, fy + r * .75, 8);
       // every name the same size, on up to two lines (owner, 29 Nov: names must read, not everyone knows the logo)
-      x.font = B(700, nameS); const nl = wrap(x, s.name, slot - 12, 2);
+      x.font = B(700, nameS); let nl = nameLines(x, s.name, slot - 12, 2, true);
+      if (nl.length > 2) nl = [nl[0], nl.slice(1).join('')].map(l => { while (l.length > 1 && x.measureText(l).width > slot - 12) l = l.slice(0, -2) + '…'; return l; });
       nl.forEach((l, k) => T(x, l, cx, base + 40 + k * (nameS + 4), B(700, nameS), C.ink, 'center'));
       const tg = s.tag || (s.sub ? String(s.sub).split(' · ')[0] : ''); if (tg) { const sb = fit(x, String(tg).toUpperCase(), slot - 12, 600, 19, 13); T(x, sb.t, cx, base + 40 + 2 * (nameS + 4) + 20, sb.font, C.mute, 'center'); }
+      if (s.wr) { const w = fit(x, '#' + s.wr + ' WORLD', slot - 12, 700, 20, 13); T(x, w.t, cx, base + 40 + 2 * (nameS + 4) + 20 + (tg ? 26 : 0), w.font, C.lime, 'center'); }
     });
     metricLine(x, L, d, lab);
     footer(x, L, d);
@@ -286,8 +310,12 @@
       pic(x, ims[i], M + 92, cy, s.sq ? r * .95 : r, i < 3 ? {c: RANKC[i], w: 3, gap: 3} : null, s.name, s.sq);
       if (s.plat) platDot(x, s.plat, M + 92 + r * .75, cy + r * .75, 7);
       const tx = M + 92 + r + 24, vW = 260;
-      const nm = fit(x, s.name, W - M - vW - tx, 700, 32, 20, false); T(x, nm.t, tx, s.sub ? cy - 2 : cy + 11, nm.font, C.ink);
-      if (s.sub) { const sb = fit(x, String(s.sub).toUpperCase(), W - M - vW - tx, 600, 21, 15); T(x, sb.t, tx, cy + 26, sb.font, C.mute); }
+      const nm = fit(x, s.name, W - M - vW - tx, 700, 32, 20, false); T(x, nm.t, tx, s.sub || s.wr ? cy - 2 : cy + 11, nm.font, C.ink);
+      // the channel's place worldwide in the same list, in lime, ahead of its platform / game line
+      const wrT = s.wr ? '#' + s.wr + ' WORLDWIDE' + (s.sub ? ' \u00b7 ' : '') : '';
+      x.font = F(700, 21); const ww = wrT ? x.measureText(wrT).width : 0;
+      if (wrT) T(x, wrT, tx, cy + 26, F(700, 21), C.lime);
+      if (s.sub) { const sb = fit(x, String(s.sub).toUpperCase(), W - M - vW - tx - ww, 600, 21, 15); T(x, sb.t, tx + ww, cy + 26, sb.font, C.mute); }
       const v = fit(x, s.label || val(s.value, s.f), vW, 700, 42, 26); T(x, v.t, W - M, cy + 14, v.font, i ? C.ink : C.lime, 'right');
       const by = y + rh * (i + 1) - 10; x.fillStyle = 'rgba(255,255,255,.07)'; x.fillRect(tx, by, W - M - tx, 3);
       x.fillStyle = i ? 'rgba(165,139,255,.85)' : C.lime; x.fillRect(tx, by, (W - M - tx) * Math.max(.02, (+s.value || 0) / mx), 3);
@@ -423,7 +451,7 @@
     const b = d.badge, {M, W, H} = L;
     await bgDark(x, L, d, {img: b.avatar || d.avatar || null});
     const im = await SK.img(b.avatar || d.avatar);
-    const r = L.st ? 190 : L.sq ? 100 : 150, blockH = r + 50 + (b.rank ? (L.sq ? 160 : 200) : 90) + (b.line ? (L.sq ? 64 : 84) : 0) + (L.sq ? 50 : 64) + (b.scope ? (L.sq ? 60 : 86) : 0) + (b.value != null ? (L.st ? 150 : L.sq ? 90 : 120) * .8 + 46 : 0);
+    const r = L.st ? 190 : L.sq ? 100 : 150, blockH = r + 50 + (b.rank ? (L.sq ? 160 : 200) : 90) + (b.line ? (L.sq ? 64 : 84) : 0) + (L.sq ? 50 : 64) + (b.scope ? (L.sq ? 60 : 86) : 0) + (b.wr ? (L.sq ? 44 : 56) : 0) + (b.value != null ? (L.st ? 150 : L.sq ? 90 : 120) * .8 + 46 : 0);
     const cx = W / 2, cy = Math.max(L.top + 60 + r + 50, (L.top + 50 + (L.st ? L.H - 330 : L.H - 120)) / 2 - blockH / 2 + r + 50);
     // a seal: tick marks round the picture, a lime ring, the rank on a ribbon
     for (let k = 0; k < 72; k++) { const a = k / 72 * Math.PI * 2, r1 = r + 26, r2 = r + (k % 6 === 0 ? 50 : 38);
@@ -440,6 +468,7 @@
     const nm = fit(x, String(b.name || d.title || '').toUpperCase(), W - 2 * M, 700, L.st ? 120 : L.sq ? 80 : 104, 48); y += nm.s * .82; T(x, nm.t, cx, y, nm.font, C.ink, 'center');
     y += L.sq ? 50 : 64;
     if (b.scope) { const sc = fit(x, String(b.scope).toUpperCase(), W - 2 * M, 600, 30, 20); T(x, sc.t, cx, y, sc.font, C.mute, 'center'); y += L.sq ? 60 : 86; }
+    if (b.wr) { spaced(x, '#' + b.wr + ' WORLDWIDE', cx, y - (L.sq ? 20 : 30), F(700, L.sq ? 24 : 28), C.lime, 4, 'center'); y += L.sq ? 44 : 56; }
     if (b.value != null) {
       const v = fit(x, val(b.value, b.f), W - 2 * M, 700, L.st ? 150 : L.sq ? 90 : 120, 50);
       x.save(); x.shadowColor = 'rgba(182,242,58,.25)'; x.shadowBlur = 40; T(x, v.t, cx, y + v.s * .8, v.font, C.ink, 'center'); x.restore();

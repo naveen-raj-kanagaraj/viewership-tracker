@@ -37,9 +37,9 @@ def _db():
         m = store.main()
         m.execute(SCHEMA)
         have = [r[1] for r in m.execute("PRAGMA table_info(ch_profile)")]
-        for col in ("followers", "gone"):
-            if col not in have:
-                m.execute(f"ALTER TABLE ch_profile ADD COLUMN {col} INTEGER")
+        for col, typ in (("followers", "INTEGER"), ("gone", "INTEGER"), ("btype", "TEXT"), ("created", "TEXT")):
+            if col not in have:                # btype / created: Twitch's broadcaster type ('' / affiliate / partner)
+                m.execute(f"ALTER TABLE ch_profile ADD COLUMN {col} {typ}")   # and account creation date
         m.commit()
 
 
@@ -59,8 +59,13 @@ def load():
         print(f"Profiles load: {str(e)[:100]}")
 
 
+_TW_EXTRA = {}             # sid -> (broadcaster type, created) from the last Twitch read, written with the profile
+
+
 def _twitch(logins: list) -> dict:
-    """sid -> (bio, links, followers, gone). A login Twitch no longer returns is banned or deleted (gone)."""
+    """sid -> (bio, links, followers, gone). A login Twitch no longer returns is banned or deleted (gone). Also keeps
+    each channel's broadcaster type and creation date (_TW_EXTRA): a channel with a big audience that isn't even a
+    Twitch affiliate is not a real streamer's audience (owner, 29 Nov: "twitch is still kinda sus")."""
     from tracker import platforms
     out = {}
     for i in range(0, len(logins), 100):
@@ -71,6 +76,7 @@ def _twitch(logins: list) -> dict:
             lg = u["login"].lower()
             seen.add(lg)
             out["twitch:" + lg] = (u.get("description") or "", {}, platforms.twitch_followers(u.get("id")), 0)
+            _TW_EXTRA["twitch:" + lg] = (u.get("broadcaster_type") or "", (u.get("created_at") or "")[:10])
         for lg in part:
             if lg.lower() not in seen:
                 out["twitch:" + lg.lower()] = ("", {}, None, 1)
@@ -119,6 +125,9 @@ def refresh(sids: list):
     store.write_slices("INSERT INTO ch_profile (sid, bio, links, checked, followers, gone) VALUES (?,?,?,?,?,?) "
                        "ON CONFLICT(sid) DO UPDATE SET bio=excluded.bio, links=excluded.links, checked=excluded.checked, "
                        "followers=COALESCE(excluded.followers, ch_profile.followers), gone=excluded.gone", rows, n=200)
+    ex = [(bt, cr, sid) for sid in sids for bt, cr in [_TW_EXTRA.pop(sid, (None, None))] if bt is not None]
+    if ex:
+        store.write_slices("UPDATE ch_profile SET btype=?, created=? WHERE sid=?", ex, n=200)
     return len(got)
 
 
@@ -133,14 +142,16 @@ def due(limit: int = 400) -> list:
     from tracker import scene
     with store.reading():
         c = store.conn()
-        checked = {sid: (t if f is not None or g else min(t or 0, time.time() - EVERY + 6 * 3600))   # no follower count yet:
-                   for sid, t, f, g in c.execute("SELECT sid, checked, followers, COALESCE(gone,0) FROM ch_profile")}   # retry in 6 h
+        checked = {sid: (0 if sid.startswith("twitch:") and bt is None and not g     # Twitch type never read: now
+                         else t if f is not None or g else min(t or 0, time.time() - EVERY + 6 * 3600))   # no follower count yet:
+                   for sid, t, f, g, bt in c.execute("SELECT sid, checked, followers, COALESCE(gone,0), btype FROM ch_profile")}   # retry in 6 h
         flagged = [r[0] for r in c.execute("SELECT sid FROM sc_channels WHERE platform IN ('kick','twitch') AND india=1 "
                                            "AND last_live > ?", (time.time() - 30 * 86400,))]
     with scene._lock:
         live = [sid for sid, x in scene._LIVE.items() if x["platform"] != "youtube" and x.get("india_hint")]
     want = list(dict.fromkeys(live + flagged))
-    return [s for s in want if time.time() - (checked.get(s) or 0) > EVERY][:limit]
+    todo = [s for s in want if time.time() - (checked.get(s) or 0) > EVERY]
+    return sorted(todo, key=lambda s: not s.startswith("twitch:"))[:limit]     # Twitch first: 100 per call, cheap
 
 
 def logo_fill(limit: int = 1000) -> int:

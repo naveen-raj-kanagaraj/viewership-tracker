@@ -47,6 +47,17 @@ def period_start(p: str):
     return today - timedelta(days=PERIOD_DAYS[p])
 
 
+TW_PLAIN_MAX_AVG = int(os.getenv("TW_PLAIN_MAX_AVG", "50"))
+
+
+def _not_affiliate_bot(avg) -> bool:
+    """Owner, 29 Nov: "twitch is still kinda sus ... some looks like bot or fake". Twitch follower counts need the
+    owner's connected login, so the follower test can't run there. Twitch makes anyone with 50 followers and 3
+    average viewers over a week an affiliate; a channel averaging 50+ viewers over 30 days that still isn't one is
+    viewbotted, a restream or brand new: not ranked until it is an affiliate."""
+    return (avg or 0) >= TW_PLAIN_MAX_AVG
+
+
 def _viewbot(followers: int, peak, avg) -> bool:
     """Live viewers that a channel's followers can't explain: a peak above its follower count, or an average above a
     quarter of it. Real channels average about 1-5% of their followers (24 Nov, checked on twitch.tv: Rachitroo_1 121K
@@ -133,11 +144,15 @@ def _rows():
         if c.execute("SELECT 1 FROM sqlite_master WHERE name='ch_profile'").fetchone():
             cols = [r[1] for r in c.execute("PRAGMA table_info(ch_profile)")]
             if "followers" in cols:
-                for sid, f, gone in _tuples(c, "SELECT sid, followers, COALESCE(gone,0) FROM ch_profile"):
+                bt_col = "btype" if "btype" in cols else "NULL"
+                for sid, f, gone, bt in _tuples(c, f"SELECT sid, followers, COALESCE(gone,0), {bt_col} FROM ch_profile"):
                     if gone:
                         bad.add(sid)          # Twitch no longer has it: banned or deleted
                     elif f is not None and _viewbot(f, (pkp.get(sid) or {}).get("30d"), (avp.get(sid) or {}).get("30d")):
                         bad.add(sid)
+                    elif bt == "" and sid.startswith("twitch:") and _not_affiliate_bot((avp.get(sid) or {}).get("30d")) \
+                            and sid not in overrides.india():
+                        bad.add(sid)          # not even a Twitch affiliate, yet a big audience (see _not_affiliate_bot)
         chans = {r["sid"]: dict(r) for r in c.execute(
             "SELECT sid, platform, name, logo, url, country, COALESCE(india,0) india, game, topic, ytcat FROM sc_channels")}
     day1 = ytextra._latest_gains()
@@ -424,6 +439,17 @@ def _keep(r, metric):
     return True
 
 
+def _streamed(r, metric) -> bool:
+    """Kick / Twitch rows of a period list must have streamed in that period (owner, 29 Nov: "some channels have no
+    live streams"): followers or past-stream views alone don't put a streamer in a week's rankings."""
+    if r.get("platform") not in ("kick", "twitch"):
+        return True
+    per = metric.partition("_")[2]
+    if not per or per == "all":
+        return True
+    return bool(r.get("live_" + per) or r.get("peak_" + per))
+
+
 def _now_live(sid: str) -> int:
     """Watching this channel live right now (0 if not live), from the site-wide scan."""
     try:
@@ -640,7 +666,7 @@ def top(platform: str = "youtube", metric: str = "size", country: str = "", cate
                 if gv.get(metric) and (not category or r["category"] == category) and plays(r["sid"], game, gv, r, metric.partition("_")[2]):
                     rows.append({**r, **gv})
         else:
-            rows = [r for r in base if _keep(r, metric) and (not category or r["category"] == category)
+            rows = [r for r in base if _keep(r, metric) and _streamed(r, metric) and (not category or r["category"] == category)
                     and (not game or r["game"] == game or (r["sid"] in gl and plays(r["sid"], game, gl[r["sid"]], r)))]
             if game:                          # one stream of the game is enough to be in its list (owner, 18 Nov)
                 rows = [{**r, "game": game} for r in rows]
@@ -667,4 +693,82 @@ def top(platform: str = "youtube", metric: str = "size", country: str = "", cate
     return {"platform": platform, "metric": metric, "total": len(rows), "updated": at, "games": games,
             "history_from": _R.get("first_day"),
             "rows": [{**r, "game": game or r["game"], "rank": i + 1, "now": _now_live(r["sid"])} for i, r in enumerate(rows[:limit])],
+            "categories": cats, "countries": [{"code": a, "name": b} for a, b in ctrs]}
+
+
+# ---- any dates (owner, 29 Nov: "give an option to choose the dates") -------------------------------------------------
+
+RANGE_BASES = ("peak", "avg", "live")
+_RNG = {}          # (d0, d1, game) -> (built at, {sid: (hours watched, peak, minutes)})
+
+
+def _range_vals(d0: str, d1: str, game: str = "") -> dict:
+    """Each channel's hours watched, peak and minutes live from d0 to d1 (IST days, both included), with the same
+    peak rule as the rankings (10+ minutes live, not 8x the day's average). Cached: 5 min while the range includes
+    today, an hour otherwise."""
+    from tracker import scene
+    today = datetime.now(events.REPORT_TZ).strftime("%Y-%m-%d")
+    k, now = (d0, d1, game), time.time()
+    hit = _RNG.get(k)
+    if hit and now - hit[0] < (300 if d1 >= today else 3600):
+        return hit[1]
+    ok = "COALESCE(mins,0)>=10 AND NOT (mins>=30 AND hw>0 AND peak > 8*hw*60/mins)"
+    q = (f"SELECT sid, SUM(hw), MAX(CASE WHEN {ok} THEN peak END), SUM(mins) FROM sc_daily "
+         f"WHERE day BETWEEN ? AND ? AND peak >= 10{' AND game=?' if game else ''} GROUP BY sid")
+    with store.reading():
+        out = {sid: (h, pk, mn) for sid, h, pk, mn in scene._db().execute(q, (d0, d1, game) if game else (d0, d1))}
+    for kk in [kk for kk, v in list(_RNG.items()) if now - v[0] > 3600]:
+        _RNG.pop(kk, None)
+    _RNG[k] = (now, out)
+    return out
+
+
+def _range_row(r, v):
+    h, pk, mn = v
+    return {**r, "live_range": round(h) if h else None, "peak_range": pk or None,
+            "avg_range": round(h * 60 / mn) if h and mn else None}
+
+
+def top_range(platform: str, base: str, country: str, category: str, d0: str, d1: str, limit: int = 100,
+              game: str = "") -> dict:
+    """The channel rankings for any dates: the same channels as the rankings (same exclusions: viewbots, blocked,
+    not streamers), ranked by peak / average viewers / hours watched between d0 and d1. Rows carry peak_range,
+    avg_range, live_range; world_rank is the place in the same list worldwide (top 50)."""
+    from tracker import scene, ytextra
+    base = base if base in RANGE_BASES else "peak"
+    metric = base + "_range"
+    at = _R["at"]
+    vals = _range_vals(d0, d1, game)
+    nb = _blocked_sids(at)
+
+    def ranked(ctry, cap=None):
+        rows = []
+        for r in _subset(platform, ctry, at):
+            v = vals.get(r["sid"])
+            if not v or (category and r["category"] != category) or r["sid"] in nb:
+                continue
+            x = _range_row(r, v)
+            if not x[metric] or (game and scene.not_in_game(r.get("name"), game, r["sid"])):
+                continue
+            rows.append({**x, "game": game or r["game"]} if game else x)
+        rows.sort(key=lambda r: -r[metric])
+        rows = rows[:cap] if cap else rows
+        if platform == "all":
+            rows = ytextra.one_per_creator(rows, metric, keys=_creator_keys(at))
+        return rows
+    rows = ranked(country)
+    if country and rows:
+        wr = {r["sid"]: i + 1 for i, r in enumerate(ranked("", cap=300)[:50])}   # the top of the world list only
+        rows = [{**r, "world_rank": wr.get(r["sid"])} for r in rows]
+    with _lock:
+        cats = [] if platform == "all" else \
+            sorted({r["category"] for r in _R["rows"].values() if r["platform"] == platform and r["category"]}, key=str.lower)
+        ctrs = sorted({(r["country"], r["country_name"]) for r in _R["rows"].values()
+                       if (platform == "all" or r["platform"] == platform) and r["country"]}, key=lambda x: x[1])
+    games = _game_list(platform, category, country, at)
+    if category and category != "Gaming" and platform == "youtube":
+        games = []
+    return {"platform": platform, "metric": metric, "from": d0, "to": d1, "total": len(rows), "updated": at,
+            "games": games, "history_from": _R.get("first_day"),
+            "rows": [{**r, "rank": i + 1, "now": _now_live(r["sid"])} for i, r in enumerate(rows[:limit])],
             "categories": cats, "countries": [{"code": a, "name": b} for a, b in ctrs]}
