@@ -124,7 +124,7 @@ def _headers(resp):
         secs = 15
     if request.method != "GET" or resp.status_code >= 400 or request.args.get("auth") == "1":
         secs = None                       # POSTs, signed-in (auth=1), personal and error responses are never cached
-    if request.path.startswith(("/elogo/", "/tlogo/", "/pimg/", "/tmark/", "/gameart/", "/pmgc/logo/", "/brand/", "/imgp")):
+    if request.path.startswith(("/elogo/", "/tlogo/", "/pimg/", "/tmark/", "/gameart/", "/pmgc/logo/", "/brand/", "/imgp", "/sk.js")):
         return resp
     swr = min(600, max(30, secs * 10)) if secs else 0      # an expired copy is shown at once while a fresh one loads
     resp.headers["Cache-Control"] = f"public, max-age={secs}, s-maxage={secs}, stale-while-revalidate={swr}" if secs else "no-store"
@@ -965,6 +965,15 @@ def categories_page():
     from tracker import catpage
     region = "in" if request.path.startswith("/india") else "global"
     return _memo(f"/categories:{region}", 300, lambda: catpage.build_html(region), "text/html")
+
+
+@app.route("/sk.js")
+def sharekit_js():
+    """The share studio used by every page's SHARE button (tracker/sharekit.js)."""
+    from tracker import sharekit
+    r = Response(sharekit.JS, mimetype="text/javascript")
+    r.headers["Cache-Control"] = "public, max-age=31536000, immutable" if request.args.get("v") == sharekit.VERSION else "public, max-age=300"
+    return r
 
 
 @app.route("/china")

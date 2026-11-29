@@ -5,7 +5,7 @@ dashboard, scenepage.PANEL_JS)."""
 import html
 import json
 
-from tracker import eventpage, scenepage
+from tracker import eventpage, scenepage, sharekit
 
 PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>__TITLE__ | __BRAND__ (beta)</title>
@@ -271,7 +271,23 @@ async function makeCard(logos){const ST=FMT==='story',H=ST?1920:1350,RG=String((
   if(CH){x.font='600 18px "Barlow Condensed",sans-serif';x.fillStyle='#8d8ca3';x.fillText(CML(C.metric),1008,y+70)}x.textAlign='left';x.fillStyle='#1d1d2b';x.fillRect(72,y+RH-12,936,1)});
  x.fillStyle='#8d8ca3';x.font='26px "Barlow Condensed",sans-serif';x.fillText((SITE+location.pathname).replace('https://','')+'  ·  '+new Date().toLocaleString(CZ.loc,{timeZone:CZ.tz,day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})+' '+CZ.lb,72,H-(ST?230:30));
  return new Promise(r=>{try{c.toBlob(r,'image/png')}catch(e){r(null)}})}
-document.getElementById('share').onclick=async()=>{const L0=MODE==='channels'?(CR&&CR.rows):(R&&R.rows);if(!L0||!L0.length)return;try{await document.fonts.ready}catch(e){}blob=await makeCard(true)||await makeCard(false);
+// share studio (/sk.js): the podium card as Classic, and the same ranking as bars, a leaderboard, a report and the
+// top three as achievement cards (owner, 29 Nov)
+function rkStudio(){const CH=MODE==='channels',L=((CH?CR&&CR.rows:R&&R.rows)||[]).filter(s=>s&&s.name);if(!L.length||!window.SK)return false;
+ const lab=CH?CML(C.metric):MET[S.metric][0],raw=s=>+(CH?s[C.metric]:s[S.metric])||0,txt=s=>CH?CMV(C.metric,s[C.metric]):MET[S.metric][1](s[S.metric]);
+ const cat=CH?(C.game||C.category):S.cat?((R.categories||[]).find(g=>g.slug===S.cat)||{}).game||S.cat:'',where=CH?(C.country?((CR.countries||[]).find(z=>z.code===C.country)||{}).name||C.country:'worldwide'):(GL?'worldwide':'in India');
+ const pl=document.getElementById('period'),pt=!CH&&pl&&pl.selectedOptions&&pl.selectedOptions[0]?pl.selectedOptions[0].text:'';
+ const title=CH?`Top ${NAMES[C.platform]||''} channels`:`Top ${S.platform?(NAMES[S.platform]||'')+' ':''}${cat?cat+' ':({gaming:'gaming ',esports:'esports '})[S.sec]||''}streamers`;
+ const scope=[title,cat&&CH?cat:'',where,pt].filter(Boolean).join(' · ');
+ const items=L.slice(0,12).map(s=>({name:s.name,value:raw(s),label:txt(s),img:s.logo,plat:s.platform,tag:s.game||s.category||NAMES[s.platform],sub:[NAMES[s.platform],s.game||s.category,s.country_name].filter(Boolean).join(' · ')}));
+ const bd=(s,i)=>({rank:i+1,line:'Ranked',name:s.name,scope,value:txt(s),metric:lab,avatar:s.logo,plat:s.platform});
+ const data={kicker:'Rankings',date:pt||(CH?PLAB(C.metric.split('_')[1]):''),title:title+' '+where,sub:'by '+lab.toLowerCase(),loc:REGION==='in'?'en-IN':'en-US',tz:CZ,path:location.pathname,
+  items,itemsTitle:title,itemsSub:[where,pt].filter(Boolean).join(' · '),metric:lab,badge:bd(L[0],0),
+  takeaways:L.slice(0,4).map((s,i)=>({head:`#${i+1} ${s.name}`,body:`${txt(s)} ${lab.toLowerCase()}${s.game?' · '+s.game:''}`}))};
+ SK.open({data,designs:['board','bars','badge','report'],variants:L.slice(1,3).map((s,i)=>({id:'rank'+(i+2),name:'#'+(i+2)+' '+s.name,design:'badge',data:{badge:bd(s,i+1)}})),
+  extra:[{id:'podium',name:'Podium',blob:async f=>{const keep=FMT;FMT=f==='story'?'story':'post';try{return await makeCard(true)||await makeCard(false)}finally{FMT=keep}}}],
+  file:'rankings',title:title+' '+where,text:`${title} ${where}: `+L.slice(0,3).map((s,i)=>`${i+1}. ${s.name}`).join(' | ')+' '+location.href+' @letsgrowesports'});return true}
+document.getElementById('share').onclick=async()=>{if(rkStudio())return;const L0=MODE==='channels'?(CR&&CR.rows):(R&&R.rows);if(!L0||!L0.length)return;try{await document.fonts.ready}catch(e){}blob=await makeCard(true)||await makeCard(false);
  document.getElementById('mimg').src=URL.createObjectURL(blob);document.getElementById('modal').style.display='flex'};
 document.getElementById('cshare').onclick=()=>document.getElementById('share').onclick();
 function fillRange(){const e=document.getElementById('srange');if(!e)return;const n=Math.min(100,((CR&&CR.rows)||[]).length),v=e.value||'0';
@@ -285,7 +301,7 @@ document.getElementById('mclose').onclick=()=>document.getElementById('modal').s
 document.getElementById('mdl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='rankings.png';a.click()};
 document.getElementById('mshare').onclick=async()=>{const f=new File([blob],'rankings.png',{type:'image/png'}),t=(MODE==='channels'?`Top ${NAMES[C.platform]} channels${C.game?' making '+C.game:''} by ${CML(C.metric).toLowerCase()}: `+CR.rows.slice(0,3).map((s,i)=>`${i+1}. ${s.name}`).join(' | ')+' '+location.href+' @letsgrowesports':`Top ${S.platform?NAMES[S.platform]+' ':''}${({gaming:'gaming ',esports:'esports '})[S.sec]||''}streamers ${WHERE}: `+R.rows.slice(0,3).map((s,i)=>`${i+1}. ${s.name}`).join(' | ')+' '+SITE+location.pathname+location.search+' @letsgrowesports');
  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],text:t});return}catch(e){}}document.getElementById('mdl').click()};
-</script></body></html>"""
+</script>__SK__</body></html>"""
 
 
 def build_html(region: str = "global") -> str:
@@ -296,4 +312,4 @@ def build_html(region: str = "global") -> str:
             .replace("__BRAND__", html.escape(eventpage.BRAND)).replace("__REGION__", json.dumps(region))
             .replace("__SITEURL__", json.dumps(eventpage.SITE_URL)).replace("__WHERECAP__", "WORLDWIDE" if region == "global" else "INDIA")
             .replace("__WHERE__", where).replace("__HOME__", "/global" if region == "global" else "/india")
-            .replace("__GON__", "on" if region == "global" else "").replace("__ION__", "on" if region == "in" else ""))
+            .replace("__GON__", "on" if region == "global" else "").replace("__ION__", "on" if region == "in" else "").replace("__SK__", sharekit.TAG))

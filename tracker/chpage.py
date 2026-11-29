@@ -4,7 +4,7 @@ days / all time, Super Chats, subscribers and views), plus its streams in the la
 import html
 import json
 
-from tracker import eventpage, scenepage
+from tracker import eventpage, scenepage, sharekit
 
 PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>__NAME__ live stats | __BRAND__ (beta)</title>
@@ -103,6 +103,7 @@ __PANEL_CSS__
 <div class="wrap">
 <div class="crumb"><a href="__HOME__">__WHERECAP__</a> / CHANNEL</div>
 <div class="hd" id="hd"><span class="ph">..</span><div><h1>__NAME__</h1><div class="meta">Loading...</div></div></div>
+<div class="pshare ptop"><button id="chshare" style="display:none">SHARE YOUR STATS</button></div>
 <div class="pshare ptop" id="pshare_top"></div>
 <div class="card" id="tcard" style="display:none"><h2>Tournaments</h2><div class="cap" id="tcap">Tournaments this channel broadcast officially. Peak = most watching at once, official streams plus watch parties, recorded by this site.</div><div id="tlist" class="tl"></div><div id="thist"></div></div>
 <div class="card lvc" id="lvcard" style="display:none"><div class="vhead"><div><h2><span class="lvdot"></span>Live now</h2><div class="cap" id="lvcap"></div></div><a class="btn red" id="lvwatch" target="_blank" rel="noopener">WATCH</a></div>
@@ -218,6 +219,22 @@ function drawVids(){const cv=document.getElementById('vidchart'),j=VID;if(!cv||!
  cv.onmousemove=e=>show(e,near(e));cv.onmouseleave=()=>{tip.style.display='none'};
  cv.onclick=e=>{const p=near(e);if(!p)return;if(B||matchMedia('(hover:none)').matches&&tip.style.display!=='block'){show(e,p);return}window.open(VURL(p[2]),'_blank','noopener')}}
 window.addEventListener('resize',()=>{drawVids();if(CDATA)viewsCard(CDATA)});
+// ---- share studio (/sk.js): ranks as achievement cards, the channel's numbers, a live day (owner, 29 Nov)
+const SKLOC=location.pathname.startsWith('/india')?'en-IN':'en-US',sdl=d=>new Date(d+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'});
+const topPct=o=>o.rank===1?'No. 1':'TOP '+Math.max(1,Math.ceil(100*o.rank/Math.max(1,o.of)))+'%';
+async function chStudio(){const c=CDATA;if(!c||!window.SK)return;const P=c.periods||{},pk=['30d','7d','today','all'].map(k=>[k,P[k]]).find(z=>z[1]&&(z[1].peak||z[1].hw));
+ const per=pk?{'30d':'last 30 days','7d':'last 7 days','today':'today','all':'all time'}[pk[0]]:'',p=pk?pk[1]:{};
+ let B=[];try{B=await (await fetch('/api/badges?sid='+encodeURIComponent(SID))).json()}catch(e){}
+ const plat=NAMES[c.platform]||'',days=(c.days||[]).slice().sort((a,b)=>a.day<b.day?-1:1).slice(-14);
+ const data={kicker:plat+' channel',date:per,title:c.name,sub:[c.game,c.country].filter(Boolean).join(' · '),avatar:c.logo,loc:SKLOC,tz:CZ,path:location.pathname,
+  hero:p.peak?{value:p.peak,label:'Peak viewers',note:per}:null,
+  stats:[p.hw?{label:'Hours watched',value:p.hw,f:'short'}:null,p.avg?{label:'Average viewers',value:p.avg,f:'short'}:null,p.hours?{label:'Hours live',value:Math.round(p.hours)}:null,p.days?{label:'Days live',value:p.days}:null].filter(Boolean),
+  days:days.filter(z=>z.peak).map(z=>({label:sdl(z.day),value:z.peak})),series:(c.recent||[]).length>4?c.recent:[],
+  badge:B[0]?{rank:B[0].rank,line:'Ranked',name:c.name,scope:B[0].title+' · '+B[0].by,value:topPct(B[0]),metric:'of '+B[0].of+' channels',avatar:c.logo,plat:c.platform}:null};
+ const variants=B.slice(1,4).map((o,i)=>({id:'rank'+(i+1),name:'Rank #'+o.rank,design:'badge',data:{badge:{rank:o.rank,line:'Ranked',name:c.name,scope:o.title+' · '+o.by,value:topPct(o),metric:'of '+o.of+' channels',avatar:c.logo,plat:c.platform}}}));
+ SK.open({data,designs:['badge','peak','tiles','curve','report'],variants,file:c.name,title:c.name,
+  text:B[0]?`#${B[0].rank} ${B[0].title} ${B[0].by} on ${location.host}: ${c.name}. ${location.href} @letsgrowesports`:`${c.name} on letsgrowesports. ${location.href} @letsgrowesports`})}
+document.getElementById('chshare').onclick=chStudio;
 // ---- share card: the channel's performance as an image
 function loadImg(u){return new Promise(r=>{if(!u)return r(null);const i=new Image();i.crossOrigin='anonymous';i.onload=()=>r(i);i.onerror=()=>r(null);i.src=/^https:/.test(u)&&!u.startsWith(location.origin)?'/imgp?u='+encodeURIComponent(u):u})}
 async function shareCard(withLogo){const c=CDATA,j=VID,S=(c&&c.stats)||{};const cv=document.createElement('canvas');cv.width=2160;cv.height=2700;const x=cv.getContext('2d');x.scale(2,2);
@@ -296,12 +313,28 @@ async function dayCard(d,withLogo){const c=CDATA||{},W=1080,H=1350,cv=document.c
  T(`${ctm(P.length?P[P.length-1][0]:Date.now()/1000,{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:true}).replace(/\b(am|pm)\b/gi,m=>m.toLowerCase())} ${CZ.lb} // @letsgrowesports`,80,H-52,M(24),'#0a0a14');
  return new Promise(r=>{try{cv.toBlob(r,'image/png')}catch(e){r(null)}})}
 async function dayShare(day,btn){if(btn)btn.disabled=true;try{const d=await (await fetch(`/api/streamday?sid=${encodeURIComponent(SID)}&day=${day}`)).json();if(!d||!d.day)return;
+ if(window.SK){const c=CDATA||{},S=d.streams||[],EV=d.event&&d.event.peak?d.event:null,P=(EV?EV.series:(d.series||[])).filter(p=>p[1]>0),avg=P.length?Math.round(P.reduce((a,p)=>a+p[1],0)/P.length):0;
+  const ttl=cleanT((S[0]||{}).title)||c.name||'',WP=EV&&(EV.watch_parties||[]).length?EV.watch_parties:null;
+  const data={kicker:'Live day',date:sdl(d.day),title:EV?EV.name:ttl,sub:[c.name,NAMES[c.platform]].filter(Boolean).join(' · '),avatar:c.logo,loc:SKLOC,tz:CZ,path:location.pathname,
+   hero:{value:EV?EV.peak:d.peak,label:'Peak viewers',note:S.length>1?'all '+S.length+' streams at once':'watching at once',at:(EV?EV.peak_at:d.peak_at)?'at '+ctm(EV?EV.peak_at:d.peak_at,{hour:'numeric',minute:'2-digit'})+' '+CZ.lb:''},
+   stats:[{label:'Average viewers',value:avg,f:'short'},d.hw?{label:'Hours watched',value:d.hw,f:'short'}:null,d.views?{label:'Views',value:d.views,f:'short'}:null,d.live_mins?{label:'Minutes live',value:d.live_mins}:null].filter(Boolean),
+   series:P,items:WP?WP.map(w=>({name:w.channel,value:w.peak})):[],itemsTitle:'Watch party leaders',metric:'peak viewers'};
+  SK.open({data,designs:['peak','curve','tiles','report','board'],extra:[{id:'classic',name:'Classic',blob:async()=>await dayCard(d,true)||await dayCard(d,false)}],file:(ttl||'live-day')+'-'+d.day,title:ttl,
+   text:`${ttl}: peak ${full(data.hero.value)} watching live${S.length>1?' across '+S.length+' streams':''}. ${location.href} @letsgrowesports`});return}
  try{await document.fonts.ready}catch(e){}SBLOB=await dayCard(d,true)||await dayCard(d,false);if(!SBLOB)return;
  const ttl=cleanT(((d.streams||[])[0]||{}).title)||(CDATA&&CDATA.name)||'';window.SHNAME=(ttl||'live-day').replace(/\W+/g,'-').slice(0,60);
  window.SHTXT=`${ttl}: peak ${full(d.event&&d.event.peak?d.event.peak:d.peak)} watching live${(d.streams||[]).length>1?' across '+d.streams.length+' streams':''}, ${fmt(d.views)} views. ${location.href} @letsgrowesports`;
  document.getElementById('simg').src=URL.createObjectURL(SBLOB);document.getElementById('smodal').style.display='flex'}catch(e){}finally{if(btn)btn.disabled=false}}
 
-document.getElementById('vshare').onclick=async()=>{if(!VID||!CDATA)return;try{await document.fonts.ready}catch(e){}window.SHNAME=window.SHTXT='';SBLOB=await shareCard(true)||await shareCard(false);if(!SBLOB)return;
+document.getElementById('vshare').onclick=async()=>{if(!VID||!CDATA)return;
+ if(window.SK){const c=CDATA,j=VID,S=c.stats||{},V=(j.videos||[]).slice().sort((a,b)=>(b.views||0)-(a.views||0));
+  SK.open({data:{kicker:'YouTube channel',date:RNAME[VRANGE],title:c.name,sub:VKIND!=='all'?KINDN[VKIND]:'videos, shorts and streams',avatar:c.logo,loc:SKLOC,tz:CZ,path:location.pathname,
+   hero:{value:j.views,label:'Views on posts',note:RNAME[VRANGE],f:'short'},
+   stats:[S.subs!=null?{label:'Subscribers',value:S.subs,f:'short'}:null,{label:'Posted',value:j.count},{label:'Average per post',value:j.avg,f:'short'},j.engagement!=null?{label:'Engagement',value:j.engagement+'%'}:null,S.views!=null?{label:'Lifetime views',value:S.views,f:'short'}:null].filter(Boolean),
+   items:V.slice(0,10).map(v=>({name:v.title,value:v.views,f:'short',img:v.vid?'https://i.ytimg.com/vi/'+v.vid+'/mqdefault.jpg':'',sub:KINDN[kindOf(v)]})),itemsTitle:'Top posts',metric:'views'},
+   designs:['peak','tiles','board','report'],extra:[{id:'classic',name:'Classic',blob:async()=>await shareCard(true)||await shareCard(false)}],file:c.name+'-performance',title:c.name,
+   text:`${c.name}: ${fmt(j.views)} views on ${j.count} posts, ${RNAME[VRANGE]}. ${location.href} @letsgrowesports`});return}
+ try{await document.fonts.ready}catch(e){}window.SHNAME=window.SHTXT='';SBLOB=await shareCard(true)||await shareCard(false);if(!SBLOB)return;
  document.getElementById('simg').src=URL.createObjectURL(SBLOB);document.getElementById('smodal').style.display='flex'};
 document.getElementById('sx').onclick=()=>document.getElementById('smodal').style.display='none';
 document.getElementById('sdl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(SBLOB);a.download=(window.SHNAME||(CDATA.name||'channel').replace(/\W+/g,'-'))+'.png';a.click()};
@@ -350,7 +383,7 @@ async function load(){try{const r_=await fetch('/api/channel?sid='+encodeURIComp
  document.getElementById('hd').innerHTML=`${av(c)}<div style="min-width:0"><h1>${esc(c.name)}</h1><div class="meta"><b style="color:${COL[c.platform]}">${NAMES[c.platform]||''}</b>${c.country?' · '+esc(c.country):''}${S&&S.subs!=null?' · <b>'+fmt(S.subs)+'</b> subscribers':''}${now||c.last_live?' · ':''}${now?`<span class="lv">LIVE</span><b id="hdnow">${full(LV.on&&LV.last!=null?LV.last:now)}</b> watching${c.game?' · '+esc(c.game):''}`:c.last_live?'last live '+ago(c.last_live):''}</div>${now&&c.title?`<div class="meta" style="margin-top:6px">${esc(c.title)}</div>`:''}</div>
   ${rankBadges(c)}
   <div class="act"><a class="btn${now?' red':''}" href="${esc(c.url)}" target="_blank" rel="noopener">${now?'WATCH LIVE':'OPEN'} ON ${(NAMES[c.platform]||'').toUpperCase()}</a><a class="btn ghost" href="${RP}/compare?c=${encodeURIComponent(SID)}">COMPARE</a><a class="btn ghost" href="/kit/${encodeURIComponent(SID)}">MEDIA KIT</a></div>`;
- CDATA=c;viewsCard(c);renderLife();
+ CDATA=c;viewsCard(c);renderLife();document.getElementById('chshare').style.display='';
  {const pl=document.getElementById('pastlive');pl.innerHTML=now?`<div class="ps"><a href="${esc(c.url)}" target="_blank" rel="noopener"><span class="d"><span class="lv">LIVE</span> now</span><span class="t">${esc(c.title||'Live now')}</span><span class="n">-</span><span class="n" id="plnow">${fmt(now)}<small>watching</small></span><span class="n">-</span></a></div>`:'';
   if(now)pl.closest('.card').style.display=''}
  const seen=c.periods&&((c.periods.all&&c.periods.all.days)||c.seen);   // visitors: no all-time column, the flag says
@@ -431,7 +464,7 @@ load();past();moms();videos();badges();tourneys();liveTick();setInterval(()=>{if
  const B=D.best||[];if(B.length){document.getElementById('bv').innerHTML=B.map(v=>`<a class="p" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.vid)}" target="_blank" rel="noopener" style="display:flex;justify-content:space-between;gap:10px;padding:9px 16px;border-top:1px solid var(--line);color:var(--ink);text-decoration:none"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(v.title)}<small style="display:block;color:var(--muted)">${fmt(v.views)} views · ${new Date(v.ts*1000).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}</small></span><b style="font:700 22px 'Barlow Condensed',sans-serif;color:var(--lime)">${v.index.toFixed(1)}x</b></a>`).join('');document.getElementById('bvcard').style.display=''}
  const T=D.comments||[];if(T.length){document.getElementById('tc').innerHTML=T.map(c=>`<div class="tcm">${esc(c.text)}<small>${esc(c.author)} · ${fmt(c.likes)} likes · on "${esc(c.title)}"</small></div>`).join('');document.getElementById('tccard').style.display=''}
 })();
-</script></body></html>"""
+</script>__SK__</body></html>"""
 
 
 def build_html(sid: str, name: str, region: str = "global") -> str:
@@ -440,4 +473,4 @@ def build_html(sid: str, name: str, region: str = "global") -> str:
             .replace("__NAME__", html.escape(name)).replace("__BRAND__", html.escape(eventpage.BRAND))
             .replace("__SID__", json.dumps(sid)).replace("__SITEURL__", json.dumps(eventpage.SITE_URL)).replace("__REGION__", json.dumps(region))
             .replace("__RP__", "/india" if region == "in" else "/global").replace("__HOME__", "/india" if region == "in" else "/global")
-            .replace("__WHERECAP__", "INDIA" if region == "in" else "WORLDWIDE"))
+            .replace("__WHERECAP__", "INDIA" if region == "in" else "WORLDWIDE").replace("__SK__", sharekit.TAG))

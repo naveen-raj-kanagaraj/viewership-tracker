@@ -3,7 +3,7 @@ range, live numbers, ranks, and charts of average views per post and channel vie
 import html
 import json
 
-from tracker import eventpage
+from tracker import eventpage, sharekit
 
 PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Compare channels | __BRAND__ (beta)</title>
@@ -253,7 +253,21 @@ async function makeCard(logos){const ST=FMT==='story',H=ST?1920:1350,L=J.channel
  return new Promise(r=>{try{c.toBlob(r,'image/png')}catch(e){r(null)}})}
 async function showCard(){if(!J||!J.channels.length)return;try{await document.fonts.ready}catch(e){}blob=await makeCard(true)||await makeCard(false);
  if(blob){document.getElementById('mimg').src=URL.createObjectURL(blob);document.getElementById('modal').style.display='flex'}}
-document.getElementById('share').onclick=showCard;
+// share studio (/sk.js): the channels side by side metric by metric, plus bars and a leaderboard; the old card stays
+// as Classic (owner, 29 Nov)
+function cmpStudio(){const L=J.channels,R_=RL[RNG]||RNG,plain=t=>String(t).replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&#39;/g,"'").replace(/&quot;/g,'"');
+ const rows=ROWS(R_).filter(r=>r.card).sort((a,b)=>a.card[0]-b.card[0]).map(r=>({label:r.card[1],values:L.map(c=>{const v=r.f(c);return v==null?null:+v}),low:r.low,fm:v=>plain(r.fm(v))}))
+  .filter(r=>r.values.filter(v=>v!=null).length>=1);
+ const per=RNG==='all'?'All time':'Last '+R_,big=u=>String(u||'').replace(/=s\d+-/,'=s240-');
+ return {designs:['versus','bars','board'],file:'compare-'+L.map(c=>c.name).join('-vs-'),
+  data:{kicker:'Head to head',date:per,title:L.map(c=>c.name).join(' vs '),sub:per+' · '+[...new Set(L.map(c=>NAMES[c.platform]))].join(', '),loc:'en-US',tz:{tz:'America/Chicago',lb:'CT'},path:location.pathname+location.search,
+   vs:{sides:L.map(c=>({name:c.name,img:big(c.logo),plat:c.platform,sub:[NAMES[c.platform],c.country].filter(Boolean).join(' · ')})),rows},
+   items:L.map(c=>({name:c.name,value:(c.live&&c.live.peak)||0,img:big(c.logo),plat:c.platform,sub:NAMES[c.platform]})).sort((a,b)=>b.value-a.value),itemsTitle:'Peak live viewers',metric:'peak viewers'},
+  text:L.map(c=>c.name).join(' vs ')+', '+(RNG==='all'?'all time':'last '+R_)+': '}}
+document.getElementById('share').onclick=()=>{if(!J||!J.channels.length)return;
+ if(window.SK){try{const st=cmpStudio();SK.open({...st,title:st.data.title,text:st.text+location.href+' @letsgrowesports',
+  extra:[{id:'classic',name:'Classic',blob:async f=>{const kf=FMT;FMT=f==='story'?'story':'post';try{return await makeCard(true)||await makeCard(false)}finally{FMT=kf}}}]});return}catch(e){console.log('studio',e)}}
+ showCard()};
 document.getElementById('mfmt').onclick=e=>{const b=e.target.closest('button');if(!b)return;FMT=b.dataset.f;document.querySelectorAll('#mfmt button').forEach(z=>z.classList.toggle('on',z===b));showCard()};
 document.getElementById('mclose').onclick=()=>document.getElementById('modal').style.display='none';
 document.getElementById('mdl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='compare.png';a.click()};
@@ -262,10 +276,10 @@ document.getElementById('mshare').onclick=async()=>{const f=new File([blob],'com
 document.getElementById('rng').onclick=e=>{const b=e.target.closest('button');if(b){RNG=b.dataset.v;load()}};
 window.addEventListener('resize',()=>{if(J)render()});
 load();
-</script></body></html>"""
+</script>__SK__</body></html>"""
 
 
 def build_html(region: str = "global") -> str:
     region = "in" if region == "in" else "global"
-    return (PAGE.replace("__BRAND__", html.escape(eventpage.BRAND)).replace("__RPJ__", json.dumps("/india" if region == "in" else "/global"))
+    return (PAGE.replace("__SK__", sharekit.TAG).replace("__BRAND__", html.escape(eventpage.BRAND)).replace("__RPJ__", json.dumps("/india" if region == "in" else "/global"))
             .replace("__HOME__", "/india" if region == "in" else "/global").replace("__RP__", "/india" if region == "in" else "/global"))
