@@ -121,6 +121,8 @@ def cmd_run(args) -> int:
         ytextra.start()                    # Super Chats on the biggest YouTube streams + daily channel stats
         from tracker import liquipedia
         liquipedia.start()                 # which esports tournaments are on (Liquipedia), every 6 h
+        from tracker import china
+        china.start()                      # Huya and Douyu live lists (popularity scores, /global/china), every 5 min
         from tracker import deep
         deep.start()                       # ranked channels: refresh every 1-3 h, history since Jan, metrics, comments
         from tracker import chatstats
