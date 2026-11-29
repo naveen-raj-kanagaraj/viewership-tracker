@@ -195,6 +195,7 @@ details.how{margin-top:14px;color:var(--muted);font-size:13px;line-height:1.6}de
 body{font-size:14px}.wrap{padding:0 12px 20px}
 .top .in{padding:9px 10px;gap:6px}.brand{font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis}.top .beta,.top .upd{display:none}
 .top .bk{height:30px;padding:0 4px}.top .sbtn,.top #lgeacct{width:30px;height:30px}.top #lgeacct.nx{margin-left:4px}
+@media(max-width:420px){.top .bk{display:none}}   /* phones go back with a swipe: the site name shows in full instead */
 .hbar{flex-wrap:wrap}.hsel{min-width:0}.hsel select{min-width:0;width:100%}.top .rg a{padding:3px 6px;font-size:12px}.upd span{display:none}.upd{font-size:11px}
 .secnav{padding:8px 12px 10px;gap:6px;flex-wrap:nowrap;overflow-x:auto;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}
 .secnav a{display:flex;align-items:center;gap:6px;padding:6px 11px;border:1px solid var(--line);border-radius:99px;font-size:13px;background:var(--card)}
