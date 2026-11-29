@@ -228,6 +228,15 @@ body{font-size:14px}.wrap{padding:0 12px 20px}
 .otr .n{font-weight:700;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.otr .m{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .otr .c{font:700 18px "Barlow Condensed",sans-serif;white-space:nowrap}.otr .c.mu{color:var(--muted);font-weight:500}.otr .c.lv{color:#ff4d5e}
 .otr .pill{display:inline-block;font:700 10px "Barlow Condensed",sans-serif;letter-spacing:.08em;padding:1px 5px;margin-right:6px;vertical-align:1px}.pill.l{background:#ff4d5e;color:#fff}.pill.k{background:var(--lime);color:#0b0b12}.pill.e{border:1px solid var(--line);color:var(--muted)}
+.otgrid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:26px;align-items:start}
+.osh{font:700 12px "Barlow Condensed",sans-serif;letter-spacing:.1em;color:var(--muted);margin:4px 0 2px}
+.otside{border-left:1px solid var(--line);padding-left:22px}.otside .osh{border-bottom:1px solid var(--line);padding-bottom:7px}.otside .osh+.osr{border-top:0}
+.osr{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);text-decoration:none;color:inherit;min-width:0}.osr:hover{background:#14141e}
+.osr img,.osr .ph{width:24px;height:32px;object-fit:cover;border-radius:3px;flex:none}.osr .x{min-width:0;flex:1}
+.osr .n{font-weight:700;font-size:14px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.osr .m{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.osr .v{font:700 15px "Barlow Condensed",sans-serif;white-space:nowrap;text-align:right}.osr .v small{display:block;font:500 10px "Barlow Condensed",sans-serif;letter-spacing:.06em;color:var(--muted)}
+.otside .gap{height:18px}.otside .empty{padding:10px 0;color:var(--muted);font-size:13px}
+@media(max-width:1000px){.otgrid{grid-template-columns:minmax(0,1fr);gap:18px}.otside{border-left:0;padding-left:0}}
 .otr.nos{opacity:.55}.otr .mnow{display:none}.oth i{font-style:normal}.oth .sm{display:none}
 @media(max-width:640px){.oth,.otr{grid-template-columns:20px minmax(0,1fr) 78px;gap:8px;padding:9px 2px}.oth .w,.otr .w{display:none}.otr .mnow{display:inline}.otr .c{font-size:16px}.otr .m{white-space:normal}.oth .sm{display:inline}.oth .lg{display:none}}
 .otchips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px}.otchips a{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#14141e;padding:6px 10px;font:700 13px "Barlow Condensed",sans-serif;letter-spacing:.05em;text-decoration:none;color:var(--ink)}.otchips a.tk{background:var(--lime);color:#0b0b12;border-color:var(--lime)}.otchips a i{width:7px;height:7px;border-radius:50%;background:#ff4d5e;display:inline-block}
@@ -250,8 +259,8 @@ body{font-size:14px}.wrap{padding:0 12px 20px}
  <div class="gcard" id="gcardw"><div class="gh"><div><h2>Where the streamers are from</h2><div class="gsub">Viewers by the streamer's country. Grey: no located streamer live.</div></div><a class="btn" href="/map" style="text-decoration:none">OPEN MAP</a></div><iframe id="gframe" title="World map of live viewers" loading="lazy"></iframe></div>
 </div>
 <div id="evwrap"></div>
-<div class="card" id="otcard" style="display:none"><div class="head"><div><div class="lbl">Esports</div><h2>Tournaments</h2><div class="sub" id="ots"></div></div><div class="seg" id="ottab"></div></div>
-<div class="ott" id="ott"></div><div class="otmore" id="otmore"></div></div>
+<div class="card" id="otcard" style="display:none"><div class="head"><div><div class="lbl">Esports</div><h2>Tournaments</h2><div class="sub" id="ots"></div></div></div>
+<div class="otgrid"><div><div class="osh" id="otah"></div><div class="ott" id="ott"></div><div class="otmore" id="otmore"></div></div><aside class="otside" id="otside"></aside></div></div>
 <div class="hbar" id="hbar"><div><div class="lbl">Today</div><h2 id="hbt">Top today</h2></div><div class="qf" id="qf"></div><label class="hsel"><span>Category</span><select id="hcat"><option value="">All categories</option></select></label><a class="hopen" id="hopen" style="display:none"></a><div class="pulse" id="pulse" style="display:none"></div></div>
 <div class="hcs" id="hcs"></div>
 <div class="card" id="histcard" style="display:none"><div class="head"><div><div class="lbl" id="hl">Past events</div><h2 id="hh">Peak viewers of past tournaments</h2><div class="sub">Highest number watching at once, official broadcast plus co-streams.</div></div><button class="btn" data-share="hist">SHARE</button></div><div class="hchart"><canvas id="hc"></canvas></div></div>
@@ -475,22 +484,27 @@ const liveList=()=>(D.live||[]).filter(x=>(plat==='all'||x.platform===plat)&&(!q
 const dl=d=>d===undefined?'':d===null?'<span class="dl nw">NEW</span>':d>0?`<span class="dl up">&#9650;${d}</span>`:d<0?`<span class="dl dn">&#9660;${-d}</span>`:'';
 const boardList=()=>{const lm=liveMap();return (D.board||[]).filter(x=>bplat==='all'||x.platform===bplat).map(x=>({...x,now:lm[x.sid]||x.now||0})).sort((a,b)=>b[sort]-a[sort])};
 
-let OTAB='on',OTJ=null;
+let OTJ=null;
 async function otLoad(){let j;try{j=await (await fetch('/api/tours?region='+REGION)).json()}catch(e){return}OTJ=j;otRender()}
+// Tournaments: what is on now in the table, upcoming and just-ended beside it (owner, 29 Nov: side by side, like
+// Esports Charts; ended ones were listed under "ongoing")
 function otRender(){const j=OTJ;if(!j)return;
- const T=j.tournaments||[],O=j.ongoing_no_streams||[],U=j.upcoming||[];if(!T.length&&!O.length&&!U.length)return;document.getElementById('otcard').style.display='';
+ const A=j.tournaments||[],O=j.ongoing_no_streams||[],U=j.upcoming||[];if(!A.length&&!O.length&&!U.length)return;document.getElementById('otcard').style.display='';
+ const T=A.filter(t=>!t.done),E=A.filter(t=>t.done).sort((a,b)=>(b.end||'').localeCompare(a.end||''));
  const dd=s=>s?new Date(s+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'}):'';
  const span=t=>t.start?dd(t.start)+(t.end&&t.end!==t.start?' to '+dd(t.end):''):'';
- seg('ottab',[['on','ONGOING'+(T.length+O.length?' '+(T.length+O.length):'')],['up','UPCOMING'+(U.length?' '+U.length:'')]],OTAB,v=>{OTAB=v;otRender()});
  const live=T.filter(t=>t.live).length;
- setT('ots',OTAB==='up'?'Starting in the next two weeks (Liquipedia).':`${live?live+' live now · ':''}Every channel carrying a tournament added together: official broadcasts in every language and co-streams.${REGION==='in'?' India: BGMI, PUBG Mobile, Free Fire, Valorant and PUBG.':''}`);
+ setT('ots',`${live?live+' live now · ':''}Every channel carrying a tournament added together: official broadcasts in every language and co-streams.${REGION==='in'?' India: BGMI, PUBG Mobile, Free Fire, Valorant and PUBG.':''}`);
  const href=t=>t.url?esc(t.url):`${RP}/t/${esc(t.slug)}`;
  const tcell=(t,meta)=>`<span class="t">${art(t.game,t.art,'')}<span style="min-width:0"><div class="n">${esc(t.name)}</div><div class="m">${meta}</div></span></span>`;
- if(OTAB==='up'){setH('ott',U.length?`<div class="oth"><span></span><b>TOURNAMENT</b><span>STARTS</span><span class="w">ENDS</span><span class="w"></span></div>`+U.map((t,i)=>`<a class="otr" href="${RP}/t/${esc(t.slug)}"><span class="rk">${i+1}</span>${tcell(t,esc(t.game||''))}<span class="c">${dd(t.start)}</span><span class="c mu w">${dd(t.end)}</span><span class="w"></span></a>`).join(''):'<div class="empty">Nothing announced for the next two weeks.</div>');setT('otmore','');return}
- const rows=T.map((t,i)=>{const meta=(t.live?'<span class="pill l">LIVE</span>':t.done?'<span class="pill e">ENDED</span>':'')+(t.tracked?'<span class="pill k">TRACKED</span>':'')+esc(t.game||'')+(span(t)?' · '+span(t):'')+(t.live?`<span class="mnow"> · <b style="color:#ff4d5e">${fmt(t.viewers)}</b> now</span>`:'');
+ setT('otah',`ONGOING ${T.length+O.length}`);
+ const rows=T.map((t,i)=>{const meta=(t.live?'<span class="pill l">LIVE</span>':'')+(t.tracked?'<span class="pill k">TRACKED</span>':'')+esc(t.game||'')+(span(t)?' · '+span(t):'')+(t.live?`<span class="mnow"> · <b style="color:#ff4d5e">${fmt(t.viewers)}</b> now</span>`:'');
   return `<a class="otr" href="${href(t)}"><span class="rk">${i+1}</span>${tcell(t,meta)}<span class="c ${t.live?'lv':'mu'} w">${t.live?fmt(t.viewers):'-'}</span><span class="c">${t.peak?fmt(t.peak):'-'}</span><span class="c mu w">${t.hw?fmt(t.hw)+'h':'-'}</span></a>`}).join('')
   +O.map(t=>`<a class="otr nos" href="${RP}/t/${esc(t.slug)}"><span class="rk"></span>${tcell(t,esc(t.game||'')+(span(t)?' · '+span(t):'')+' · no stream seen yet')}<span class="c mu w">-</span><span class="c mu">-</span><span class="c mu w">-</span></a>`).join('');
- setH('ott',`<div class="oth"><span>#</span><b>TOURNAMENT</b><span class="w">WATCHING NOW</span><span><i class="lg">PEAK VIEWERS</i><i class="sm">PEAK</i></span><span class="w">HOURS WATCHED</span></div>`+rows);
+ setH('ott',(T.length||O.length)?`<div class="oth"><span>#</span><b>TOURNAMENT</b><span class="w">WATCHING NOW</span><span><i class="lg">PEAK VIEWERS</i><i class="sm">PEAK</i></span><span class="w">HOURS WATCHED</span></div>`+rows:'<div class="empty">No tournament on right now.</div>');
+ const side=(t,v,lab)=>`<a class="osr" href="${href(t)}">${art(t.game,t.art,'')}<span class="x"><div class="n">${esc(t.name)}</div><div class="m">${esc([t.game,span(t)].filter(Boolean).join(' · '))}</div></span>${v?`<span class="v">${v}<small>${lab}</small></span>`:''}</a>`;
+ setH('otside',`<div class="osh">UPCOMING ${U.length}</div>`+(U.length?U.slice(0,8).map(t=>side(t,dd(t.start),'STARTS')).join(''):'<div class="empty">Nothing announced for the next two weeks.</div>')
+  +`<div class="gap"></div><div class="osh">RECENTLY ENDED ${E.length}</div>`+(E.length?E.slice(0,8).map(t=>side(t,t.peak?fmt(t.peak):'','PEAK')).join(''):'<div class="empty">None in the last few days.</div>'));
  setT('otmore','Peak: most people watching at once, every channel together. Tournament dates: Liquipedia (CC-BY-SA).')}
 function render(){if(!D)return;const K=D.kpis||{};
  updLabel();

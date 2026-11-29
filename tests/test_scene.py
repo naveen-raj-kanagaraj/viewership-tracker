@@ -198,6 +198,11 @@ def art_get(url, params=None, headers=None, **k):
     if url.endswith("/helix/games"):
         n = params["name"]
         return R({"data": [{"name": n, "box_art_url": f"https://tw/{n}-{{width}}x{{height}}.jpg"}]} if n in ("PUBG MOBILE", "PUBG: BATTLEGROUNDS") else {"data": []})
+    if url.endswith("/helix/search/categories"):
+        q = params["query"]
+        return R({"data": [{"name": "The Elder Scrolls V: Skyrim", "box_art_url": "https://tw/skyrim-52x72.jpg"},
+                           {"name": "Hollow Knight: Silksong", "box_art_url": "https://tw/silk-52x72.jpg"},
+                           {"name": "Pokémon UNITE", "box_art_url": "https://tw/unite-52x72.jpg"}]})
     if url.endswith("/public/v1/categories"):
         return R({"data": [{"name": "PUBG Mobile", "thumbnail": "https://k/pubgm.jpg"},
                            {"name": "Battlegrounds Mobile India", "thumbnail": "https://k/bgmi.jpg"}] if "Battlegrounds" in params["q"] or "PUBG" in params["q"]
@@ -208,7 +213,12 @@ assert sc.resolve_art("BGMI") == ("https://k/bgmi.jpg", "Kick 'Battlegrounds Mob
 assert sc.resolve_art("PUBG Mobile")[0] == "https://tw/PUBG MOBILE-144x192.jpg"
 assert sc.resolve_art("PUBG: Battlegrounds")[0] == "https://tw/PUBG: BATTLEGROUNDS-144x192.jpg"
 assert sc.resolve_art("Hollow Knight") == ("", "none")          # inexact search results are never used
-assert sc.cat_art("Call of Duty") == "/caticon/gaming.svg" and sc.cat_art("Cricket") == "/caticon/sports.svg" and sc.section_of("Cricket", tour="ipl") == "sports" and sc.section_of("Cricket 24") == "sports"
+# an edition YouTube names, the game Twitch names (owner, 29 Nov: many games had no logo)
+assert sc.resolve_art("The Elder Scrolls V: Skyrim - Special Edition") == ("https://tw/skyrim-144x192.jpg", "Twitch 'The Elder Scrolls V: Skyrim'")
+assert sc._art_names("Warhammer 40,000: Dawn of War – Definitive Edition") == ["Warhammer 40,000: Dawn of War – Definitive Edition", "Warhammer 40,000: Dawn of War"]
+assert sc._art_names("Resident Evil 4 (2005)") == ["Resident Evil 4 (2005)", "Resident Evil 4"]
+assert sc._art_key("Pokémon UNITE") == sc._art_key("pokemon unite")
+assert sc.cat_art("Call of Duty") == sc.cat_art("Call of Duty: Black Ops 7") and sc.cat_art("Cricket") == "/caticon/sports.svg" and sc.section_of("Cricket", tour="ipl") == "sports" and sc.section_of("Cricket 24") == "sports"
 print("ART OK")
 r = web.app.test_client().get("/c/bgmi"); assert r.status_code == 301 and r.headers["Location"].endswith("/global/c/bgmi")
 print("ROUTES OK")

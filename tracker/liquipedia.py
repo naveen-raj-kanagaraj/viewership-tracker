@@ -4,6 +4,8 @@ channel broadcasting or co-streaming it, in any country or language, counts towa
 
 Liquipedia content is CC-BY-SA 3.0; pages that use it link back to it. Their rules for automated reading: a
 descriptive User-Agent, gzip, and no more than one page every 2 seconds (we read one every 4)."""
+import os
+import json
 import re
 import threading
 import time
@@ -41,7 +43,8 @@ WIKIS = {
     "starcraft2": ("StarCraft II", ["starcraft ii", "starcraft 2"]),
     "deadlock": ("Deadlock", ["deadlock"]),
     "tft": ("Teamfight Tactics", ["teamfight tactics"]),
-    "arenaofvalor": ("Arena of Valor", ["arena of valor"]),
+    "arenaofvalor": ("Arena of Valor", ["arena of valor", "honor of kings"]),   # the same game (international / Chinese
+                                                                                # editions); the wiki holds HoK events too
     "fighters": ("Fighting games", ["street fighter 6", "tekken 8", "fatal fury", "mortal kombat 1", "2xko"]),
 }
 _BGMI = re.compile(r"\b(bgmi|bgis|bmps|bmsd|bmic|bmoc|battlegrounds mobile india)\b", re.I)
@@ -92,6 +95,8 @@ def parse(wiki: str, text: str) -> list:
         full = re.sub(r"\s+", " ", page.replace("_", " ").replace("/", " ")).strip()
         series = page.split("/")[0].replace("_", " ").strip()
         g = "BGMI" if wiki == "pubgmobile" and (_BGMI.search(name) or _BGMI.search(full)) else game
+        if wiki == "arenaofvalor" and "honor of kings" in full.lower():
+            g = "Honor of Kings"       # 29 Nov: HoK Nation Clash was filed as Arena of Valor and its HoK streams taken off
         out.append({"id": f"{wiki}/{page}", "wiki": wiki, "game": g, "page": page, "name": name.strip(), "full": full,
                     "series": series, "status": status, "start": _date(kv.get("startdate", "")),
                     "end": _date(kv.get("enddate", "")) or _date(kv.get("startdate", "")),
@@ -152,7 +157,12 @@ def tours() -> list:
     if time.time() - _CACHE["ts"] > 60:
         with _LOCK:
             have = store.kv_get("lp_tours") or {}
-            allt = have.get("tours") or []
+            allt = [dict(t) for t in have.get("tours") or []]
+            fix = _dates_by_hand()
+            for t in allt:                 # dates Liquipedia's list leaves out, given by hand (tracker/live/tour_dates.json)
+                d = fix.get(t["name"]) or fix.get(t.get("page", ""))
+                if d and not t.get("start"):
+                    t["start"], t["end"] = d[0], (d[1] if len(d) > 1 else d[0])
             today = datetime.now(timezone.utc).date()
             act = []
             for t in allt:
@@ -165,6 +175,20 @@ def tours() -> list:
                     act.append(t)
             _CACHE.update(ts=time.time(), all=allt, active=act)
     return _CACHE["all"]
+
+
+DATES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "live", "tour_dates.json")
+
+
+def _dates_by_hand() -> dict:
+    """{tournament name or Liquipedia page: [start, end]} for tournaments whose dates Liquipedia's list leaves out
+    (29 Nov: PGL Major Singapore 2026 had none, so readings from a month before it began stayed under it and gave it
+    a 631K peak from 31 Oct). A live list: read again when it changes, no restart."""
+    try:
+        with open(DATES_FILE, encoding="utf-8") as f:
+            return {k: v for k, v in json.load(f).items() if isinstance(v, list) and v}
+    except (OSError, ValueError):
+        return {}
 
 
 def active() -> list:

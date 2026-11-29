@@ -1383,7 +1383,8 @@ SECTIONS = [("gaming", "Gaming"), ("esports", "Esports"), ("irl", "IRL"), ("just
             ("podcasts", "Podcasts & Talk"), ("other", "Other")]
 SECTION_NAMES = dict(SECTIONS)
 _SEC_FIXED = {"Just Chatting": "just-chatting", "IRL": "irl", "News": "news", "Music": "music",
-              "Cricket": "sports", "Devotional": "devotional", "Podcast / Talk": "podcasts", "Other": "other",
+              "Cricket": "sports", "Chess": "sports",      # chess is a sport, not a video game (owner, 29 Nov)
+              "Devotional": "devotional", "Podcast / Talk": "podcasts", "Other": "other",
               # YouTube's own categories, for streams that name no game (they were all "Other" before, 25 Nov)
               "Sports": "sports", "Entertainment": "other", "People & Blogs": "irl", "Comedy": "other", "Education": "other",
               "Film & Animation": "other", "Science & Technology": "other", "Howto & Style": "irl", "Autos & Vehicles": "other",
@@ -1453,7 +1454,7 @@ TWITCH_NAMES = {"Overwatch 2": ["Overwatch 2", "Overwatch"], "Rainbow Six Siege"
 KICK_NAMES = {"BGMI": ["Battlegrounds Mobile India"], "PUBG Mobile": ["PUBG Mobile"], "Free Fire": ["Free Fire", "Garena Free Fire"],
               "GTA 6": ["Grand Theft Auto VI"], "GTA V": ["Grand Theft Auto V (GTA)", "Grand Theft Auto V"], "Counter-Strike 2": ["Counter-Strike 2"],
               "Indus": ["Indus Battle Royale", "Indus"], "PUBG: Battlegrounds": ["PUBG: Battlegrounds", "PUBG"]}
-NO_ART = {"Call of Duty", "EA Sports FC", "Other", "Other tournaments"}   # several games share these names
+NO_ART = {"Other", "Other tournaments"}
 ART_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "gameart")
 _ART_BUSY = set()
 
@@ -1465,18 +1466,54 @@ def _local_art(game: str) -> str:
     return ""
 
 
+_EDITION = re.compile(r"\s*[-:(]?\s*\b(special|definitive|anniversary|complete|game of the year|goty|deluxe|enhanced|ultimate|"
+                      r"legendary|remastered|director'?s cut|standard|final cut|royal)\b( edition)?\)?\s*$", re.I)
+
+
+def _art_key(name: str) -> str:
+    """A game name for comparing: lower case, letters and digits only ('Pokémon' = 'pokemon', '–' = '-')."""
+    import unicodedata
+    n = unicodedata.normalize("NFKD", name or "").encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]", "", n)
+
+
+def _art_names(game: str) -> list:
+    """The game's name, then the same without an edition ('The Elder Scrolls V: Skyrim - Special Edition' ->
+    'The Elder Scrolls V: Skyrim') and without a year in brackets: YouTube's game cards name editions, Twitch the game
+    (29 Nov, owner: many games had no logo)."""
+    out = [game]
+    n = re.sub(r"\s*\((19|20)\d\d\)\s*$", "", (game or "").replace("–", "-").replace("—", "-").replace("’", "'"))
+    for _ in range(2):
+        n2 = _EDITION.sub("", n).strip(" -:")
+        if n2 == n:
+            break
+        n = n2
+    out.append(n)
+    return [x for x in dict.fromkeys(out) if x]
+
+
 def resolve_art(game: str):
-    """(url, where it came from) for a game's cover, exact names only; ('', 'none') if nothing matches exactly."""
+    """(url, where it came from) for a game's cover; ('', 'none') if nothing matches. A match is the same name (or the
+    same name without an edition), letter for letter once case, accents and punctuation are set aside; never a
+    similar game's cover (BGMI, PUBG: Battlegrounds and PUBG Mobile stay three covers)."""
+    names = TWITCH_NAMES.get(game) or _art_names(game)
     if platforms._keys("twitch"):
-        for name in TWITCH_NAMES.get(game, [game]):
+        for name in names:
             g = platforms._get("twitch", "https://api.twitch.tv/helix/games", {"name": name}).get("data") or []
             g = [x for x in g if (x.get("name") or "").lower() == name.lower() and x.get("box_art_url")]
             if g:
                 return g[0]["box_art_url"].replace("{width}", "144").replace("{height}", "192"), f"Twitch '{g[0]['name']}'"
+        if game not in TWITCH_NAMES:              # search: the same name once punctuation and accents are set aside
+            for name in names:
+                c = platforms._get("twitch", "https://api.twitch.tv/helix/search/categories", {"query": name, "first": 20}).get("data") or []
+                hit = next((x for x in c if _art_key(x.get("name")) == _art_key(name) and x.get("box_art_url")), None)
+                if hit:
+                    u = re.sub(r"-\d+x\d+(\.\w+)$", r"-144x192\1", hit["box_art_url"].replace("{width}", "144").replace("{height}", "192"))
+                    return u, f"Twitch '{hit['name']}'"
     if platforms._keys("kick"):
-        for name in KICK_NAMES.get(game, [game]):
+        for name in KICK_NAMES.get(game) or names:
             c = platforms._get("kick", "https://api.kick.com/public/v1/categories", {"q": name}).get("data") or []
-            hit = next((x for x in c if (x.get("name") or "").lower() == name.lower()), None)
+            hit = next((x for x in c if _art_key(x.get("name")) == _art_key(name)), None)
             if hit and hit.get("thumbnail"):
                 return hit["thumbnail"], f"Kick '{hit['name']}'"
     return "", "none"
@@ -1508,6 +1545,8 @@ def _cat_art(game: str) -> str:
     """Cover art URL for a game or platform category (cached; looked up in the background the first time)."""
     from tracker import caticon
     fb = caticon.url(section_of(game)) if game else ""      # icon tile, never initials
+    if game in ART_AS:                    # a series under one name ('Call of Duty', 'EA Sports FC'): its current game's
+        return cat_art(ART_AS[game])      # cover (owner, 29 Nov: no logo was worse)
     if not game or game in NO_ART or game in NON_GAMING - {"Just Chatting", "IRL", "Music"}:
         return fb
     local = _local_art(game)

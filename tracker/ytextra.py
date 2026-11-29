@@ -2075,7 +2075,15 @@ def linked(sid: str) -> list:
     return list(best.values())
 
 
-def one_per_creator(rows: list, metric: str) -> list:
+def creator_keys(sid: str, name) -> set:
+    """The keys one_per_creator matches a creator by: the name, and the Kick slug / Twitch login (5+ characters)."""
+    ks = {_norm(name)}
+    if sid.startswith(("kick:", "twitch:")):
+        ks.add(_norm(sid.split(":", 1)[1]))
+    return {k for k in ks if len(k) >= 5}
+
+
+def one_per_creator(rows: list, metric: str, keys: dict = None) -> list:
     """All-platform lists: one entry per creator. `rows` sorted best first; a later row of the same creator on another
     platform (linked by hand, or the same name / Kick slug / Twitch login once spaces and symbols are dropped, 5+
     characters) is folded into the first one as `also` (owner, 24 Nov: LoLzZz Gaming on YouTube and lolzzzgaming on
@@ -2084,10 +2092,10 @@ def one_per_creator(rows: list, metric: str) -> list:
     seen, out = {}, []
     for r in rows:
         sid, pl = r["sid"], r.get("platform") or sid.split(":", 1)[0]
-        ks = {_norm(r.get("name"))}
-        if sid.startswith(("kick:", "twitch:")):
-            ks.add(_norm(sid.split(":", 1)[1]))
-        ks = {k for k in ks if len(k) >= 5} | ({gid[sid]} if sid in gid else set())
+        ks = (keys.get(sid) if keys else None)
+        if ks is None:
+            ks = creator_keys(sid, r.get("name"))
+        ks = ks | {gid[sid]} if sid in gid else ks
         hit = next((seen[k] for k in ks if k in seen), None)
         if hit is not None and pl != hit["platform"] and pl not in {a["platform"] for a in hit["also"]}:
             hit["also"].append({"sid": sid, "platform": pl, "name": r.get("name"), "value": r.get(metric), "hw": r.get("hw")})
