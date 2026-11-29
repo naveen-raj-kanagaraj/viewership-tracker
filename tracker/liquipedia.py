@@ -46,6 +46,8 @@ WIKIS = {
     "arenaofvalor": ("Arena of Valor", ["arena of valor", "honor of kings"]),   # the same game (international / Chinese
                                                                                 # editions); the wiki holds HoK events too
     "fighters": ("Fighting games", ["street fighter 6", "tekken 8", "fatal fury", "mortal kombat 1", "2xko"]),
+    "crossfire": ("CrossFire", ["crossfire", "crossfire hd", "crossfire: legends", "crossfire mobile"]),   # owner, 29 Nov
+    "deltaforce": ("Delta Force", ["delta force", "delta force: hawk ops"]),
 }
 _BGMI = re.compile(r"\b(bgmi|bgis|bmps|bmsd|bmic|bmoc|battlegrounds mobile india)\b", re.I)
 _MON = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
@@ -104,14 +106,15 @@ def parse(wiki: str, text: str) -> list:
     return out
 
 
-def fetch_once() -> int:
-    """Read every wiki's tournament list (one page every GAP seconds). Keeps the last good list of a wiki that fails."""
+def fetch_once(only=None) -> int:
+    """Read every wiki's tournament list (one page every GAP seconds), or just the wikis in `only` (a game added to
+    WIKIS is read at the next start, not up to 6 hours later). Keeps the last good list of a wiki that fails."""
     have = store.kv_get("lp_tours") or {}
     by_wiki = {}
     for t in have.get("tours", []):
         by_wiki.setdefault(t["wiki"], []).append(t)
     n = 0
-    for wiki in WIKIS:
+    for wiki in (only or WIKIS):
         try:
             r = events._http.get(f"https://liquipedia.net/{wiki}/Liquipedia:Tournaments", params={"action": "raw"},
                                  headers={"User-Agent": UA, "Accept-Encoding": "gzip"}, timeout=20)
@@ -125,7 +128,7 @@ def fetch_once() -> int:
         time.sleep(GAP)
     tours = [t for w in by_wiki.values() for t in w]
     if tours:
-        store.kv_set("lp_tours", {"ts": time.time(), "tours": tours})
+        store.kv_set("lp_tours", {"ts": have.get("ts") or time.time() if only else time.time(), "tours": tours})
         _CACHE["ts"] = 0
         try:
             from tracker import autoev
@@ -142,10 +145,15 @@ def fetch_once() -> int:
 
 def loop():
     time.sleep(20)
+    tried = set()
     while True:
         have = store.kv_get("lp_tours") or {}
+        new = [w for w in WIKIS if w not in {t["wiki"] for t in have.get("tours") or []} and w not in tried]
         if time.time() - (have.get("ts") or 0) > EVERY - 60:
             fetch_once()
+        elif new and have.get("tours"):
+            tried.update(new)                 # once per start: a wiki that has no list stays quiet until the 6-hour read
+            fetch_once(only=new)
         time.sleep(600)
 
 

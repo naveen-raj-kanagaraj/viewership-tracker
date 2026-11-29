@@ -5,8 +5,9 @@ streamer alone shows 2.5M to 5M. So China is its own page (/global/china), label
 never added to any viewer total, chart, ranking or tournament peak. Bilibili's room list needs signed requests and
 Douyin answers with a captcha: neither is read (nothing is bypassed).
 
-Every 5 minutes: the first pages of each platform's live list (most popular first) plus its Honor of Kings list, the
-same public requests their web pages make, about 1.5 s apart. Kept: the latest snapshot, and today's highest score
+Every 2 minutes (owner, 29 Nov: 5 was too long): the first pages of each platform's live list (most popular first)
+plus its Honor of Kings, CrossFire and Delta Force lists, the same public requests their web pages make, about 1.5 s
+apart (about 20 requests a read: faster risks the platforms refusing the server, and then China shows nothing). Kept: the latest snapshot, and today's highest score
 per room and per game (kv, so a restart keeps the day)."""
 import html
 import re
@@ -20,14 +21,18 @@ from tracker import store
 
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/130.0.0.0 Safari/537.36")
-EVERY = 300
+EVERY = 120
 PAGES = 4                    # 120 rooms a page: the 480 most popular rooms on each platform
 GAP = 1.5
 HUYA = "https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&tagAll=0&page={n}"
 HUYA_GAME = "https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&gameId={g}&tagAll=0&page={n}"
 DOUYU = "https://www.douyu.com/gapi/rkc/directory/mixList/0_0/{n}"
 DOUYU_GAME = "https://www.douyu.com/gapi/rkc/directory/mixList/2_{g}/{n}"
-EXTRA = [("huya", "2336"), ("douyu", "181")]    # Honor of Kings on each (KPL, Nation Clash): its smaller event rooms
+# Games whose own lists are read too, for their smaller event rooms (owner, 29 Nov: Honor of Kings, CrossFire, Delta
+# Force). A list's id is learned from the rooms in the main lists (Huya gid, Douyu cid2); Honor of Kings' is known.
+EVENT_GAMES = ("王者荣耀", "穿越火线", "三角洲行动")
+KNOWN_IDS = {("huya", "王者荣耀"): "2336", ("douyu", "王者荣耀"): "181"}
+_IDS = dict(KNOWN_IDS)
 PLATFORMS = {"huya": "Huya", "douyu": "Douyu"}
 
 # Chinese category names as the platforms write them -> the name the rest of the site uses (covers come from it).
@@ -94,12 +99,12 @@ def kind_of(name: str, title: str) -> str:
     return "co-stream" if CO_STREAM.search(t) else "esports"
 
 
-def _room(p, rid, name, title, game_zh, score, logo, url):
+def _room(p, rid, name, title, game_zh, score, logo, url, gid=""):
     game_zh = (game_zh or "").strip()
     name, title = html.unescape(name or "").strip(), html.unescape(title or "").strip()    # Douyu writes &middot;
     return {"sid": f"{p}:{rid}", "p": p, "name": name[:60], "title": title[:120],
             "game_zh": game_zh, "game": GAMES.get(game_zh, ""), "score": int(score or 0), "logo": _https(logo),
-            "url": url, "kind": kind_of(name, title)}
+            "url": url, "kind": kind_of(name, title), "gid": str(gid or "") if str(gid or "").isdigit() else ""}
 
 
 def huya_rooms(js) -> list:
@@ -113,7 +118,7 @@ def huya_rooms(js) -> list:
         except (TypeError, ValueError):
             continue
         out.append(_room("huya", rid, x.get("nick"), x.get("introduction") or x.get("roomName"), x.get("gameFullName"),
-                         score, x.get("avatar180"), f"https://www.huya.com/{rid}"))
+                         score, x.get("avatar180"), f"https://www.huya.com/{rid}", x.get("gid")))
     return out
 
 
@@ -131,7 +136,8 @@ def douyu_rooms(js) -> list:
             continue
         av = (x.get("av") or "").strip()
         logo = f"https://apic.douyucdn.cn/upload/{av}_middle.jpg" if re.fullmatch(r"[A-Za-z0-9_/.-]{4,160}", av) else ""
-        out.append(_room("douyu", rid, x.get("nn"), x.get("rn"), x.get("c2name"), score, logo, f"https://www.douyu.com/{rid}"))
+        out.append(_room("douyu", rid, x.get("nn"), x.get("rn"), x.get("c2name"), score, logo, f"https://www.douyu.com/{rid}",
+                         x.get("cid2")))
     return out
 
 
@@ -144,25 +150,32 @@ def _get(url):
 def fetch() -> dict:
     """One read of both platforms: {"rooms": [...], "ok": {p: bool}, "errors": {p: str}, "listed": {p: n}}."""
     rooms, ok, errors, listed = {}, {}, {}, {}
-    jobs = [("huya", HUYA.format(n=n), huya_rooms) for n in range(1, PAGES + 1)]
-    jobs += [("douyu", DOUYU.format(n=n), douyu_rooms) for n in range(1, PAGES + 1)]
-    for p, g in EXTRA:
-        for n in (1, 2):
-            jobs.append((p, (HUYA_GAME if p == "huya" else DOUYU_GAME).format(g=g, n=n), huya_rooms if p == "huya" else douyu_rooms))
-    for i, (p, url, parse) in enumerate(jobs):
-        if i:
-            time.sleep(GAP)
-        try:
-            got = parse(_get(url))
-        except Exception as e:
-            errors.setdefault(p, f"{type(e).__name__}: {str(e)[:120]}")
-            continue
-        if got:
-            ok[p] = True
-        for r in got:
-            listed[p] = listed.get(p, 0) + (r["sid"] not in rooms)
-            if r["sid"] not in rooms or r["score"] > rooms[r["sid"]]["score"]:
-                rooms[r["sid"]] = r
+    parse = {"huya": huya_rooms, "douyu": douyu_rooms}
+    jobs = [("huya", HUYA.format(n=n)) for n in range(1, PAGES + 1)] + [("douyu", DOUYU.format(n=n)) for n in range(1, PAGES + 1)]
+
+    def run(jobs, first):
+        for i, (p, url) in enumerate(jobs):
+            if i or not first:
+                time.sleep(GAP)
+            try:
+                got = parse[p](_get(url))
+            except Exception as e:
+                errors.setdefault(p, f"{type(e).__name__}: {str(e)[:120]}")
+                continue
+            if got:
+                ok[p] = True
+            for r in got:
+                listed[p] = listed.get(p, 0) + (r["sid"] not in rooms)
+                if r["sid"] not in rooms or r["score"] > rooms[r["sid"]]["score"]:
+                    rooms[r["sid"]] = r
+
+    run(jobs, True)
+    for r in rooms.values():                    # learn each event game's list id from its rooms
+        if r["game_zh"] in EVENT_GAMES and r["gid"] and (r["p"], r["game_zh"]) not in KNOWN_IDS:
+            _IDS[(r["p"], r["game_zh"])] = r["gid"]
+    more = [(p, (HUYA_GAME if p == "huya" else DOUYU_GAME).format(g=g, n=n))
+            for (p, game), g in sorted(_IDS.items()) if game in EVENT_GAMES for n in (1, 2)]
+    run(more, False)
     for p in PLATFORMS:
         ok.setdefault(p, False)
     return {"rooms": sorted(rooms.values(), key=lambda r: -r["score"]), "ok": ok, "errors": errors, "listed": listed}
