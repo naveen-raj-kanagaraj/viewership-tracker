@@ -201,6 +201,7 @@ def art_get(url, params=None, headers=None, **k):
     if url.endswith("/helix/search/categories"):
         q = params["query"]
         return R({"data": [{"name": "The Elder Scrolls V: Skyrim", "box_art_url": "https://tw/skyrim-52x72.jpg"},
+                           {"name": "Warhammer 40,000: Dawn of War - Definitive Edition", "box_art_url": "https://tw/dow-52x72.jpg"},
                            {"name": "Hollow Knight: Silksong", "box_art_url": "https://tw/silk-52x72.jpg"},
                            {"name": "Pokémon UNITE", "box_art_url": "https://tw/unite-52x72.jpg"}]})
     if url.endswith("/public/v1/categories"):
@@ -215,6 +216,8 @@ assert sc.resolve_art("PUBG: Battlegrounds")[0] == "https://tw/PUBG: BATTLEGROUN
 assert sc.resolve_art("Hollow Knight") == ("", "none")          # inexact search results are never used
 # an edition YouTube names, the game Twitch names (owner, 29 Nov: many games had no logo)
 assert sc.resolve_art("The Elder Scrolls V: Skyrim - Special Edition") == ("https://tw/skyrim-144x192.jpg", "Twitch 'The Elder Scrolls V: Skyrim'")
+assert sc.resolve_art("Warhammer 40,000: Dawn of War - Definiti")[0] == "https://tw/dow-144x192.jpg"   # a name cut at 40
+assert sc.resolve_art("Hollow Knight")[0] == ""                  # a short name never matches by its start
 assert sc._art_names("Warhammer 40,000: Dawn of War – Definitive Edition") == ["Warhammer 40,000: Dawn of War – Definitive Edition", "Warhammer 40,000: Dawn of War"]
 assert sc._art_names("Resident Evil 4 (2005)") == ["Resident Evil 4 (2005)", "Resident Evil 4"]
 assert sc._art_key("Pokémon UNITE") == sc._art_key("pokemon unite")
