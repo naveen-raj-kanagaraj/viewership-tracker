@@ -521,7 +521,48 @@ def _gl_build(game: str) -> dict:
     return out
 
 
+_NB = {"k": None, "v": set()}
+
+
+def _blocked_sids(at) -> set:
+    """Channels whose names are blocked (scene.name_blocked), worked out once per set of rankings and overrides."""
+    from tracker import overrides, scene
+    k = (at, id(overrides.get()))
+    if _NB["k"] != k:
+        with _lock:
+            rs = [(r["sid"], r.get("name")) for r in _R["rows"].values()]
+        _NB.update(k=k, v={sid for sid, n in rs if scene.name_blocked(n)})
+    return _NB["v"]
+
+
+_SUB = {"at": None, "v": {}}
+_W50 = {}
+
+
+def _subset(platform: str, country: str, at) -> list:
+    """The channels of one platform (or all) in one country (or all), indexed once per set of rankings (29 Nov:
+    every request went over all ~150k channels; a worldwide list took 30 seconds on the server)."""
+    if _SUB["at"] != at:
+        _SUB.update(at=at, v={})
+    k = (platform, country)
+    if k not in _SUB["v"]:
+        with _lock:
+            _SUB["v"][k] = [r for r in _R["rows"].values() if (platform == "all" or r["platform"] == platform)
+                            and (not country or r["country"] == country)]
+    return _SUB["v"][k]
+
+
 def _world50(platform, metric, category, game, gl, by_game) -> dict:
+    """Cached per set of rankings (the same list for every country page)."""
+    k = (platform, metric, category, game, by_game, _R["at"])
+    if k not in _W50:
+        if len(_W50) > 300:
+            _W50.clear()
+        _W50[k] = _world50_build(platform, metric, category, game, gl, by_game)
+    return _W50[k]
+
+
+def _world50_build(platform, metric, category, game, gl, by_game) -> dict:
     """sid -> rank for the top 50 worldwide of the same list. Only the top values are sorted (heapq), not 100k rows
     (19 Nov: building the whole world list for every India request made cold loads hang)."""
     import heapq
@@ -550,21 +591,51 @@ def _world50(platform, metric, category, game, gl, by_game) -> dict:
     return {x["sid"]: i + 1 for i, x in enumerate(out[:50])}
 
 
+_GLS = {}        # (platform, category, country, rankings time) -> the game list; _CK: the rankings time -> creator keys
+_CK = {"at": None, "v": {}}
+
+
+def _game_list(platform, category, country, at) -> list:
+    """Games for the filter: real games only (not News, Music, Devotional, Cricket ...), of the chosen category. Once
+    per set of rankings, not per request (29 Nov: going over every channel for it each time slowed the rankings)."""
+    from tracker import scene
+    k = (platform, category, country, at)
+    if k not in _GLS:
+        with _lock:
+            pool = {r["game"] for r in _R["rows"].values() if (platform == "all" or r["platform"] == platform) and r["game"]
+                    and (not category or r["category"] == category) and (not country or r["country"] == country)}
+        pool |= set(_games_streamed())
+        if len(_GLS) > 200:
+            _GLS.clear()
+        _GLS[k] = sorted({g for g in pool if scene.shown(g) and scene.section_of(g) in ("gaming", "esports")}, key=str.lower)
+    return _GLS[k]
+
+
+def _creator_keys(at) -> dict:
+    """sid -> the keys that find the same creator on another platform, once per set of rankings."""
+    if _CK["at"] != at:
+        from tracker import ytextra
+        with _lock:
+            rs = list(_R["rows"].values())
+        _CK.update(at=at, v={r["sid"]: ytextra.creator_keys(r["sid"], r.get("name")) for r in rs})
+    return _CK["v"]
+
+
 def top(platform: str = "youtube", metric: str = "size", country: str = "", category: str = "", limit: int = 100, game: str = "") -> dict:
     from tracker import scene
     by_game = bool(game) and metric.split("_")[0] in ("peak", "avg", "live")
     gl = game_live(game) if game else {}
+    at = _R["at"]
+    base = _subset(platform, country, at)     # only this platform's / country's channels, not all ~150k
     with _lock:
         if by_game:                           # live metrics with a game: what each channel did while streaming it
             rows = []
-            for r in _R["rows"].values():
+            for r in base:
                 gv = gl.get(r["sid"]) or {}
-                if (platform == "all" or r["platform"] == platform) and gv.get(metric) and (not country or r["country"] == country) \
-                        and (not category or r["category"] == category) and plays(r["sid"], game, gv, r, metric.partition("_")[2]):
+                if gv.get(metric) and (not category or r["category"] == category) and plays(r["sid"], game, gv, r, metric.partition("_")[2]):
                     rows.append({**r, **gv})
         else:
-            rows = [r for r in _R["rows"].values() if (platform == "all" or r["platform"] == platform) and _keep(r, metric)
-                    and (not country or r["country"] == country) and (not category or r["category"] == category)
+            rows = [r for r in base if _keep(r, metric) and (not category or r["category"] == category)
                     and (not game or r["game"] == game or (r["sid"] in gl and plays(r["sid"], game, gl[r["sid"]], r)))]
             if game:                          # one stream of the game is enough to be in its list (owner, 18 Nov)
                 rows = [{**r, "game": game} for r in rows]
@@ -573,23 +644,19 @@ def top(platform: str = "youtube", metric: str = "size", country: str = "", cate
         ctrs = sorted({(r["country"], r["country_name"]) for r in _R["rows"].values() if (platform == "all" or r["platform"] == platform) and r["country"]},
                       key=lambda x: x[1])
         at = _R["at"]
-    rows = [r for r in rows if not scene.name_blocked(r.get("name")) and not scene.not_in_game(r.get("name"), game, r.get("sid", ""))]
+    nb = _blocked_sids(at)
+    rows = [r for r in rows if r["sid"] not in nb and not (game and scene.not_in_game(r.get("name"), game, r.get("sid", "")))]
     rows.sort(key=lambda r: -r[metric])
     if platform == "all":                     # the same creator on YouTube and Kick: once, with the other as 'also'
         from tracker import ytextra
-        rows = ytextra.one_per_creator(rows, metric)
+        rows = ytextra.one_per_creator(rows, metric, keys=_creator_keys(at))
     if country and rows:                      # each channel's place worldwide in the same list (India cards show it)
         try:
             wr = _world50(platform, metric, category, game, gl, by_game)
             rows = [{**r, "world_rank": wr.get(r["sid"]) if (wr.get(r["sid"]) or 99) <= 50 else None} for r in rows]   # top 50 worldwide only
         except Exception as e:
             print(f"World ranks: {str(e)[:80]}")
-    # games: real games only (not News, Music, Devotional, Cricket ...), and only those of the chosen category
-    with _lock:
-        pool = [r["game"] for r in _R["rows"].values() if (platform == "all" or r["platform"] == platform) and r["game"] and scene.shown(r["game"])
-                and (not category or r["category"] == category) and (not country or r["country"] == country)]
-    pool += [g for g in _games_streamed() if scene.shown(g)]
-    games = sorted({g for g in pool if scene.section_of(g) in ("gaming", "esports")}, key=str.lower)
+    games = _game_list(platform, category, country, at)
     if category and category != "Gaming" and platform == "youtube":
         games = []
     return {"platform": platform, "metric": metric, "total": len(rows), "updated": at, "games": games,

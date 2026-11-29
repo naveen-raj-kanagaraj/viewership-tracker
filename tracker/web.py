@@ -1132,7 +1132,8 @@ def api_topch():
     hit = _MEMO.get(key)
     if hit and b'"updated":0,' in hit[1] and ranks._R["at"]:
         _MEMO.pop(key, None)                  # built before the rankings loaded: never serve that empty answer again
-    r = _gate(key, 120, lambda: ranks.top(plat, metric, country, category, limit=limit, game=game),
+    r = _gate(key, 1800, lambda: ranks.top(plat, metric, country, category, limit=limit, game=game),   # the key changes
+                                                                                                    # with new rankings
               lambda d: _auth.trim_rows(d))
     if b'"updated":0,' in (_MEMO.get(key) or (0, b""))[1]:
         _MEMO.pop(key, None)                  # rankings not loaded yet: don't keep it here or at Cloudflare (22 Nov: 0 channels for hours)

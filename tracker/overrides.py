@@ -57,9 +57,17 @@ def blocked(sid: str) -> bool:
     return (sid if sid.startswith("yt:") else sid.lower()) in get()["block"]
 
 
+_BN = {"d": None, "v": set()}
+
+
 def blocked_names() -> set:
-    """Kick / Twitch logins of blocked channels, normalised like scene.name_blocked."""
-    return {re.sub(r"[^a-z0-9]", "", s.split(":", 1)[1]) for s in get()["block"] if not s.startswith("yt:")}
+    """Kick / Twitch logins of blocked channels, normalised like scene.name_blocked. Built once per copy of the
+    overrides: the rankings ask once per channel, and rebuilding the set every time made a worldwide list take
+    30 seconds (owner, 29 Nov: India rankings slow)."""
+    d = get()
+    if _BN["d"] is not d:
+        _BN.update(d=d, v={re.sub(r"[^a-z0-9]", "", s.split(":", 1)[1]) for s in d["block"] if not s.startswith("yt:")})
+    return _BN["v"]
 
 
 def category(sid: str) -> str:
