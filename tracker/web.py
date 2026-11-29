@@ -1147,6 +1147,9 @@ def api_topch():
         limit = max(10, min(1000, int(g("limit") or 100)))
     except ValueError:
         limit = 100
+    d0, d1 = g("from") or "", g("to") or ""
+    if d0 or d1:                              # any dates (owner, 29 Nov): peak / average / hours watched only
+        return _topch_range(plat, (g("metric") or "peak").split("_")[0], country, category, game, limit, d0, d1)
     if not _auth.full() and not _auth.default_ranking(plat, metric, country, category, game):
         return _json({"platform": plat, "metric": metric, "rows": [], "updated": int(ranks._R.get("at") or 1), "total": 0,
                       "categories": [], "countries": [], "locked": _auth.lock_info("filters")})   # visitors: the default view only
@@ -1166,6 +1169,27 @@ def api_topch():
         _MEMO.pop(key, None)                  # rankings not loaded yet: don't keep it here or at Cloudflare (22 Nov: 0 channels for hours)
         r.headers["X-Short-Cache"] = "1"
     return r
+
+
+def _topch_range(plat, base, country, category, game, limit, d0, d1):
+    from tracker import ranks, events
+    from datetime import datetime as _dt
+    today = _dt.now(events.REPORT_TZ).date()
+    try:
+        a, b = _dt.strptime(d0, "%Y-%m-%d").date(), _dt.strptime(d1, "%Y-%m-%d").date()
+    except ValueError:
+        return Response('{"error":"dates are YYYY-MM-DD"}', status=400, mimetype="application/json")
+    b = min(b, today)
+    if a > b or (b - a).days > 400:
+        return Response('{"error":"pick a start before the end, at most 400 days"}', status=400, mimetype="application/json")
+    base = base if base in ranks.RANGE_BASES else "peak"
+    if not _auth.full():                      # visitors: the default view only
+        return _json({"platform": plat, "metric": base + "_range", "rows": [], "updated": int(ranks._R.get("at") or 1),
+                      "total": 0, "categories": [], "countries": [], "locked": _auth.lock_info("filters")})
+    a, b = a.strftime("%Y-%m-%d"), b.strftime("%Y-%m-%d")
+    key = f"/api/topch:range:{plat}:{base}:{country}:{category}:{game}:{limit}:{a}:{b}:{int(ranks._R['at'])}"
+    return _memo(key, 300 if b >= today.strftime("%Y-%m-%d") else 1800,
+                 _jdump(lambda: ranks.top_range(plat, base, country, category, a, b, limit=limit, game=game)), "application/json")
 
 
 def _topch_key(plat, metric, country, category, game, limit):

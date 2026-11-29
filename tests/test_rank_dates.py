@@ -1,0 +1,56 @@
+"""Channel rankings for any dates, and Twitch / Kick checks (owner, 29 Nov: "give an option to choose the dates",
+"twitch is still kinda sus? some channels have no live streams, and some looks like bot or fake").
+Run: python3 tests/test_rank_dates.py"""
+import os, sys, tempfile, json
+os.environ["TRACKER_DB"] = tempfile.mkdtemp() + "/d.db"
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from datetime import datetime, timedelta
+from tracker import store, scene, ranks, events, ytextra, web, profiles
+scene._db(); ytextra._db(); profiles._db()
+c = store.main()
+T = datetime.now(events.REPORT_TZ).date()
+day = lambda n: (T - timedelta(days=n)).strftime("%Y-%m-%d")
+c.executemany("INSERT INTO sc_channels (sid, platform, name, india, country) VALUES (?,?,?,?,?)",
+              [("kick:a", "kick", "A", 1, "IN"), ("kick:b", "kick", "B", 1, "IN"), ("kick:w", "kick", "W", 0, "US"),
+               ("twitch:plain", "twitch", "Plain", 1, "IN"), ("twitch:aff", "twitch", "Aff", 1, "IN"),
+               ("kick:old", "kick", "Old", 1, "IN")])
+# sc_daily: day, sid, game, peak, peak_at, mins, hw
+c.executemany("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", [
+    (day(2), "kick:a", "BGMI", 5000, 0, 120, 6000), (day(9), "kick:a", "BGMI", 1000, 0, 60, 500),
+    (day(9), "kick:b", "BGMI", 9000, 0, 120, 12000), (day(1), "kick:b", "BGMI", 800, 0, 60, 500),
+    (day(1), "kick:w", "BGMI", 20000, 0, 60, 15000), (day(8), "kick:w", "BGMI", 30000, 0, 60, 20000),
+    (day(1), "twitch:plain", "Just Chatting", 700, 0, 600, 4000), (day(1), "twitch:aff", "Just Chatting", 700, 0, 600, 4000),
+    (day(20), "kick:old", "BGMI", 3000, 0, 120, 3000)])
+# Twitch: not even an affiliate with a 400 average -> not ranked; an affiliate is
+c.executemany("INSERT INTO ch_profile (sid, bio, links, checked, followers, gone, btype, created) VALUES (?,?,?,?,?,?,?,?)",
+              [("twitch:plain", "", "{}", 0, None, 0, "", "2026-11-20"), ("twitch:aff", "", "{}", 0, None, 0, "affiliate", "2020-01-01")])
+c.commit()
+ranks.compute()
+assert "twitch:plain" not in ranks._R["rows"] and "twitch:aff" in ranks._R["rows"], sorted(ranks._R["rows"])
+assert ranks._not_affiliate_bot(50) and not ranks._not_affiliate_bot(49)
+# Kick / Twitch rows of a period list must have streamed in it: kick:old streamed 20 days ago, not this week
+assert ranks._streamed({"platform": "kick", "live_7d": None, "peak_7d": None}, "subs_7d") is False
+assert ranks._streamed({"platform": "youtube"}, "subs_7d") and ranks._streamed({"platform": "kick"}, "subs_all")
+assert "kick:old" not in {r["sid"] for r in ranks.top("kick", "peak_7d", "IN")["rows"]}
+# any dates: the last 3 days -> A (5000) above B (800); 10 to 8 days ago -> B (9000) above A (1000)
+r = ranks.top_range("kick", "peak", "IN", "", day(3), day(0))
+assert [x["sid"] for x in r["rows"]] == ["kick:a", "kick:b"] and r["rows"][0]["peak_range"] == 5000, r["rows"]
+assert r["rows"][0]["avg_range"] == 3000 and r["rows"][0]["live_range"] == 6000          # 6000 h over 2 h live
+r = ranks.top_range("kick", "live", "IN", "", day(10), day(8))
+assert [x["sid"] for x in r["rows"]] == ["kick:b", "kick:a"] and r["metric"] == "live_range"
+# world rank: the US channel is #1 worldwide, so India's #1 is #2 worldwide
+r = ranks.top_range("kick", "peak", "IN", "", day(10), day(0))
+assert r["rows"][0]["sid"] == "kick:b" and r["rows"][0]["world_rank"] == 2, r["rows"][0]
+assert "kick:w" not in {x["sid"] for x in r["rows"]}
+assert "twitch:plain" not in {x["sid"] for x in ranks.top_range("twitch", "peak", "IN", "", day(3), day(0))["rows"]}
+# the API: dates in the query, bad dates refused
+cl = web.app.test_client()
+j = cl.get(f"/api/topch?platform=kick&metric=peak_range&country=IN&from={day(3)}&to={day(0)}").json
+assert [x["name"] for x in j["rows"]] == ["A", "B"] and j["from"] == day(3), j
+assert cl.get(f"/api/topch?platform=kick&metric=peak_7d&country=IN&from={day(0)}&to={day(3)}").status_code == 400
+assert cl.get("/api/topch?platform=kick&metric=peak_7d&country=IN&from=2026-1-1&to=x").status_code == 400
+# the page offers the dates and passes world ranks to the share cards
+from tracker import rankpage
+h = rankpage.build_html("in")
+assert "Pick dates" in h and 'id="cfrom"' in h and "p.set('from',C.from)" in h and "wr:CH&&C.country?s.world_rank" in h
+print("RANK DATES OK")
