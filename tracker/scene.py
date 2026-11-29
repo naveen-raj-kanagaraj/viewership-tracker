@@ -1504,9 +1504,12 @@ def resolve_art(game: str):
             if g:
                 return g[0]["box_art_url"].replace("{width}", "144").replace("{height}", "192"), f"Twitch '{g[0]['name']}'"
         if game not in TWITCH_NAMES:              # search: the same name once punctuation and accents are set aside
-            for name in names:
+            cut = len(game) >= 40                 # category names are kept to 40 characters (classify): a cut name
+            for name in names:                    # matches the one full name that starts with it
                 c = platforms._get("twitch", "https://api.twitch.tv/helix/search/categories", {"query": name, "first": 20}).get("data") or []
-                hit = next((x for x in c if _art_key(x.get("name")) == _art_key(name) and x.get("box_art_url")), None)
+                same = lambda x: _art_key(x.get("name")) == _art_key(name) or (cut and name == game and len(_art_key(name)) >= 25
+                                                                               and _art_key(x.get("name")).startswith(_art_key(name)))
+                hit = min((x for x in c if same(x) and x.get("box_art_url")), key=lambda x: len(x.get("name") or ""), default=None)
                 if hit:
                     u = re.sub(r"-\d+x\d+(\.\w+)$", r"-144x192\1", hit["box_art_url"].replace("{width}", "144").replace("{height}", "192"))
                     return u, f"Twitch '{hit['name']}'"
