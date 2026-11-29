@@ -1093,7 +1093,7 @@ function mark(){document.querySelectorAll('#tabs button').forEach(b=>b.classList
 function dayWin(){const LB=D.last_broadcast;if(isOff()&&LB)return[LB.start-60,LB.end+60];const n=nowS();return[Math.floor((n+19800)/86400)*86400-19800,n+60]}
 function dayStreams(){const LB=D.last_broadcast||{};return(LB.streams||[])}
 function logoOf(ch){const n=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');const r=(D.roster||[]).find(r=>r.logo&&(n(ch).includes(n(r.name))||n(r.name).includes(n(ch))));return r?r.logo:''}
-function loadImg(u){return new Promise(r=>{if(!u)return r(null);const i=new Image();i.crossOrigin='anonymous';i.onload=()=>r(i);i.onerror=()=>r(null);i.src=u})}
+function loadImg(u){return new Promise(r=>{if(!u)return r(null);const i=new Image();i.crossOrigin='anonymous';i.onload=()=>r(i);i.onerror=()=>r(null);i.src=/^https:/.test(u)&&!u.startsWith(location.origin)?'/imgp?u='+encodeURIComponent(u):u})}
 function wpByPeak(all){const live={};(D.live||[]).forEach(s=>live[s.vid]=s.viewers);
  let R=dayStreams().filter(s=>s.kind==='watch party'&&(all||inReg(s))).map(s=>({vid:s.vid,channel:s.channel,logo:s.logo||logoOf(s.channel),peak:s.viewers,avg:s.avg||0,at:s.at,now:D.official_live?(live[s.vid]||0):null,
   who:s.who||s.vid,platform:s.platform||'youtube'}));

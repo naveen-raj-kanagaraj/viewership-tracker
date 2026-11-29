@@ -189,7 +189,7 @@ function lines(id,lid,S,t0,t1,lab){const cv=document.getElementById(id);const dp
  document.getElementById(lid).innerHTML=S.map(s=>`<span><i style="background:${PAL[C.indexOf(s.c.sid)]}"></i>${esc(s.c.name)}${lab&&s.pts.length?' <b>'+lab(s.c,s.pts[s.pts.length-1][1])+'</b>':''}</span>`).join('')}
 // share card: the channels, the key numbers with arrows and bars, and a chart
 let blob=null,FMT='post';
-function loadImg(u){return new Promise(r=>{if(!u)return r(null);const i=new Image();i.crossOrigin='anonymous';i.onload=()=>r(i);i.onerror=()=>r(null);i.src=u})}
+function loadImg(u){return new Promise(r=>{if(!u)return r(null);const i=new Image();i.crossOrigin='anonymous';i.onload=()=>r(i);i.onerror=()=>r(null);i.src=/^https:/.test(u)&&!u.startsWith(location.origin)?'/imgp?u='+encodeURIComponent(u):u})}
 const CZ=location.pathname.startsWith('/india')?{tz:'Asia/Kolkata',lb:'IST',loc:'en-IN'}:{tz:'America/Chicago',lb:'CT',loc:'en-US'};
 async function makeCard(logos){const ST=FMT==='story',H=ST?1920:1350,L=J.channels,n=L.length;
  const c=document.createElement('canvas');c.width=2160;c.height=H*2;const x=c.getContext('2d');x.scale(2,2);
