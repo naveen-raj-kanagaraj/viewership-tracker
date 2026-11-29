@@ -153,7 +153,7 @@ def fetch_once(only=None) -> int:
 
 def loop():
     time.sleep(20)
-    tried = set()
+    tried, again = set(), {}
     while True:
         have = store.kv_get("lp_tours") or {}
         new = [w for w in WIKIS if w not in {t["wiki"] for t in have.get("tours") or []} and w not in tried]
@@ -162,6 +162,13 @@ def loop():
         elif new and have.get("tours"):
             tried.update(new)                 # once per start: a wiki that has no list stays quiet until the 6-hour read
             fetch_once(only=new)
+        else:                                 # Liquipedia said 'too many requests' (29 Nov, after restarts): those wikis
+            busy = [w for w, v in STATUS.items() if str(v.get("error", "")).startswith("HTTP 429")   # again after 30
+                    and time.time() - v.get("ts", 0) > 1800 and again.get(w, 0) < 3]                 # min, 3 times at most
+            if busy:
+                for w in busy:
+                    again[w] = again.get(w, 0) + 1
+                fetch_once(only=busy)
         time.sleep(600)
 
 
