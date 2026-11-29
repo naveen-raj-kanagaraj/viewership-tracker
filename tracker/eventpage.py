@@ -1262,7 +1262,7 @@ async function trkStudio(type,vid){
   split:(sp.official||sp.watch)?[{name:'Official streams',value:sp.official||0,c:'#ff8a3d'},{name:'Watch parties',value:sp.watch||0,c:'#b6f23a'},sp.community?{name:'Community',value:sp.community,c:'#4cc9f0'}:null].filter(z=>z&&z.value>0)
    :hwP.map(p=>({name:p.name,key:p.platform,value:p.hw})),splitTitle:(sp.official||sp.watch)?'Who people watched':'Hours watched by platform',splitLabel:(sp.official||sp.watch)?'at the peak':'hours watched',splitF:(sp.official||sp.watch)?'full':'short',
   badge:w?{rank:j+1,line:'Watch party',name:w.channel,scope:TITLE+(LB.date?' · '+LB.date:''),value:w.peak,metric:'peak viewers',avatar:big(w.logo),plat:w.platform}:null};
- const designs=type==='streamer'?['badge','peak','bars','board','report']:type==='board'||type==='battle'?['bars','board','badge','peak','report']:type==='split'?['split','peak','tiles','curve','report']:['peak','curve','bars','board','split','tiles','report','badge'];
+ const designs=type==='streamer'?['badge','peak','bars','board']:type==='board'||type==='battle'?['bars','board','badge','peak']:type==='split'?['split','peak','tiles','curve']:['peak','curve','bars','board','split','tiles','badge'];
  return {data,designs,file:TITLE+'-'+type,title:TITLE};
 }
 async function openShare(type,vid,Q){

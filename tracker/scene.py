@@ -258,10 +258,18 @@ def mark_known_india() -> int:
             right.append(sid)
         elif cv is False and ind and sid not in _curated():
             wrong.append(sid)
+    from tracker import overrides            # the owner's / daily review's verdicts, YouTube included (29 Nov: a
+    ov_no, ov_yes = overrides.not_india(), overrides.india()   # YouTube channel set to India stayed Indian)
+    with store.reading():
+        flags = dict(store.conn().execute("SELECT sid, COALESCE(india,0) FROM sc_channels WHERE sid IN (%s)"
+                                          % ",".join("?" * len(ov_no | ov_yes)), sorted(ov_no | ov_yes)).fetchall()) if ov_no | ov_yes else {}
+    wrong += [s for s in ov_no if flags.get(s) == 1 and s not in wrong]
+    right = [s for s in right if s not in ov_no] + [s for s in ov_yes if flags.get(s) == 0 and s not in right and s not in ov_no]
+    wrong = [s for s in wrong if s not in ov_yes or s in ov_no]
     n = 0
     with store._lock:
         c = store.main()
-        L = sorted(set(known) - set(wrong) - {r[0] for r in rows if r[5] == 0 and r[0] not in right})
+        L = sorted(set(known) - set(wrong) - set(ov_no) - {r[0] for r in rows if r[5] == 0 and r[0] not in right})
         for i in range(0, len(L), 500):
             part = L[i:i + 500]
             n += c.execute(f"UPDATE sc_channels SET india=1 WHERE COALESCE(india,0)=0 AND sid IN ({','.join('?' * len(part))})",

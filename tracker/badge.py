@@ -65,7 +65,7 @@ def svg(sid: str, m: str = "", s: str = "") -> str:
     rw = 70 + 14 * max(0, len(rk) - 3)                       # rank panel widens for long numbers
     rs = 34 if len(rk) <= 3 else 30 if len(rk) <= 5 else 24
     title = pick["title"] if len(pick["title"]) <= 40 else pick["title"][:39] + "."
-    sub = f'{pick["by"]} · of {pick["of"]:,} tracked'
+    sub = pick["by"] or ""                      # no 'of N tracked' (owner, 29 Nov)
     # the image is drawn with the viewer's fonts (Arial at worst): size the box for the widest of them
     w = int(rw + 34 + max(10.8 * len(title), 7.4 * len(sub), 8.6 * len("RANKED BY " + brand), 200))
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="80" viewBox="0 0 {w} 80" role="img" '

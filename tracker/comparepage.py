@@ -256,11 +256,11 @@ async function showCard(){if(!J||!J.channels.length)return;try{await document.fo
 // share studio (/sk.js): the channels side by side metric by metric, plus bars and a leaderboard; the old card stays
 // as Classic (owner, 29 Nov)
 function cmpStudio(){const L=J.channels,R_=RL[RNG]||RNG,plain=t=>String(t).replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&#39;/g,"'").replace(/&quot;/g,'"');
- const rows=ROWS(R_).filter(r=>r.card).sort((a,b)=>a.card[0]-b.card[0]).map(r=>({label:r.card[1],values:L.map(c=>{const v=r.f(c);return v==null?null:+v}),low:r.low,fm:v=>plain(r.fm(v))}))
+ const rows=ROWS(R_).filter(r=>r.card&&r.k!=='rank'&&!/^rank/i.test(r.card[1])).sort((a,b)=>a.card[0]-b.card[0]).map(r=>({label:r.card[1],values:L.map(c=>{const v=r.f(c);return v==null?null:+v}),low:r.low,fm:v=>plain(r.fm(v))}))
   .filter(r=>r.values.filter(v=>v!=null).length>=1);
  const per=RNG==='all'?'All time':'Last '+R_,big=u=>String(u||'').replace(/=s\d+-/,'=s240-');
  return {designs:['versus','bars','board'],file:'compare-'+L.map(c=>c.name).join('-vs-'),
-  data:{kicker:'Head to head',date:per,title:L.map(c=>c.name).join(' vs '),sub:per+' · '+[...new Set(L.map(c=>NAMES[c.platform]))].join(', '),loc:'en-US',tz:{tz:'America/Chicago',lb:'CT'},path:location.pathname+location.search,
+  data:{kicker:'Head to head',date:per,title:L.length===2&&(L[0].name+L[1].name).length<=22?L[0].name+' vs '+L[1].name:'Creator face-off',sub:[...new Set(L.map(c=>NAMES[c.platform]))].join(', ')+' · '+per.toLowerCase(),loc:'en-US',tz:{tz:'America/Chicago',lb:'CT'},path:location.pathname+location.search,
    vs:{sides:L.map(c=>({name:c.name,img:big(c.logo),plat:c.platform,sub:[NAMES[c.platform],c.country].filter(Boolean).join(' · ')})),rows},
    items:L.map(c=>({name:c.name,value:(c.live&&c.live.peak)||0,img:big(c.logo),plat:c.platform,sub:NAMES[c.platform]})).sort((a,b)=>b.value-a.value),itemsTitle:'Peak live viewers',metric:'peak viewers'},
   text:L.map(c=>c.name).join(' vs ')+', '+(RNG==='all'?'all time':'last '+R_)+': '}}

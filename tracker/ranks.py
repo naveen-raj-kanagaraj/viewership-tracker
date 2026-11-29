@@ -174,6 +174,7 @@ def _rows():
     except Exception as ex:
         print(f"Ranks VOD views: {str(ex)[:80]}")
     rows = []
+    ov_no, ov_yes = overrides.not_india(), overrides.india()
     for sid, ch in chans.items():
         L, O, O7 = latest.get(sid), old.get(sid), old7.get(sid)
         size = L[0] if L else None
@@ -201,6 +202,10 @@ def _rows():
             continue                          # (22 Nov: the GTA 6 sweep added every 1-viewer channel; ranking them all
                                               # took hours per metric, and the rankings stopped updating for 2 days)
         ct = scene.country_of(ch["country"]) or (scene.country_of("IN") if ch["india"] else None)
+        if sid in ov_no and ct and ct[0] == "IN":
+            ct = None                         # the daily review / owner says not Indian: YouTube's self-set "India" loses
+        elif sid in ov_yes and not ct:        # (29 Nov: UH Sports and Nepal's HORAA channels ranked in India)
+            ct = scene.country_of("IN")
         g = (top_game.get(sid) or (ch["game"], 0))[0] or ""
         g = "" if g == "Other" else g                 # "Other" is not a game: no rank for it
         sec = scene.section_of(g) if g else ""

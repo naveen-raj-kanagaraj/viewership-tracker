@@ -20,7 +20,7 @@ screenshots unless a page can't be read as text. Don't change any code: only `ov
 - Category = what the channel actually streams (its games / content over 30 days), not the platform's label.
   YouTube categories: Gaming, Sports, News & Politics, Music, Entertainment, People & Blogs. Kick / Twitch:
   Gaming, Esports, Just Chatting, IRL, Music, Sports, News, Devotional, Podcasts & Talk, Other.
-  Chess, GTA RP, BGMI, Free Fire are Gaming. Tournament broadcasts (CEGC, BMSD ...) are Esports on Kick / Twitch.
+  GTA RP, BGMI, Free Fire are Gaming. Chess is Sports (owner, 29 Nov). Tournament broadcasts (CEGC, BMSD ...) are Esports on Kick / Twitch.
 
 ## Steps
 

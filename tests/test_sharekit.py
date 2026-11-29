@@ -16,8 +16,11 @@ for name, h in [("dashboard", scenepage.build_html(region="global")), ("categori
                 ("rankings", rankpage.build_html("in")), ("channel", chpage.build_html("yt:UCx", "X", "global"))]:
     assert sharekit.TAG in h and "__SK__" not in h, name
 js = sharekit.JS.decode()
-for d in ("peak", "bars", "board", "curve", "tiles", "report", "split", "badge", "versus"):
+for d in ("peak", "bars", "board", "curve", "tiles", "split", "badge", "versus"):
     assert f"D.{d} = {{name:" in js, d
 if shutil.which("node"):
     subprocess.run(["node", "-e", "new Function(require('fs').readFileSync(process.argv[1],'utf8'))", sharekit.PATH], check=True)
+assert "D.report" not in js                      # owner, 29 Nov: the takeaways card added nothing
+for name, h in [("channel", chpage.build_html("yt:UCx", "X", "global")), ("compare", comparepage.build_html("global"))]:
+    assert "'report'" not in h and "of ${full(r.of)}" not in h, name
 print("SHAREKIT OK")

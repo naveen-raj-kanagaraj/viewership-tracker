@@ -127,7 +127,7 @@ function chinaStudio(k){const G=k==='games',E=k==='es'&&J.esports.length,L=(G?J.
  const items=G?L.map(g=>({name:g.name,value:g.huya+g.douyu,f:'short',img:g.art,sq:1,sub:(g.zh?g.zh+' · ':'')+full(g.rooms)+' rooms'}))
   :L.map(r=>({name:r.name,value:r.score,f:'short',img:r.logo,plat:r.p,sub:[PN[r.p],r.game||r.game_zh,KN[r.kind]||''].filter(Boolean).join(' · ')}));
  const P=J.platforms.filter(p=>p.ok);
- return {designs:['board','bars','split','report'],file:'china-'+k,data:{kicker:'China live',date:now,title:ttl,sub:'Huya + Douyu · each platform\'s popularity score, not viewers',
+ return {designs:['board','bars','split'],file:'china-'+k,data:{kicker:'China live',date:now,title:ttl,sub:'Huya + Douyu · each platform\'s popularity score, not viewers',
    loc:'en-US',tz:{tz:'America/Chicago',lb:'CT'},path:location.pathname,items,itemsTitle:ttl,itemsSub:'Huya + Douyu · popularity score, not viewers',metric:'popularity score',
    split:P.map(p=>({name:p.name,key:p.p,value:p.score})),splitTitle:'Popularity score by platform',splitLabel:'popularity score',splitF:'short',
    takeaways:L.slice(0,4).map((r,i)=>({head:`#${i+1} ${r.name}`,body:G?`Huya ${full(r.huya)} · Douyu ${full(r.douyu)}`:`${PN[r.p]} score ${full(r.score)}${r.game?' · '+r.game:''}`}))},
