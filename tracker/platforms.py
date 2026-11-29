@@ -135,10 +135,12 @@ def twitch_user_token():
     t = _tok.get("twitch_user")
     if t and t[1] > time.time() + 60:
         return t[0]
-    try:
-        saved = _j.loads(store.kv_get("twitch_user") or "{}")
+    saved = store.kv_get("twitch_user") or {}
+    try:                                      # saved as JSON text (site) or as an object (track.py twitch-login)
+        saved = _j.loads(saved) if isinstance(saved, str) else saved
     except ValueError:
         saved = {}
+    saved = saved if isinstance(saved, dict) else {}
     if not saved.get("refresh") or not _keys("twitch"):
         return None
     i, s = _keys("twitch")
