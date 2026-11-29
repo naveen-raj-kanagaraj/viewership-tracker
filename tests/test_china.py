@@ -28,6 +28,9 @@ assert china.kind_of("陪看主播", "陪看KPL季后赛") == "co-stream"
 assert china.kind_of("DL丶拖米", "KPL 总决赛 二路解说") == "co-stream"
 assert china.kind_of("Faker", "LPL spring") == "esports"
 assert china.kind_of("x", "SKPLAY") == ""                    # KPL inside a word is not KPL
+assert china.kind_of("是猴子嗷", "【铁皮双倍】晋级赛/上分/带粉") == ""        # a ranked promotion series
+assert china._room("douyu", "1", "a", "万象王牌&middot;S1决赛", "热门游戏", 5, "", "")["title"] == "万象王牌·S1决赛"
+assert china._art("Popular games") == "/caticon/gaming.svg" and china._art("Talent shows") == "/caticon/music.svg"
 
 h = china.huya_rooms(HUYA)
 assert [r["sid"] for r in h] == ["huya:660002", "huya:485503", "huya:485504", "huya:700"], h
