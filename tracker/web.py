@@ -49,7 +49,7 @@ def _gate(key, ttl, build, trim, mimetype="application/json"):
 class _GlobalPaths:
     """Worldwide pages live under /global, like India's under /india: /global/categories is served by the
     /categories handler. Old worldwide links (/categories, /c/bgmi, /ch/yt:...) redirect to their /global address."""
-    OLD = ("/categories", "/rankings", "/moments", "/compare")    # /map stays: it shows the whole world
+    OLD = ("/categories", "/rankings", "/moments", "/compare", "/china")    # /map stays: it shows the whole world
     OLD_PRE = ("/c/", "/ch/", "/s/", "/kit/", "/t/")
 
     def __init__(self, wsgi):
@@ -72,7 +72,7 @@ class _GlobalPaths:
 app.wsgi_app = _GlobalPaths(app.wsgi_app)
 
 
-CACHE = {"/global": 5, "/api/cats": 60, "/api/catmonths": 600, "/categories": 300, "/india/categories": 300, "/privacy": 3600, "/terms": 3600, "/api/chlive": 2, "/badge": 1800, "/api/badges": 600, "/api/home": 120, "/api/compare": 30, "/compare": 300, "/india/compare": 300, "/api/topch": 120, "/api/videos": 300, "/api/lookup": 600, "/api/moments": 20, "/moments": 300, "/india/moments": 300, "/api/ytsearch": 600, "/api/past": 300, "/api/rank": 30, "/rankings": 300, "/india/rankings": 300, "/api/channel": 20, "/map": 300, "/api/geo": 5, "/api/search": 30, "/india": 30, "/india/data": 20, "/api/scene": 20, "/api/scene/live": 2, "/": 5, "/data": 2, "/series": 60, "/predict": 30, "/predict/api/board": 5, "/predict/og.png": 3600}   # seconds Cloudflare (or any CDN) may reuse a response
+CACHE = {"/global": 5, "/china": 300, "/api/china": 60, "/api/cats": 60, "/api/catmonths": 600, "/categories": 300, "/india/categories": 300, "/privacy": 3600, "/terms": 3600, "/api/chlive": 2, "/badge": 1800, "/api/badges": 600, "/api/home": 120, "/api/compare": 30, "/compare": 300, "/india/compare": 300, "/api/topch": 120, "/api/videos": 300, "/api/lookup": 600, "/api/moments": 20, "/moments": 300, "/india/moments": 300, "/api/ytsearch": 600, "/api/past": 300, "/api/rank": 30, "/rankings": 300, "/india/rankings": 300, "/api/channel": 20, "/map": 300, "/api/geo": 5, "/api/search": 30, "/india": 30, "/india/data": 20, "/api/scene": 20, "/api/scene/live": 2, "/": 5, "/data": 2, "/series": 60, "/predict": 30, "/predict/api/board": 5, "/predict/og.png": 3600}   # seconds Cloudflare (or any CDN) may reuse a response
 
 
 
@@ -965,6 +965,20 @@ def categories_page():
     return _memo(f"/categories:{region}", 300, lambda: catpage.build_html(region), "text/html")
 
 
+@app.route("/china")
+def china_page():
+    """China's biggest live rooms on Huya and Douyu, by each platform's popularity score: /global/china"""
+    from tracker import chinapage
+    return _memo("/china", 300, chinapage.build_html, "text/html")
+
+
+@app.route("/api/china")
+def china_api():
+    """The latest Huya / Douyu read (tracker/china.py): platforms, games, esports rooms, today's biggest"""
+    from tracker import china
+    return _memo("/api/china", 30, _jdump(china.api), "application/json")
+
+
 @app.route("/api/rank")
 def scene_rank():
     """Leaderboards: /api/rank?region=global&metric=hw|peak|avg|hours&period=day|week|month&date=&cat=&country=&platform=&sec="""
@@ -1840,7 +1854,8 @@ def tmark(name):
 
 _IMGP = {}                 # url -> (bytes, content type): logos served from this site for share cards
 _IMGP_HOSTS = ("static-cdn.jtvnw.net", "files.kick.com", "yt3.ggpht.com", "yt3.googleusercontent.com", "i.ytimg.com",
-               "tiktokcdn.com", "tiktokcdn-us.com", "ibyteimg.com", "kick.com")
+               "tiktokcdn.com", "tiktokcdn-us.com", "ibyteimg.com", "kick.com",
+               "msstatic.com", "douyucdn.cn")          # Huya and Douyu avatars (China page)
 
 
 def _imgp_ok(u: str) -> bool:
