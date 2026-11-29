@@ -28,4 +28,10 @@ assert have["ts"] == 1000.0 and {t["wiki"] for t in have["tours"]} == {"valorant
 asked.clear()
 liquipedia.fetch_once()
 assert len(asked) == len(liquipedia.WIKIS) and store.kv_get("lp_tours")["ts"] > 1000
+# a wiki Liquipedia refused with 429 shows on health with its error, and the 6-hour list keeps its last good copy
+class R429:
+    status_code, text = 429, "slow down"
+events._http.get = lambda url, **k: R429()
+liquipedia.fetch_once(only=["crossfire"])
+assert liquipedia.STATUS["crossfire"]["error"] == "HTTP 429" and any(t["wiki"] == "crossfire" for t in store.kv_get("lp_tours")["tours"])
 print("LP NEW WIKI OK")

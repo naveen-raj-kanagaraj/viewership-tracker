@@ -619,7 +619,10 @@
     ST = {o, list, extra, vars, sel: list[0], fmt: (ST && ST.fmt) || 'post', cache: {}, n: 0, tn: 0};
     el('skt').textContent = o.title || d.title || '';
     [...el('skf').children].forEach(z => z.classList.toggle('on', z.dataset.f === ST.fmt));
-    el('skm').style.display = 'block'; document.documentElement.style.overflow = 'hidden';
+    const m = el('skm'), vv = window.visualViewport;    // a page wider than the phone must not push the buttons off screen
+    if (vv && vv.width < window.innerWidth - 1) Object.assign(m.style, {left: vv.offsetLeft + 'px', top: vv.offsetTop + 'px', width: vv.width + 'px', height: vv.height + 'px', right: 'auto', bottom: 'auto'});
+    else Object.assign(m.style, {left: '', top: '', width: '', height: '', right: '', bottom: ''});
+    m.style.display = 'block'; document.documentElement.style.overflow = 'hidden';
     show().then(thumbs);
   };
 })();
