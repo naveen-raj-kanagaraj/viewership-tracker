@@ -13,12 +13,14 @@ HUYA = {"status": 200, "message": "", "data": {"page": 1, "pageSize": 120, "tota
      "avatar180": "http://huyaimg.msstatic.com/avatar/2/b.jpg", "profileRoom": "485503", "uid": 2},
     {"gameFullName": "户外", "totalCount": "3176521", "nick": "彡彡九户外", "introduction": "上山", "avatar180": "", "profileRoom": 485504},
     {"gameFullName": "王者荣耀", "totalCount": 50000, "nick": "陪看主播", "introduction": "陪看KPL季后赛", "profileRoom": 700},
+    {"gameFullName": "三角洲行动", "totalCount": 200, "nick": "df", "introduction": "跑刀", "profileRoom": 3002, "gid": 6219},
     {"gameFullName": "X", "totalCount": "n/a", "profileRoom": 1},             # unreadable score: left out
     {"gameFullName": "X", "totalCount": 5, "profileRoom": "abc"}]}}         # not a room number: left out
 DOUYU = {"code": 0, "msg": "success", "data": {"ct": {}, "rl": [
     {"type": 1, "rid": 9209119, "rn": "斗鱼和平精英冒险之旅-冰雪篇", "nn": "斗鱼和平活动直播间", "c2name": "和平精英", "ol": 5062799,
      "av": "avatar_v3/202611/5ae192e4250b40b8ab7229f", "od": "官方活动直播间"},
     {"type": 1, "rid": 793400, "rn": "KPL 总决赛 二路解说", "nn": "DL丶拖米", "c2name": "王者荣耀", "ol": 900000, "av": "bad av!"},
+    {"type": 1, "rid": 3001, "rn": "休闲", "nn": "cf玩家", "c2name": "穿越火线", "ol": 100, "cid2": 33},
     {"type": 2, "rid": 5, "rn": "ad", "nn": "ad", "c2name": "", "ol": 9e9}]}}
 
 # esports and events: tournament words count; the final circle and ranked seasons don't
@@ -33,11 +35,13 @@ assert china._room("douyu", "1", "a", "万象王牌&middot;S1决赛", "热门游
 assert china._art("Popular games") == "/caticon/gaming.svg" and china._art("Talent shows") == "/caticon/music.svg"
 
 h = china.huya_rooms(HUYA)
-assert [r["sid"] for r in h] == ["huya:660002", "huya:485503", "huya:485504", "huya:700"], h
+assert [r["sid"] for r in h] == ["huya:660002", "huya:485503", "huya:485504", "huya:700", "huya:3002"], h
+assert h[4]["gid"] == "6219" and h[4]["game"] == "Delta Force"
 assert h[0]["game"] == "Honor of Kings" and h[0]["game_zh"] == "王者荣耀" and h[0]["kind"] == "official" and h[0]["url"] == "https://www.huya.com/660002"
 assert h[1]["logo"].startswith("https://huyaimg.msstatic.com/") and h[2]["score"] == 3176521 and h[2]["game"] == "IRL"
 d = china.douyu_rooms(DOUYU)
-assert [r["sid"] for r in d] == ["douyu:9209119", "douyu:793400"], d
+assert [r["sid"] for r in d] == ["douyu:9209119", "douyu:793400", "douyu:3001"], d
+assert d[2]["gid"] == "33" and d[2]["game"] == "CrossFire"
 assert d[0]["logo"] == "https://apic.douyucdn.cn/upload/avatar_v3/202611/5ae192e4250b40b8ab7229f_middle.jpg" and d[1]["logo"] == ""
 assert d[0]["kind"] == "" and d[0]["game"] == "Game for Peace"          # a platform's own event room is not esports
 
@@ -53,10 +57,13 @@ def fake(url):
     return {"data": {"rl": []}}
 china._get = fake
 s = china.fetch()
-assert len(seen) == china.PAGES * 2 + 4 and any("gameId=2336" in u for u in seen) and any("/2_181/" in u for u in seen), seen
+# the main lists, then Honor of Kings (known ids), CrossFire and Delta Force (ids learned from the main lists), 2 pages each
+assert len(seen) == china.PAGES * 2 + 8, seen
+assert {u.split("gameId=")[1].split("&")[0] for u in seen if "gameId=" in u} == {"2336", "6219"}
+assert {u.split("mixList/")[1].split("/")[0] for u in seen if "/2_" in u} == {"2_181", "2_33"}
 assert s["ok"] == {"huya": True, "douyu": True} and not s["errors"]
 assert [r["sid"] for r in s["rooms"]][:3] == ["douyu:9209119", "huya:485504", "huya:660002"]
-assert len({r["sid"] for r in s["rooms"]}) == len(s["rooms"]) == 6
+assert len({r["sid"] for r in s["rooms"]}) == len(s["rooms"]) == 8
 T = 1795900000
 china.take(s, T)
 china._save()
