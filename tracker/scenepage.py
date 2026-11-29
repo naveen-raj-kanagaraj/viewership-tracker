@@ -193,7 +193,8 @@ details.how{margin-top:14px;color:var(--muted);font-size:13px;line-height:1.6}de
 @media(max-width:1000px){.hero{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}.kpi.main{grid-column:1/-1}.kpi.topk{grid-column:1/-1}.secs{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:1fr}}
 @media(max-width:600px){
 body{font-size:14px}.wrap{padding:0 12px 20px}
-.top .in{padding:9px 12px;gap:10px}.brand{font-size:14px}.rg a{padding:3px 8px}.upd span{display:none}.upd{font-size:11px}
+.top .in{padding:9px 10px;gap:8px}.brand{font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis}.top .beta,.top .upd{display:none}
+.hbar{flex-wrap:wrap}.hsel{min-width:0}.hsel select{min-width:0;width:100%}.rg a{padding:3px 8px}.upd span{display:none}.upd{font-size:11px}
 .secnav{padding:8px 12px 10px;gap:6px;flex-wrap:nowrap;overflow-x:auto;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}
 .secnav a{display:flex;align-items:center;gap:6px;padding:6px 11px;border:1px solid var(--line);border-radius:99px;font-size:13px;background:var(--card)}
 .secnav a i{display:inline-flex;color:var(--lime)}.secnav a b{margin-left:2px;font-size:11px}
@@ -608,8 +609,11 @@ function base(title,sub){const c=document.createElement('canvas');c.width=2160;c
  x.fillStyle='#8d8ca3';x.font='28px "Barlow Condensed",sans-serif';x.fillText(fitText(x,sub,936-wmW),72,218);
  x.fillStyle='#262636';x.fillRect(72,250,936,2);x.fillStyle='#8d8ca3';x.font='26px "Barlow Condensed",sans-serif';x.fillText(PAGEURL.replace('https://',''),72,1290);
  x.textAlign='right';x.fillText(ctm(Date.now()/1000,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+' '+CZ.lb,1008,1290);x.textAlign='left';return [c,x]}
-function listRows(x,R,avs){R.slice(0,10).forEach((r,i)=>{const y=290+i*96;x.fillStyle=i<3?'#b6f23a':'#8d8ca3';x.font='700 34px "Barlow Condensed",sans-serif';x.fillText(String(i+1).padStart(2,'0'),72,y+46);
-  const im=avs&&avs[i];let tx=150;if(im){x.save();x.beginPath();x.arc(178,y+34,28,0,7);x.clip();x.drawImage(im,150,y+6,56,56);x.restore();tx=226}
+function listRows(x,R,avs,box){R.slice(0,10).forEach((r,i)=>{const y=290+i*96;x.fillStyle=i<3?'#b6f23a':'#8d8ca3';x.font='700 34px "Barlow Condensed",sans-serif';x.fillText(String(i+1).padStart(2,'0'),72,y+46);
+  const im=avs&&avs[i];let tx=150;
+  if(im&&box){const w=48,h=64,sw=im.naturalWidth||im.width||w,sh=im.naturalHeight||im.height||h,k=Math.max(w/sw,h/sh),cw=w/k,ch=h/k;   // game cover: portrait, cropped to fit
+   x.save();x.beginPath();x.rect(150,y+2,w,h);x.clip();x.drawImage(im,(sw-cw)/2,(sh-ch)/2,cw,ch,150,y+2,w,h);x.restore();tx=216}
+  else if(im){x.save();x.beginPath();x.arc(178,y+34,28,0,7);x.clip();x.drawImage(im,150,y+6,56,56);x.restore();tx=226}
   x.fillStyle='#ffffff';x.font='700 34px "Barlow",sans-serif';let n=r.name;while(x.measureText(n).width>560-(tx-150)&&n.length>3)n=n.slice(0,-2);if(n!==r.name)n+='…';x.fillText(n,tx,y+32);
   x.font='22px "Barlow Condensed",sans-serif';x.fillStyle=r.color||'#8d8ca3';x.fillText((r.tag||'').slice(0,46),tx,y+64);
   x.textAlign='right';x.fillStyle='#ffffff';x.font='700 40px "Barlow Condensed",sans-serif';x.fillText(r.value,1008,y+46);x.textAlign='left';x.fillStyle='#1d1d2b';x.fillRect(72,y+84,936,1)})}
@@ -698,9 +702,9 @@ async function card(type){let c,x,text;const sc=SCOPE(),K=D.kpis||{};
   x.save();x.translate(40,560);plot(x,1000,640,D.series||[],1.7);x.restore();text=`${sc}: peak ${D.peak?full(D.peak.viewers):'-'} watching at once in the ${PER[per]}.`}
  else if(type==='sections'){[c,x]=base('WHAT PEOPLE ARE WATCHING',`${GL?'Worldwide':'India'} · by section, live now`);const R=(D.sections||[]).filter(s=>s.viewers).slice(0,10);
   listRows(x,R.map(s=>({name:s.name,tag:`${s.channels} live · ${(s.items||[]).map(i=>i.name).join(', ')}`,value:fmt(s.viewers)})));text=`What ${GL?'the world':'India'} is watching live right now: ${R.slice(0,3).map((s,i)=>`${i+1}. ${s.name} ${fmt(s.viewers)}`).join(' | ')}.`}
- else if(type==='cats'){const R=(D.categories||[]).slice(0,10);[c,x]=base((SEC?SECNAME[SEC]:'GAMES').toUpperCase()+' LIVE NOW',GL?'Worldwide':'India');listRows(x,R.map(g=>({name:g.game,tag:`${g.streams} live · top: ${g.top}`,value:fmt(g.viewers)})));
+ else if(type==='cats'){const R=(D.categories||[]).slice(0,10);[c,x]=base((SEC?SECNAME[SEC]:'GAMES').toUpperCase()+' LIVE NOW',GL?'Worldwide':'India');const arts=await Promise.all(R.map(g=>loadImg(g.art)));listRows(x,R.map(g=>({name:g.game,tag:`${g.streams} live · top: ${g.top}`,value:fmt(g.viewers)})),arts,1);
   text=`${SEC?SECNAME[SEC]:'Games'} live now ${WHERE}: ${R.slice(0,3).map((g,i)=>`${i+1}. ${g.game} ${fmt(g.viewers)}`).join(' | ')}.`}
- else if(type==='tours'){const T=(D.tournaments||[]).slice(0,10);[c,x]=base('ESPORTS LIVE NOW',`Tournaments ${WHERE} · official + co-streams`);listRows(x,T.map(t=>({name:t.name,tag:`${t.game} · ${t.streams} streams`,value:fmt(t.viewers)})));
+ else if(type==='tours'){const T=(D.tournaments||[]).slice(0,10);[c,x]=base('ESPORTS LIVE NOW',`Tournaments ${WHERE} · official + co-streams`);const arts=await Promise.all(T.map(t=>loadImg(t.art)));listRows(x,T.map(t=>({name:t.name,tag:`${t.game} · ${t.streams} streams`,value:fmt(t.viewers)})),arts,1);
   text=`Esports live now ${WHERE}: ${T.slice(0,3).map((t,i)=>`${i+1}. ${t.name} ${fmt(t.viewers)}`).join(' | ')}.`}
  else if(type==='pb'){const L=[...new Map([...(D.board||[]),...(D.live||[])].filter(x=>x.pb).map(x=>[x.sid,x])).values()].sort((a,b)=>Math.max(b.peak||0,b.viewers||0)-Math.max(a.peak||0,a.viewers||0)).slice(0,10);
   [c,x]=base('NEW PERSONAL BESTS TODAY',sc);const avs=await Promise.all(L.map(s=>loadImg(s.logo)));

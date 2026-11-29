@@ -47,7 +47,8 @@ canvas{display:block;width:100%}
 .modal .bx{background:var(--bg2);border:1px solid var(--line);padding:14px;max-width:440px;width:100%;max-height:94vh;overflow:auto}
 .modal img{width:100%;max-height:68vh;object-fit:contain;display:block;border:1px solid var(--line);margin:8px 0 10px}
 .mb{display:flex;gap:8px}.mb button{flex:1;background:var(--card2);border:1px solid var(--line);color:var(--ink);font:700 13px "Barlow Condensed",sans-serif;letter-spacing:.06em;padding:9px;cursor:pointer}.mb button.p{background:var(--lime);color:#0b0b12;border-color:var(--lime)}
-@media(max-width:760px){.kp{grid-template-columns:repeat(2,1fr)}.kp .big{grid-column:1/-1}.nav{display:none}h1{font-size:28px}.hide{display:none}td,th{padding:8px 4px}.c b{max-width:150px}.c small{max-width:190px}.wrap{padding:0 12px 20px}.bars .r{grid-template-columns:80px 1fr 56px}}
+@media(max-width:760px){.kp{grid-template-columns:repeat(2,1fr)}.kp .big{grid-column:1/-1}.nav{display:none}h1{font-size:28px}.hide{display:none}td,th{padding:8px 4px}.c b{max-width:150px}.c small{max-width:190px}.wrap{padding:0 12px 20px}
+table{table-layout:fixed;width:100%}td:not(.l):not(.hide),th:not(.l):not(.hide){width:86px}.c{min-width:0;max-width:100%;overflow:hidden}.c span{min-width:0;overflow:hidden}.c b,.c small{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bars .r{grid-template-columns:80px 1fr 56px}}
 </style></head><body>
 <div class="top"><div class="in"><a class="brand" href="__HOME__">__BRAND__</a><span class="beta">BETA</span>
 <span class="rg"><a href="/global/t/__SLUG__" class="__GON__">GLOBAL</a><a href="/india/t/__SLUG__" class="__ION__">INDIA</a></span>
@@ -108,7 +109,9 @@ async function card(){const d=D,W=1080,H=1350,cv=document.createElement('canvas'
  const M=s=>`${s}px "Barlow Condensed",sans-serif`,B=s=>`700 ${s}px "Barlow",sans-serif`;
  const SITE=(location.hostname.endsWith('letsgrowesports.com')?location.host:'live.letsgrowesports.com').replace(/^www\./,'')+RP;
  const dl=new Date().toLocaleDateString('en-GB',{weekday:'short',day:'2-digit',month:'short',timeZone:'Asia/Kolkata'}).replace(',','').toUpperCase();
- T(`${d.name.toUpperCase()} // ${dl}`,80,100,B(50),'#eeeef5','left',W-160);T('by letsgrowesports',80,164,M(24),'#a9a8be');
+ const art=await loadImg(d.art),top3=(d.channels||[]).slice(0,3),avs=await Promise.all(top3.map(c=>loadImg(c.logo)));
+ if(art){const w=96,h=128,sw=art.naturalWidth||w,sh=art.naturalHeight||h,k=Math.max(w/sw,h/sh);x.drawImage(art,(sw-w/k)/2,(sh-h/k)/2,w/k,h/k,W-80-w,92,w,h)}   // the game's cover (owner, 29 Nov: share cards had no logos)
+ T(`${d.name.toUpperCase()} // ${dl}`,80,100,B(50),'#eeeef5','left',W-160-(art?116:0));T('by letsgrowesports',80,164,M(24),'#a9a8be');
  x.font=M(24);const ww=0;T('// PEAK CONCURRENT VIEWERS',80,205,M(30),'#ff4d5e','left',W-160-ww-30);
  x.shadowColor='rgba(182,242,58,.35)';x.shadowBlur=30;T(full(d.peak),72,245,B(170),'#ffffff');x.shadowBlur=0;
  const bw=(W-200)/3,box=(X,l,v,s,c)=>{x.fillStyle='rgba(26,26,38,.9)';x.fillRect(X,490,bw,170);x.strokeStyle='#262636';x.lineWidth=2;x.strokeRect(X,490,bw,170);T(l,X+22,510,M(24),'#ff4d5e','left',bw-44);T(v,X+22,544,B(56),c,'left',bw-44);T(s,X+22,616,M(22),'#8d8ca3','left',bw-44)};
@@ -119,7 +122,8 @@ async function card(){const d=D,W=1080,H=1350,cv=document.createElement('canvas'
   x.save();x.shadowColor='rgba(182,242,58,.8)';x.shadowBlur=18;x.beginPath();P.forEach((p,i)=>i?x.lineTo(X(p[0]),Y(p[1])):x.moveTo(X(p[0]),Y(p[1])));x.strokeStyle='#b6f23a';x.lineWidth=5;x.stroke();x.restore();
   const pk=P.reduce((a,p)=>p[1]>a[1]?p:a,P[0]);x.beginPath();x.arc(X(pk[0]),Y(pk[1]),11,0,7);x.fillStyle='#ff4d5e';x.fill();
   for(let k=0;k<5;k++){const t=t0+(t1-t0)*k/4;T(ctm(t,{hour:'2-digit',minute:'2-digit',hour12:true}).toLowerCase(),X(t),Y0+CH+16,M(24),'#8d8ca3',k===0?'left':k===4?'right':'center')}}
- let ly=1035;T('// BIGGEST CHANNELS (PEAK)',80,ly,M(26),'#ff4d5e');ly+=42;(d.channels||[]).slice(0,3).forEach((c,k)=>{T(`${k+1}. ${String(c.name).toUpperCase()}`.slice(0,30),80,ly,B(34),k?'#eeeef5':'#b6f23a','left',W-420);T(full(c.peak),W-80,ly,B(34),k?'#eeeef5':'#b6f23a','right');ly+=46});
+ let ly=1035;T('// BIGGEST CHANNELS (PEAK)',80,ly,M(26),'#ff4d5e');ly+=42;top3.forEach((c,k)=>{const im=avs[k],tx=im?132:80;if(im){x.save();x.beginPath();x.arc(100,ly+19,20,0,7);x.clip();x.drawImage(im,80,ly-1,40,40);x.restore()}
+  T(`${k+1}. ${String(c.name).toUpperCase()}`.slice(0,30),tx,ly,B(34),k?'#eeeef5':'#b6f23a','left',W-420-(tx-80));T(full(c.peak),W-80,ly,B(34),k?'#eeeef5':'#b6f23a','right');ly+=46});
  x.fillStyle='#b6f23a';x.fillRect(0,H-130,W,130);T(('LIVE.LETSGROWESPORTS.COM'+RP).toUpperCase(),80,H-108,B(44),'#0a0a14','left',W-160);
  T(ctm(Date.now()/1000,{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:true})+' '+CZ.lb+' // @letsgrowesports',80,H-52,M(24),'#0a0a14');
  return new Promise(r=>cv.toBlob(r,'image/png'))}
