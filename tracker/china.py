@@ -8,6 +8,7 @@ Douyin answers with a captcha: neither is read (nothing is bypassed).
 Every 5 minutes: the first pages of each platform's live list (most popular first) plus its Honor of Kings list, the
 same public requests their web pages make, about 1.5 s apart. Kept: the latest snapshot, and today's highest score
 per room and per game (kv, so a restart keeps the day)."""
+import html
 import re
 import threading
 import time
@@ -45,13 +46,21 @@ GAMES = {
     "音乐": "Music", "二次元": "Anime", "美食": "Food & Drink", "体育": "Sports", "足球": "Football", "篮球": "Basketball",
     "中国象棋": "Xiangqi (Chinese chess)", "国际象棋": "Chess", "棋牌": "Board & card games", "数码科技": "Tech",
     "Apex英雄": "Apex Legends", "APEX英雄": "Apex Legends", "守望先锋": "Overwatch 2", "街头篮球": "FreeStyle",
+    "热门游戏": "Popular games", "主机其他游戏": "Console games", "lol云顶之弈": "Teamfight Tactics", "天天象棋": "Xiangqi (Chinese chess)",
+    "自走棋": "Auto Chess", "才艺": "Talent shows", "一起玩": "Play together", "二次元游戏": "Anime games", "坦克世界": "World of Tanks",
+    "DNF手游": "Dungeon & Fighter Mobile", "三国杀": "Legends of the Three Kingdoms", "无畏契约：源能行动": "VALORANT Mobile",
+    "FC ONLINE": "EA SPORTS FC Online", "饥荒": "Don't Starve", "剑网3": "JX Online 3", "魔兽争霸": "Warcraft III",
+    "格斗游戏": "Fighting games", "雀魂": "Mahjong Soul", "欢乐麻将": "Mahjong", "掌心全民麻将": "Mahjong", "JJ斗地主": "Dou Dizhu (card game)",
+    "足球游戏": "Football games", "恐怖游戏": "Horror games", "竖屏美女": "Just Chatting", "原创": "Original content",
 }
 NOT_GAMES = {"IRL", "Watch together", "Just Chatting", "Music", "Anime", "Food & Drink", "Tech", "Console games",
-             "Single-player games", "Mobile games", "PC games", "New games"}
+             "Single-player games", "Mobile games", "PC games", "New games", "Popular games", "Talent shows", "Play together",
+             "Anime games", "Fighting games", "Mahjong", "Dou Dizhu (card game)", "Football games", "Horror games",
+             "Original content", "Board & card games"}
 
 # Esports and events in a room's title or name. 决赛圈 (the final circle) is ordinary battle royale play, and 赛季 (a
-# ranked season) is everyday ranked streaming: neither counts.
-ESPORTS = re.compile(r"(?:总|半)?决赛(?!圈)|联赛|世界赛|世界杯|锦标赛|邀请赛|冠军杯|冠军赛|职业|赛事|晋级赛|淘汰赛|小组赛|季后赛|常规赛|选拔赛|"
+# ranked season) and 晋级赛 (a ranked promotion series) are everyday ranked streaming: none of them counts.
+ESPORTS = re.compile(r"(?:总|半)?决赛(?!圈)|联赛|世界赛|世界杯|锦标赛|邀请赛|冠军杯|冠军赛|职业|赛事|淘汰赛|小组赛|季后赛|常规赛|选拔赛|"
                      r"国家队|国家杯|电竞|\bKPL\b|\bKGL\b|\bLPL\b|\bLDL\b|\bPEL\b|\bCFPL\b|\bCFML\b|\bVCT\b|\bMSI\b|\bWorlds\b|"
                      r"\bMajor\b|\bMasters\b|\bNation\b|\bEWC\b|\bFFWS\b|\bPMGC\b|\bTI\d*\b", re.I)
 OFFICIAL = re.compile(r"官方|赛事")
@@ -87,7 +96,8 @@ def kind_of(name: str, title: str) -> str:
 
 def _room(p, rid, name, title, game_zh, score, logo, url):
     game_zh = (game_zh or "").strip()
-    return {"sid": f"{p}:{rid}", "p": p, "name": (name or "").strip()[:60], "title": (title or "").strip()[:120],
+    name, title = html.unescape(name or "").strip(), html.unescape(title or "").strip()    # Douyu writes &middot;
+    return {"sid": f"{p}:{rid}", "p": p, "name": name[:60], "title": title[:120],
             "game_zh": game_zh, "game": GAMES.get(game_zh, ""), "score": int(score or 0), "logo": _https(logo),
             "url": url, "kind": kind_of(name, title)}
 
@@ -220,7 +230,10 @@ def _load():
 
 
 ICON_OF = {"IRL": "irl", "Just Chatting": "just-chatting", "Music": "music", "Sports": "sports", "Football": "sports",
-           "Basketball": "sports", "Chess": "sports", "Xiangqi (Chinese chess)": "sports"}
+           "Basketball": "sports", "Chess": "sports", "Xiangqi (Chinese chess)": "sports", "Talent shows": "music",
+           "Popular games": "gaming", "Console games": "gaming", "Single-player games": "gaming", "Mobile games": "gaming",
+           "PC games": "gaming", "New games": "gaming", "Anime games": "gaming", "Fighting games": "gaming",
+           "Football games": "gaming", "Horror games": "gaming", "Play together": "gaming"}
 
 
 def _art(game: str) -> str:

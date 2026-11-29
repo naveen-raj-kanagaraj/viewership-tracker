@@ -26,7 +26,7 @@ h1{font:700 34px/1.05 "Barlow Condensed",sans-serif;margin:4px 0 2px;text-transf
 .tiles{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:12px}
 .tile{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--huya);padding:9px 12px;min-width:0}.tile.douyu{border-top-color:var(--douyu)}
 .tile h3{margin:0;font:700 15px "Barlow Condensed",sans-serif;letter-spacing:.06em;text-transform:uppercase;display:flex;justify-content:space-between}.tile h3 small{font:500 12px "Barlow",sans-serif;color:var(--muted);letter-spacing:0;text-transform:none}
-.tile p{margin:3px 0 0;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tile p b{color:var(--ink);font-weight:600}
+.tile p{margin:3px 0 0;font-size:12px;color:var(--muted);display:flex;gap:5px;white-space:nowrap;min-width:0}.tile p b{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;min-width:0}.tile p em{font-style:normal;flex:none;margin-left:auto}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
 .card{background:var(--card);border:1px solid var(--line);margin-top:14px;padding:12px 14px}
 h2{font:700 22px "Barlow Condensed",sans-serif;margin:0 0 4px;text-transform:uppercase;letter-spacing:.02em}h2 small{display:block;color:var(--muted);font:500 12px "Barlow",sans-serif;text-transform:none;letter-spacing:0}
@@ -87,7 +87,7 @@ function list(id,L,row,empty,n){n=n||10;const el=document.getElementById(id);if(
  const all=OPEN[id];el.innerHTML=(all?L:L.slice(0,n)).map(row).join('')+(L.length>n?`<button class="more" data-id="${id}">${all?'Show less':'Show all '+L.length}</button>`:'')}
 function render(){if(!J)return;
  const ago=J.updated?Math.max(0,Math.round((Date.now()/1000-J.updated)/60)):null;document.getElementById('upd').textContent=ago==null?'':ago<1?'Updated just now':`Updated ${ago} min ago`;
- document.getElementById('tiles').innerHTML=J.platforms.map(p=>`<div class="tile ${p.p}"><h3>${esc(p.name)}<small>${p.ok?full(p.rooms)+' rooms read':'not answering'}</small></h3><p>${p.top?'Top: <b>'+esc(p.top.name)+'</b> '+full(p.top.score):'No rooms yet'}</p></div>`).join('');
+ document.getElementById('tiles').innerHTML=J.platforms.map(p=>`<div class="tile ${p.p}"><h3>${esc(p.name)}<small>${p.ok?full(p.rooms)+' rooms read':'not answering'}</small></h3><p>${p.top?'Top: <b>'+esc(p.top.name)+'</b><em>'+full(p.top.score)+'</em>':'No rooms yet'}</p></div>`).join('');
  list('es',J.esports,(r,i)=>roomRow(r,i),'No esports rooms among the biggest rooms right now.'+(J.today_esports.length?' Earlier today: see Today\'s biggest, Esports.':''));
  list('games',J.games,gameRow,'Waiting for the first reading.');
  list('rooms',J.rooms,(r,i)=>roomRow(r,i),'Waiting for the first reading.');
