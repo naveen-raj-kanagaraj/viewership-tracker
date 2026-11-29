@@ -74,9 +74,15 @@ def key_of(t: dict) -> str:
 
 def load() -> dict:
     """Merge the stored automatic trackers into events.PRESETS (a new dict: readers never see it half-built)."""
+    from tracker import liquipedia
     auto = store.kv_get("auto_presets") or {}
     for p in auto.values():
         p.pop("links", None)                    # made before 26 Nov carried a Liquipedia link
+        if p.get("game") == "PUBG Mobile" and liquipedia._BGMI.search(p.get("name") or ""):
+            p["game"] = "BGMI"                  # an Indian event made before its name was known as BGMI (Battlin, 29 Nov):
+            p["official_rx"] = OFFICIAL_RX["BGMI"]   # India's categories on Kick and Twitch too
+            p["kick"] = dict(p.get("kick") or {}, category=CATS["BGMI"][0])
+            p["twitch"] = dict(p.get("twitch") or {}, category=CATS["BGMI"][1])
     events.PRESETS = {**auto, **BASE}
     return auto
 

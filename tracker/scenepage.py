@@ -10,7 +10,7 @@ Share cards are drawn on a canvas in the browser.
 import html
 import json
 
-from tracker import eventpage, events, scene
+from tracker import sharekit, eventpage, events, scene
 
 PANEL_CSS = r""".row.x{cursor:pointer}.row.x.open{background:#171722;border-bottom-color:transparent}.row .car{color:var(--muted);font-size:10px;margin-left:6px;display:inline-block;transition:transform .15s}.row.open .car{transform:rotate(90deg);color:var(--lime)}
 .cx{background:#0f0f17;border-bottom:1px solid var(--line);border-left:2px solid var(--lime);padding:12px 14px 14px;font-size:13px}
@@ -719,7 +719,71 @@ async function card(type){let c,x,text;const sc=SCOPE(),K=D.kpis||{};
  else{const B=boardList().slice(0,10),lab={hw:'hours watched',peak:'peak viewers',avg:'average viewers'}[sort],val=s=>sort==='hw'?fmt(s.hw)+'h':fmt(s[sort]);[c,x]=base('TOP STREAMERS',`${sc} · ${PERB[per]} · ${lab}`);const avs=await Promise.all(B.map(s=>loadImg(s.logo)));
   listRows(x,B.map(s=>({name:s.name,tag:`${s.delta===null?'NEW · ':s.delta>0?'▲'+s.delta+' · ':s.delta<0?'▼'+(-s.delta)+' · ':''}${(NAMES[s.platform]||'').toUpperCase()} · PEAK ${fmt(s.peak)} · AVG ${fmt(s.avg)}`,color:s.delta>0?'#3ddc84':s.delta<0?'#ff4d5e':COL[s.platform],value:val(s)})),avs);text=`Top streamers ${WHERE}, ${PERB[per]} by ${lab}: ${B.slice(0,3).map((s,i)=>`${i+1}. ${s.name} ${val(s)}`).join(' | ')}.`}
  return [c,text]}
-async function openShare(type){if(!D)return;try{await document.fonts.ready}catch(e){}const mi=document.getElementById('mimg');mi.removeAttribute('src');mi.alt='Making the image...';cur=null;setT('mhint','');document.getElementById('modal').classList.add('on');
+// share studio (/sk.js): each share button's numbers in every design to pick from (peak poster, top channels as bars,
+// leaderboard, viewer line, number tiles, platform split, report, achievement cards); the old card stays as Classic
+// (owner, 29 Nov: "make similar visualizations for each card, from which i can choose")
+function dashStudio(type){const K=D.kpis||{},loc=GL?'en-US':'en-IN',where=GL?'Worldwide':'India',sc=SCOPE(),ttl=CAT?CATNAME:SEC?SECNAME[SEC]:'Live streaming';
+ const today=ctm(Date.now()/1000,{day:'numeric',month:'short'}),big=u=>String(u||'').replace(/=s\d+-/,'=s240-');
+ const base={kicker:'Live viewership',date:today,title:ttl+' '+(GL?'worldwide':'in India'),sub:'YouTube, Kick and Twitch together',loc,tz:CZ,path:PATH,art:(a=>a&&!/caticon/.test(a)?a:'')(CAT?((D.games||[]).find(g=>g.slug===CAT)||(D.categories||[]).find(g=>g.slug===CAT)||{}).art:'')};
+ const plat=(D.platforms||[]).filter(p=>p.viewers>0).map(p=>({name:p.name,key:p.platform,value:p.viewers}));
+ const brd=(k,n)=>(D.board||[]).slice().sort((a,b)=>(b[k]||0)-(a[k]||0)).slice(0,n||12);
+ const chItem=(b,k)=>({name:b.name,value:b[k],f:k==='hw'?'short':'',img:big(b.logo),plat:b.platform,sub:[b.game,NAMES[b.platform]].filter(Boolean).join(' · ')});
+ const avgT=K.avg_today!=null?K.avg_today:null;
+ const kStats=[{label:'Watching now',value:K.watching,f:'short'},avgT!=null?{label:'Average viewers',value:avgT,f:'short'}:null,{label:'Hours watched',value:K.hw_today,f:'short'},
+  K.live_channels?{label:'Channels live',value:K.live_channels}:null].filter(Boolean);
+ const dayBars=(D.daily||[]).slice(-14).map(z=>({label:dshort(z.day),value:z.peak}));
+ const badge=(b,i,k,lab)=>({rank:i+1,line:'Ranked',name:b.name,scope:'Top streamers '+(GL?'worldwide':'in India')+' · '+PERB[per],value:b[k],f:k==='hw'?'short':'',metric:lab,avatar:big(b.logo),plat:b.platform});
+ if(type==='chan'){const ch=CH[SHARESID];if(!ch)return null;const P=ch.periods||{},pk=P['30d']&&P['30d'].peak?'30d':'7d',PK=P[pk]||{},bi=(D.board||[]).findIndex(b=>b.sid===SHARESID);
+  return {designs:['peak','tiles','badge','curve','report'],file:ch.name,data:{...base,kicker:(NAMES[ch.platform]||'')+' channel',date:pk==='30d'?'Last 30 days':'Last 7 days',title:ch.name,
+   sub:[ch.game||'',ch.country||''].filter(Boolean).join(' · '),art:'',avatar:big(ch.logo),hero:{value:PK.peak,label:'Peak viewers',note:pk==='30d'?'last 30 days':'last 7 days'},
+   stats:[{label:'Average viewers',value:PK.avg,f:'short'},{label:'Hours watched',value:PK.hw,f:'short'},PK.hours?{label:'Hours live',value:hmTxt(PK.hours)}:null,P.all&&P.all.peak?{label:'All-time peak',value:P.all.peak,f:'short'}:null].filter(Boolean),
+   days:(ch.days||[]).slice().sort((a,b)=>a.day<b.day?-1:1).slice(-14).filter(z=>z.peak).map(z=>({label:dshort(z.day),value:z.peak})),
+   badge:bi>=0?badge(D.board[bi],bi,'peak','peak viewers'):{line:'Peak viewers',name:ch.name,scope:pk==='30d'?'Last 30 days':'Last 7 days',value:PK.peak,metric:'watching at once',avatar:big(ch.logo),plat:ch.platform}},
+   text:`${ch.name}: peak ${fmt(PK.peak)} in the ${pk==='30d'?'last 30 days':'last 7 days'}, ${fmt(PK.hw)} hours watched.`}}
+ if(type==='now'||type==='chart'){const B=brd('peak');
+  return {designs:type==='chart'?['curve','peak','tiles','report']:['peak','tiles','bars','curve','board','split','report'],file:(CAT||SEC||(GL?'global':'india'))+'-'+type,
+   data:{...base,hero:{value:K.peak_today,label:'Peak viewers',note:'last 24 hours',at:K.peak_today_at?'at '+ctm(K.peak_today_at,{hour:'numeric',minute:'2-digit'})+' '+CZ.lb+(K.peak_lead?' · led by '+K.peak_lead.name:''):''},
+    stats:kStats,items:B.map(b=>chItem(b,'peak')),itemsTitle:'Top channels',metric:'peak viewers',series:(D.series||[]).filter(p=>p[1]>0),days:dayBars,
+    split:plat,splitTitle:'Watching now by platform',splitLabel:'watching now',splitF:'short'},
+   text:`${sc}: peak ${full(K.peak_today)} watching at once today, ${full(K.hw_today)} hours watched.`}}
+ if(type==='live'){const L=liveList().slice(0,12);
+  return {designs:['board','bars','peak','split'],file:'top-live',data:{...base,kicker:'Live now',title:'Top live streams '+(GL?'worldwide':'in India'),
+   hero:{value:L.reduce((a,s)=>a+(s.viewers||0),0),label:'Top '+L.length+' streams together',note:'watching now'},stats:kStats,
+   items:L.map(s=>({name:s.name,value:s.viewers,img:big(s.logo),plat:s.platform,sub:[s.game,NAMES[s.platform]].filter(Boolean).join(' · ')})),itemsTitle:'Top live streams',metric:'watching now',
+   split:plat,splitTitle:'Watching now by platform',splitLabel:'watching now',splitF:'short'},
+   text:`Top live streams ${WHERE} right now: ${L.slice(0,3).map((s,i)=>`${i+1}. ${s.name} ${fmt(s.viewers)}`).join(' | ')}.`}}
+ if(type==='pb'){const L=[...new Map([...(D.board||[]),...(D.live||[])].filter(x=>x.pb).map(x=>[x.sid,x])).values()].sort((a,b)=>Math.max(b.peak||0,b.viewers||0)-Math.max(a.peak||0,a.viewers||0)).slice(0,10);if(!L.length)return null;
+  const pbB=s=>({line:'New personal best',name:s.name,scope:[s.game,NAMES[s.platform],today].filter(Boolean).join(' · '),value:Math.max(s.peak||0,s.viewers||0),metric:'peak viewers · best before '+fmt(s.was),avatar:big(s.logo),plat:s.platform});
+  return {designs:['badge','board','bars'],variants:L.slice(1,4).map((s,i)=>({id:'pb'+(i+2),name:s.name,design:'badge',data:{badge:pbB(s)}})),file:'personal-bests',
+   data:{...base,kicker:'Personal bests',title:'New personal bests today',items:L.map(s=>({name:s.name,value:Math.max(s.peak||0,s.viewers||0),img:big(s.logo),plat:s.platform,sub:'best before '+fmt(s.was)})),
+    itemsTitle:'New personal bests',metric:'peak viewers',badge:pbB(L[0])},text:`New personal bests ${WHERE} today: ${L.slice(0,3).map(s=>`${s.name} ${fmt(Math.max(s.peak||0,s.viewers||0))}`).join(' | ')}.`}}
+ if(type==='cats'){const R=(D.categories||[]).filter(g=>g.game!=='Other').sort((a,b)=>b.viewers-a.viewers).slice(0,12);
+  return {designs:['board','bars','split','report'],file:'categories',data:{...base,kicker:'Live now',title:(SEC?SECNAME[SEC]:'Games')+' live now',sub:where+' · watching now',
+   items:R.map(g=>({name:g.game,value:g.viewers,img:g.art,sq:1,sub:`${g.streams} live · top: ${g.top}`})),itemsTitle:(SEC?SECNAME[SEC]:'Games')+' live now',metric:'watching now',
+   split:R.map(g=>({name:g.game,value:g.viewers})),splitTitle:'Share of watching now',splitLabel:'watching now',splitF:'short'},
+   text:`${SEC?SECNAME[SEC]:'Games'} live now ${WHERE}: ${R.slice(0,3).map((g,i)=>`${i+1}. ${g.game} ${fmt(g.viewers)}`).join(' | ')}.`}}
+ if(type==='tours'){const R=(D.tournaments||[]).slice(0,12);if(!R.length)return null;
+  return {designs:['board','bars','peak','report'],file:'esports-live',data:{...base,kicker:'Esports',title:'Esports live now',sub:where+' · official streams and co-streams together',
+   hero:{value:R[0].viewers,label:R[0].name,note:'watching now'},items:R.map(t=>({name:t.name,value:t.viewers,img:t.art,sq:1,sub:`${t.game} · ${t.streams} streams`})),itemsTitle:'Esports live now',metric:'watching now'},
+   text:`Esports live now ${WHERE}: ${R.slice(0,3).map((t,i)=>`${i+1}. ${t.name} ${fmt(t.viewers)}`).join(' | ')}.`}}
+ if(type==='sections'){const R=(D.sections||[]).filter(z=>z.viewers).slice(0,10);
+  return {designs:['split','board','bars'],file:'sections',data:{...base,kicker:'Live now',title:'What people are watching',sub:where+' · by section, live now',
+   items:R.map(z=>({name:z.name,value:z.viewers,img:(z.top&&z.top[0]||{}).logo?big(z.top[0].logo):'/caticon/'+z.key+'.svg',sub:`${z.channels} live · top: ${(z.top&&z.top[0]||{}).name||''}`})),itemsTitle:'By section',metric:'watching now',
+   split:R.slice(0,6).map(z=>({name:z.name,value:z.viewers})),splitTitle:'What people are watching',splitLabel:'watching now',splitF:'short'},
+   text:`What ${GL?'the world':'India'} is watching live right now: ${R.slice(0,3).map((z,i)=>`${i+1}. ${z.name} ${fmt(z.viewers)}`).join(' | ')}.`}}
+ if(type==='hist'){const R=(D.history||[]).slice().sort((a,b)=>b.peak-a.peak).slice(0,10);if(!R.length)return null;
+  return {designs:['bars','board','report'],file:'history',data:{...base,kicker:'Till date',title:(D.history_game||CATNAME)+' events',sub:'Peak viewers, official streams and co-streams together',
+   items:R.map(h=>({name:h.name,value:h.peak,sub:h.date||h.day||''})),itemsTitle:(D.history_game||CATNAME)+' events',metric:'peak viewers'},text:`${D.history_game||CATNAME} viewership till date.`}}
+ const lab={hw:'hours watched',peak:'peak viewers',avg:'average viewers'}[sort],B=boardList().slice(0,12);if(!B.length)return null;
+ return {designs:['board','bars','badge','report'],variants:B.slice(1,3).map((b,i)=>({id:'rank'+(i+2),name:'#'+(i+2)+' '+b.name,design:'badge',data:{badge:badge(b,i+1,sort,lab)}})),file:'top-streamers',
+  data:{...base,kicker:'Top streamers',date:PERB[per],title:'Top streamers '+(GL?'worldwide':'in India'),sub:sc+' · by '+lab,items:B.map(b=>chItem(b,sort)),itemsTitle:'Top streamers',itemsSub:sc+' · '+PERB[per],metric:lab,badge:badge(B[0],0,sort,lab),
+   takeaways:B.slice(0,4).map((b,i)=>({head:`#${i+1} ${b.name}`,body:`${fmt(b[sort])} ${lab}${sort!=='peak'?' · peak '+fmt(b.peak):''}${b.game?' · '+b.game:''}`}))},
+  text:`Top streamers ${WHERE}, ${PERB[per]} by ${lab}: ${B.slice(0,3).map((b,i)=>`${i+1}. ${b.name}`).join(' | ')}.`}}
+async function openShare(type){if(!D)return;
+ if(window.SK&&!openShare.classic){let st=null;try{st=dashStudio(type)}catch(e){console.log('studio',e)}
+  if(st){const cl=async()=>{const[c0]=await card(type);return await new Promise(r=>{try{c0.toBlob(r,'image/png')}catch(e){r(null)}})};
+   SK.open({...st,title:st.data.title,text:st.text+' '+PAGEURL+' @letsgrowesports',extra:[{id:'classic',name:'Classic',blob:cl}]});return}}
+ try{await document.fonts.ready}catch(e){}const mi=document.getElementById('mimg');mi.removeAttribute('src');mi.alt='Making the image...';cur=null;setT('mhint','');document.getElementById('modal').classList.add('on');
  const name=`${CAT||SEC||(GL?'global':'india')}-${type}.png`,done=(b,text)=>{cur={blob:b,name,text};mi.src=URL.createObjectURL(b)};
  let [c,text]=await card(type);try{c.toBlob(b=>done(b,text),'image/png')}catch(e){LOGOS=false;[c,text]=await card(type);LOGOS=true;c.toBlob(b=>done(b,text),'image/png')}}
 document.querySelectorAll('[data-share]').forEach(b=>b.onclick=()=>openShare(b.dataset.share));
@@ -742,7 +806,7 @@ async function loadLive(){if(!D||document.hidden)return;try{const r=await fetch(
 load();setInterval(load,30000);setInterval(loadLive,2000);
 setInterval(()=>{if(!D)return;updLabel();
  document.querySelectorAll('.ev .v[data-ns]').forEach(e=>{if(e.dataset.ns)e.textContent=cdTxt(+e.dataset.ns)})},1000);
-</script></body></html>"""
+</script>__SK__</body></html>"""
 
 
 def build_html(cat: str = "", cat_name: str = "", region: str = "in", sec: str = "") -> str:
@@ -771,7 +835,7 @@ def build_html(cat: str = "", cat_name: str = "", region: str = "in", sec: str =
                   '.evt{position:absolute;left:0;right:0;bottom:0;padding:22px 14px 12px;background:linear-gradient(transparent,rgba(0,0,0,.85));display:flex;flex-direction:column}'
                   '.evt b{font:700 24px "Barlow Condensed",sans-serif;letter-spacing:.04em}.evt span{font-size:14px;color:#e6e6ee}'
                   '@media(max-width:640px){.evb{aspect-ratio:16/9}}</style>')
-    return (PAGE.replace("__G6__", "true" if __import__("tracker").scene.gta6_on() else "false").replace("__EVBANNER__", banner).replace("__QS__", qs).replace("__PANEL_JS__", PANEL_JS).replace("__PANEL_CSS__", PANEL_CSS).replace("__TITLE__", html.escape(title)).replace("__DESC__", html.escape(desc))
+    return (PAGE.replace("__SK__", sharekit.TAG).replace("__G6__", "true" if __import__("tracker").scene.gta6_on() else "false").replace("__EVBANNER__", banner).replace("__QS__", qs).replace("__PANEL_JS__", PANEL_JS).replace("__PANEL_CSS__", PANEL_CSS).replace("__TITLE__", html.escape(title)).replace("__DESC__", html.escape(desc))
                 .replace("__CATNAME__", json.dumps(cat_name)).replace("__CAT__", json.dumps(cat))
                 .replace("__SEC__", json.dumps(sec)).replace("__REGION__", json.dumps(region))
                 .replace("__SECTIONS__", json.dumps(scene.SECTIONS)).replace("__ALLG__", json.dumps([{"game": g, "slug": scene.slug(g)} for g, _ in scene.GAMES if scene.shown(g)])).replace("__TOPICS__", json.dumps(__import__("tracker.ytextra", fromlist=["x"]).CATEGORIES)).replace("__HOME__", home)

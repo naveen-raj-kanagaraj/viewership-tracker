@@ -124,7 +124,7 @@ def _headers(resp):
         secs = 15
     if request.method != "GET" or resp.status_code >= 400 or request.args.get("auth") == "1":
         secs = None                       # POSTs, signed-in (auth=1), personal and error responses are never cached
-    if request.path.startswith(("/elogo/", "/tlogo/", "/pimg/", "/tmark/", "/gameart/", "/pmgc/logo/", "/brand/", "/imgp")):
+    if request.path.startswith(("/elogo/", "/tlogo/", "/pimg/", "/tmark/", "/gameart/", "/pmgc/logo/", "/brand/", "/imgp", "/sk.js")):
         return resp
     swr = min(600, max(30, secs * 10)) if secs else 0      # an expired copy is shown at once while a fresh one loads
     resp.headers["Cache-Control"] = f"public, max-age={secs}, s-maxage={secs}, stale-while-revalidate={swr}" if secs else "no-store"
@@ -611,6 +611,8 @@ def _health() -> dict:
         "lifetime_videos": __import__("tracker.deep", fromlist=["x"]).LIFE,
         "platform_probe": store.kv_get("plat_probe"),
         "tiktok": __import__("tracker.tiktok", fromlist=["x"]).status(),
+        "liquipedia": {w: v for w, v in __import__("tracker.liquipedia", fromlist=["x"]).STATUS.items()
+                       if w in ("crossfire", "deltaforce") or v.get("error")},
         "tour_fix": store.kv_get("scene_fix_tours_28nov_c") or store.kv_get("scene_fix_tours_err"),   # one-time tournament clean-up   # channels whose every past video is in   # the last weekly / monthly data zip: size, parts, result   # the last daily CSV to the owner's Telegram bot: file and result
         "busy_threads": busy[:40],
         "recent": [f"{time.strftime('%H:%M:%S', time.gmtime(t))}Z {s}" for t, s in list(sys.stdout.lines)[-40:]]
@@ -963,6 +965,15 @@ def categories_page():
     from tracker import catpage
     region = "in" if request.path.startswith("/india") else "global"
     return _memo(f"/categories:{region}", 300, lambda: catpage.build_html(region), "text/html")
+
+
+@app.route("/sk.js")
+def sharekit_js():
+    """The share studio used by every page's SHARE button (tracker/sharekit.js)."""
+    from tracker import sharekit
+    r = Response(sharekit.JS, mimetype="text/javascript")
+    r.headers["Cache-Control"] = "public, max-age=31536000, immutable" if request.args.get("v") == sharekit.VERSION else "public, max-age=300"
+    return r
 
 
 @app.route("/china")

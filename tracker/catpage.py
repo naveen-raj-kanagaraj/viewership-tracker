@@ -4,7 +4,7 @@ watched; trending first. Data: /api/cats."""
 import html
 import json
 
-from tracker import eventpage, scene
+from tracker import eventpage, scene, sharekit
 
 PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Top categories __WHERE__ | __BRAND__ (beta)</title>
@@ -142,20 +142,38 @@ async function makeCard(){const ST=FMT==='story',W=1080,H=ST?1920:1350,c=documen
  x.fillStyle='#8d8ca3';x.font='24px "Barlow Condensed",sans-serif';x.fillText(((location.hostname.endsWith('letsgrowesports.com')?location.host:'live.letsgrowesports.com')+location.pathname).replace(/^www\./,'')+'  ·  '+new Date().toLocaleString(CZ.loc,{timeZone:CZ.tz,day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})+' '+CZ.lb,72,H-(ST?200:34));
  return new Promise(r=>c.toBlob(r,'image/png'))}
 async function openCard(){try{await document.fonts.ready}catch(e){}BLOB=await makeCard();document.getElementById('mimg').src=URL.createObjectURL(BLOB);document.getElementById('modal').style.display='flex'}
-document.querySelectorAll('.shb').forEach(b=>b.onclick=()=>{if(!J)return;KIND=b.dataset.k;openCard()});
+// share studio (/sk.js): the same list in every design to pick from; the old card stays as Classic (owner, 29 Nov)
+function catStudio(k){const T0=k==='tr',QQ=document.getElementById('cq').value.trim().toLowerCase(),where=REGION==='in'?'India':'Worldwide';
+ const L=(T0?J.rows.filter(r=>r.game!=='Other'&&r.change!=null&&(J.trending.includes(r.game)||r.change>0)).sort((a,b)=>(J.trending.includes(b.game)-J.trending.includes(a.game))||b.change-a.change)
+  :J.rows.filter(r=>r.game!=='Other'&&(!SEC||r.section===SEC)&&(!QQ||r.game.toLowerCase().includes(QQ))).sort((a,b)=>(b.viewers||0)-(a.viewers||0))).slice(0,12);if(!L.length)return null;
+ const pct=v=>(v>=0?'+':'')+Math.round(v).toLocaleString('en-IN')+'%',tot=J.rows.reduce((a,r)=>a+(r.viewers||0),0);
+ const items=L.map(r=>({name:r.game,value:T0?Math.max(0,r.change):r.viewers,label:T0?pct(r.change):undefined,img:r.art,sq:1,
+  sub:T0?full(r.viewers)+' watching now':`${full(r.streams)} live${r.change!=null?' · '+pct(r.change)+' in 24h':''}`}));
+ const title=T0?'Trending categories':'Top categories'+(SEC?' · '+(SECN[SEC]||SEC):'');
+ return {designs:T0?['board','bars','report']:['board','bars','split','tiles','report'],file:T0?'trending-categories':'top-categories',
+  data:{kicker:T0?'Trending':'Live now',date:new Date().toLocaleDateString(CZ.loc,{timeZone:CZ.tz,day:'numeric',month:'short'}),title,sub:where+' · '+(T0?'biggest rise against 24 hours ago':'watching now'),
+   loc:CZ.loc,tz:CZ,path:location.pathname,items,itemsTitle:title,itemsSub:where,metric:T0?'rise in 24 hours':'watching now',
+   hero:T0?null:{value:tot,label:'Watching now',note:'every category'},stats:[{label:'Categories live',value:J.rows.filter(r=>r.viewers>0).length},{label:'Live streams',value:J.rows.reduce((a,r)=>a+(r.streams||0),0),f:'short'},{label:'Top category',value:L[0].game}],
+   split:T0?[]:L.slice(0,5).map(r=>({name:r.game,value:r.viewers})).concat([{name:'Everything else',value:Math.max(0,tot-L.slice(0,5).reduce((a,r)=>a+r.viewers,0)),c:'#4a4a63'}]),splitTotal:tot,
+   splitTitle:'Share of watching now',splitLabel:'watching now',splitF:'short'},
+  text:(T0?'Trending categories':'Top categories')+` ${REGION==='in'?'in India':'worldwide'}: `+L.slice(0,3).map((r,i)=>`${i+1}. ${r.game} ${T0?pct(r.change):full(r.viewers)}`).join(' | ')}}
+document.querySelectorAll('.shb').forEach(b=>b.onclick=()=>{if(!J)return;KIND=b.dataset.k;
+ if(window.SK){const st=catStudio(KIND);if(st){const k=KIND;SK.open({...st,title:st.data.title,text:st.text+' '+location.href+' @letsgrowesports',
+  extra:[{id:'classic',name:'Classic',blob:async f=>{const kf=FMT,kk=KIND;FMT=f==='story'?'story':'post';KIND=k;try{return await makeCard()}finally{FMT=kf;KIND=kk}}}]});return}}
+ openCard()});
 document.getElementById('mfmt').onclick=e=>{const b=e.target.closest('button');if(!b)return;FMT=b.dataset.f;document.querySelectorAll('#mfmt button').forEach(z=>z.classList.toggle('on',z===b));openCard()};
 document.getElementById('mclose').onclick=()=>document.getElementById('modal').style.display='none';
 document.getElementById('mdl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(BLOB);a.download='categories.png';a.click()};
 document.getElementById('mshare').onclick=async()=>{const f=new File([BLOB],'categories.png',{type:'image/png'}),t=(KIND==='tr'?'Trending categories':'Top categories')+(REGION==='in'?' in India':'')+' right now '+location.href+' @letsgrowesports';
  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],text:t});return}catch(e){}}document.getElementById('mdl').click()};
 load();setInterval(()=>{if(!document.hidden)load()},60000);
-</script></body></html>"""
+</script>__SK__</body></html>"""
 
 
 def build_html(region: str = "global") -> str:
     region = "in" if region == "in" else "global"
     rp = "/india" if region == "in" else "/global"
-    return (PAGE.replace("__G6__", "true" if __import__("tracker").scene.gta6_on() else "false").replace("__BRAND__", html.escape(eventpage.BRAND)).replace("__RPJ__", json.dumps(rp))
+    return (PAGE.replace("__SK__", sharekit.TAG).replace("__G6__", "true" if __import__("tracker").scene.gta6_on() else "false").replace("__BRAND__", html.escape(eventpage.BRAND)).replace("__RPJ__", json.dumps(rp))
             .replace("__REGION__", json.dumps(region)).replace("__SECN__", json.dumps(scene.SECTION_NAMES))
             .replace("__HOME__", rp).replace("__RP__", rp)
             .replace("__WHERECAP__", "INDIA" if region == "in" else "WORLDWIDE")

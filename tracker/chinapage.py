@@ -3,7 +3,7 @@ to track China as well"; he picked a separate China section). The numbers are ea
 not viewers, so they stay on this page and are never added to a viewer total. Data: /api/china (tracker/china.py)."""
 import html
 
-from tracker import eventpage
+from tracker import eventpage, sharekit
 
 PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>China live: Huya and Douyu | __BRAND__ (beta)</title>
@@ -121,14 +121,27 @@ async function makeCard(){const W=1080,H=1350,c=document.createElement('canvas')
  x.fillStyle='#8d8ca3';x.font='22px "Barlow",sans-serif';x.fillText('Scores are each platform\'s own popularity number, not viewers.',72,H-74);
  x.font='24px "Barlow Condensed",sans-serif';x.fillText(((location.hostname.endsWith('letsgrowesports.com')?location.host:'live.letsgrowesports.com')+location.pathname).replace(/^www\./,'')+'  ·  '+new Date().toLocaleString(CZ.loc,{timeZone:CZ.tz,day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})+' '+CZ.lb,72,H-36);
  return new Promise(r=>c.toBlob(r,'image/png'))}
-document.querySelectorAll('.shb').forEach(b=>b.onclick=async()=>{if(!J)return;KIND=b.dataset.k;try{await document.fonts.ready}catch(e){}BLOB=await makeCard();document.getElementById('mimg').src=URL.createObjectURL(BLOB);document.getElementById('modal').style.display='flex'});
+// share studio (/sk.js): every design to pick from, the old card as Classic (owner, 29 Nov)
+function chinaStudio(k){const G=k==='games',E=k==='es'&&J.esports.length,L=(G?J.games:E?J.esports:J.rooms).slice(0,12);if(!L.length)return null;
+ const ttl=G?'Top games in China':E?'Esports in China':'Top rooms in China',now=new Date().toLocaleDateString('en-US',{timeZone:'America/Chicago',day:'numeric',month:'short'});
+ const items=G?L.map(g=>({name:g.name,value:g.huya+g.douyu,f:'short',img:g.art,sq:1,sub:(g.zh?g.zh+' · ':'')+full(g.rooms)+' rooms'}))
+  :L.map(r=>({name:r.name,value:r.score,f:'short',img:r.logo,plat:r.p,sub:[PN[r.p],r.game||r.game_zh,KN[r.kind]||''].filter(Boolean).join(' · ')}));
+ const P=J.platforms.filter(p=>p.ok);
+ return {designs:['board','bars','split','report'],file:'china-'+k,data:{kicker:'China live',date:now,title:ttl,sub:'Huya + Douyu · each platform\'s popularity score, not viewers',
+   loc:'en-US',tz:{tz:'America/Chicago',lb:'CT'},path:location.pathname,items,itemsTitle:ttl,itemsSub:'Huya + Douyu · popularity score, not viewers',metric:'popularity score',
+   split:P.map(p=>({name:p.name,key:p.p,value:p.score})),splitTitle:'Popularity score by platform',splitLabel:'popularity score',splitF:'short',
+   takeaways:L.slice(0,4).map((r,i)=>({head:`#${i+1} ${r.name}`,body:G?`Huya ${full(r.huya)} · Douyu ${full(r.douyu)}`:`${PN[r.p]} score ${full(r.score)}${r.game?' · '+r.game:''}`}))},
+  text:'Live in China right now (Huya + Douyu, popularity scores) '}}
+document.querySelectorAll('.shb').forEach(b=>b.onclick=async()=>{if(!J)return;KIND=b.dataset.k;
+ if(window.SK){const st=chinaStudio(KIND);if(st){const k=KIND;SK.open({...st,title:st.data.title,text:st.text+location.href+' @letsgrowesports',
+  extra:[{id:'classic',name:'Classic',blob:async()=>{const kk=KIND;KIND=k;try{return await makeCard()}finally{KIND=kk}}}]});return}}try{await document.fonts.ready}catch(e){}BLOB=await makeCard();document.getElementById('mimg').src=URL.createObjectURL(BLOB);document.getElementById('modal').style.display='flex'});
 document.getElementById('mclose').onclick=()=>document.getElementById('modal').style.display='none';
 document.getElementById('mdl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(BLOB);a.download='china-live.png';a.click()};
 document.getElementById('mshare').onclick=async()=>{const f=new File([BLOB],'china-live.png',{type:'image/png'}),t='Live in China right now (Huya + Douyu) '+location.href+' @letsgrowesports';
  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],text:t});return}catch(e){}}document.getElementById('mdl').click()};
 load();setInterval(()=>{if(!document.hidden)load()},60000);
-</script></body></html>"""
+</script>__SK__</body></html>"""
 
 
 def build_html() -> str:
-    return PAGE.replace("__BRAND__", html.escape(eventpage.BRAND))
+    return PAGE.replace("__BRAND__", html.escape(eventpage.BRAND)).replace("__SK__", sharekit.TAG)

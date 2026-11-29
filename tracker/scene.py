@@ -942,12 +942,24 @@ def _lp_matchers():
         tag = t["name"].split()[0] if t["name"].split() else ""
         if re.fullmatch(r"[A-Z0-9]{3,8}", tag) and not tag.isdigit():
             ph.append((_norm(tag), 1))
-        m.append((t, ph, set(nm.split()) - {"2025", "2026", "2027"}))
+        first = (nm.split() or [""])[0]       # a brand of its own ('Battlin', 'JioBLAST'): named alone in co-stream titles
+        brand = first if len(first) >= 6 and first.isalpha() and first not in _LP_GENERIC | _NOT_BRAND else ""
+        m.append((t, ph, set(nm.split()) - {"2025", "2026", "2027"}, brand))
     _LPM.update(ts=liquipedia._CACHE["ts"], m=m, games={liquipedia.WIKIS[w][0] for w in liquipedia.WIKIS} | {"BGMI"})
     _tour_cached.cache_clear()
     return m
 
 
+# Common words that start tournament names but say nothing about which one ('Nation Clash', 'Night Shift', 'Elite ...')
+_NOT_BRAND = {"nation", "national", "nations", "global", "world", "worlds", "super", "royal", "battle", "battles",
+              "legend", "legends", "kings", "champion", "champions", "arena", "street", "mobile", "online", "community",
+              "rising", "stars", "power", "ultimate", "winter", "summer", "spring", "autumn", "college", "campus", "school",
+              "university", "indian", "gaming", "esports", "showdown", "masters", "premier", "regional", "national",
+              "elite", "night", "battlegrounds", "fortnite", "valorant", "counter", "rocket", "honor", "clash", "shadow",
+              "gamers", "creator", "creators", "streamer", "streamers", "invitational", "weekly", "monthly", "daily"}
+# Words of a tournament broadcast, for a title that names a tournament by its brand alone ('Battlin Grand Finals Day-3')
+_EVENT_WORDS = re.compile(r" (grand )?finals? | semi | semis | semifinals? | playoffs? | day \d+ | d\d | week \d+ | qualifiers? | "
+                          r"league | stage | round | match(es)? | watch ?party | watchparty | wp | live ")
 _LP_GENERIC = {"major", "minor", "finals", "final", "global", "season", "split", "stage", "cup", "league", "series",
                "championship", "championships", "open", "masters", "s1", "s2", "s3", "s4", "qualifier", "qualifiers",
                "playoffs", "group", "world", "pro", "the", "of", "and", "spring", "summer", "fall", "winter", "week",
@@ -958,14 +970,17 @@ def _lp_match(title: str, game: str):
     from tracker import liquipedia
     nt = _norm(title)
     best, bs = None, 0
-    for t, ph, toks in _lp_matchers():
+    for t, ph, toks, brand in _lp_matchers():
         if not liquipedia.game_ok(t, game):
             continue
         w = max((w for p_, w in ph if p_ in nt), default=0)
         if not w and game and game != "Other":      # co-streams name it loosely ("SEMI FINAL MAJOR OSAKA"): two of
             hit = {k for k in toks if f" {k} " in nt}     # its words, one of them its own (not "major", "finals" ...)
-            if len(hit) >= 2 and hit - _LP_GENERIC:
-                w = 2
+            own = {k for k in hit - _LP_GENERIC if len(k) >= 3 and not k.isdigit()}   # a number is nobody's own word:
+            if len(hit) >= 2 and own:                     # 'PUBG MOBILE GLOBAL OPEN Season 2' is not 'Battlin Open
+                w = 2                                     # Track 2' (29 Nov)
+            elif brand and f" {brand} " in nt and _EVENT_WORDS.search(nt):
+                w = 2                                     # 'Battlin Grand Finals Day-3 - WATCHPARTY' (owner, 29 Nov)
         if not w:
             continue
         if w < 4 and not _region_ok(t["name"] + " " + (t.get("full") or ""), nt):

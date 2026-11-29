@@ -562,7 +562,7 @@ def build_html(key: str = None, live: bool = False, style: str = None) -> str:
                 .replace("__PWB__", _hero(key) + _pmgc_banner(key) + _winners(key) + ("" if (_ended(key) or not _preset(key).get("predict")) else (PWC if _pw_closed() else PWB) if predict_open() else (PWR if os.getenv("PREDICT_SPLIT", "1") == "1" else "")))
                 .replace("__EHCSS__", EHERO_CSS if _preset(key).get("hero") else "")
                 .replace("__BRAND__", html.escape(BRAND)).replace("__BRANDURL__", html.escape(BRAND_URL, quote=True))
-                .replace("__SITEURL__", SITE_URL))
+                .replace("__SITEURL__", SITE_URL).replace("__SK__", __import__("tracker.sharekit", fromlist=["x"]).TAG))
 
 CROWD = r"""<style>
 .cw{margin-top:12px}.cw .sub{color:var(--muted);font-size:12px;margin-top:2px}
@@ -1240,10 +1240,40 @@ function toStory(c,hist){const SC=c.width/1080,W=1080,H=1350,SH=1920,OY=284,s=do
  x.drawImage(c,0,(H-STRAP_H)*SC,W*SC,STRAP_H*SC,0,SH-STRAP_H,W,STRAP_H);return s}
 function opaque(c){const x=c.getContext('2d');x.save();x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='destination-over';x.fillStyle='#0b0b12';x.fillRect(0,0,c.width,c.height);x.restore();return c}   // no see-through pixels: apps show them white
 let cur=null;
-async function openShare(type,vid){
- LAST=[type,vid];
+// share studio (/sk.js): the tracker's own card for this button stays as Classic; the studio adds the peak poster,
+// the viewer line, watch party bars and leaderboard, the official / watch party split, number tiles, a report, and a
+// watch party's rank as an achievement card (owner, 29 Nov)
+let SKSER=null;
+async function trkStudio(type,vid){
+ const LB=D.last_broadcast||{},off=isOff(),wpp=wpByPeak(),RG=RGN(),loc=TITLE&&/india|bgmi/i.test(TITLE+' '+(D.platform_names||[]).join(''))?'en-IN':'en-US';
+ if(!SKSER||Date.now()-SKSER.t>120000)try{const x2=await fetch('series?t='+Math.floor(Date.now()/60000),{cache:'no-store'}).then(r=>r.json());SKSER={t:Date.now(),s:x2.series_all||[]}}catch(e){SKSER={t:Date.now(),s:[]}}
+ const ser=(SKSER.s.length?SKSER.s:(D.tail||[])).filter(p=>!LB.start||p[0]>=LB.start-600).map(p=>[p[0],p[1]]);
+ const S=(off?LB.streams||[]:D.live||[]).filter(inReg),nowT=S.reduce((a,z)=>a+(z.viewers||0),0),sp=LB.split||{};
+ const big=u=>String(u||'').replace(/=s\d+-/,'=s800-');
+ const useS=type==='streams'&&S.length,items=(useS?S.map(z=>({name:z.channel,value:z.viewers,img:big(z.logo),plat:z.platform,sub:z.kind})):wpp.map(w=>({name:w.channel,value:w.peak,img:big(w.logo),plat:w.platform,sub:'watch party'}))).filter(i=>i.value>0);
+ const j=type==='streamer'?Math.max(0,wpp.findIndex(w=>hasVid(w,vid))):0,w=wpp[j];
+ const hwP=(D.platforms||[]).filter(p=>p.hw>0);
+ const data={kicker:D.official_live?'Live now':'Tournament',date:LB.date||'',title:TITLE+(RG?' '+RG:''),sub:[PLATS(),LB.when].filter(Boolean).join(' · '),loc,tz:{tz:'Asia/Kolkata',lb:'IST'},path:location.pathname,
+  hero:{value:D.official_live&&type==='streams'?nowT:(LB.peak||D.peak),label:D.official_live&&type==='streams'?'Watching now':'Peak viewers',note:'official + watch parties',at:LB.peak_when?'at '+LB.peak_when+(LB.day?', '+LB.day:''):''},
+  stats:[{label:'Average viewers',value:LB.avg||D.avg,f:'short'},D.peak_official?{label:'Official at peak',value:sp.official||D.peak_official,f:'short'}:null,D.peak_watch?{label:'Watch parties at peak',value:sp.watch||D.peak_watch,f:'short'}:null,
+   hwP.length?{label:'Hours watched',value:hwP.reduce((a,p)=>a+p.hw,0),f:'short'}:null].filter(Boolean),
+  items,itemsTitle:useS?(off?'Biggest streams':'Live streams'):'Watch party leaders',metric:useS?'viewers':'peak viewers',
+  series:ser,days:(D.days||[]).map(z=>({label:z.day.replace(/^\w+ /,''),value:z.peak})),
+  split:(sp.official||sp.watch)?[{name:'Official streams',value:sp.official||0,c:'#ff8a3d'},{name:'Watch parties',value:sp.watch||0,c:'#b6f23a'},sp.community?{name:'Community',value:sp.community,c:'#4cc9f0'}:null].filter(z=>z&&z.value>0)
+   :hwP.map(p=>({name:p.name,key:p.platform,value:p.hw})),splitTitle:(sp.official||sp.watch)?'Who people watched':'Hours watched by platform',splitLabel:(sp.official||sp.watch)?'at the peak':'hours watched',splitF:(sp.official||sp.watch)?'full':'short',
+  badge:w?{rank:j+1,line:'Watch party',name:w.channel,scope:TITLE+(LB.date?' · '+LB.date:''),value:w.peak,metric:'peak viewers',avatar:big(w.logo),plat:w.platform}:null};
+ const designs=type==='streamer'?['badge','peak','bars','board','report']:type==='board'||type==='battle'?['bars','board','badge','peak','report']:type==='split'?['split','peak','tiles','curve','report']:['peak','curve','bars','board','split','tiles','report','badge'];
+ return {data,designs,file:TITLE+'-'+type,title:TITLE};
+}
+async function openShare(type,vid,Q){
+ if(!Q&&window.SK&&type!=='history'){LAST=[type,vid];try{const st=await trkStudio(type,vid);let first=null;
+   const cl=async f=>{if(f!=='story'&&first)return first;const r=await openShare(type,vid,{fmt:f==='story'?'story':'post'});if(f!=='story')first=r.blob;return r.blob};
+   const r0=await openShare(type,vid,{fmt:'post'});first=r0.blob;
+   SK.open({...st,text:r0.text+' '+URLX+' @letsgrowesports',extra:[{id:'classic',name:'Classic',blob:cl}]});return}catch(e){console.log('studio',e)}}
+ const KEEPF=FMT;if(Q&&Q.fmt)FMT=Q.fmt;let BLOBR=null;const BLOBP=new Promise(r=>{BLOBR=r});
+ if(!Q)LAST=[type,vid];
  try{await Promise.all([document.fonts.ready,window.lgeReady?lgeReady():0])}catch(e){}
- const mi=document.getElementById('mimg');mi.removeAttribute('src');mi.alt='Making the image...';cur=null;document.getElementById('modal').classList.add('on');
+ if(!Q){const mi=document.getElementById('mimg');mi.removeAttribute('src');mi.alt='Making the image...';cur=null;document.getElementById('modal').classList.add('on')}
  const big=u=>String(u||'').replace(/=s\d+-/,'=s800-');let av=null;avs={};
  if(type==='streams'){const S=(isOff()?(D.last_broadcast||{}).streams||[]:D.live||[]).filter(inReg).slice(0,FMT==='story'?15:10);
   const ims=await Promise.all(S.map(s=>loadImg(big(s.logo))));S.forEach((s,k)=>{if(ims[k])avs[s.vid]=ims[k]});
@@ -1254,10 +1284,11 @@ async function openShare(type,vid){
   const ims=await Promise.all(list.slice(0,16).map(l=>loadImg(big(l.logo))));list.slice(0,16).forEach((l,k)=>{if(ims[k]){avs[l.vid]=ims[k];if(l.name)avs[l.name]=ims[k]}});
   if(me&&type!=='board')av=avs[me.vid]||await loadImg(big(me.logo||logoOf(me.channel)))}
  const mk=a=>{const c0=opaque(card(type,vid,a));return FMT==='story'&&c0.height<c0.width*1.5?opaque(toStory(c0,type==='history')):c0};
- let c=mk(av);const done=(b,ext)=>{cur={blob:b,name:`${TITLE.toLowerCase().replace(/[^a-z0-9]+/g,'-')}-${type}${FMT==='story'?'-story':''}.${ext||'png'}`};document.getElementById('mimg').src=URL.createObjectURL(b)};
+ let c=mk(av);const done=(b,ext)=>{BLOBR(b);if(Q)return;cur={blob:b,name:`${TITLE.toLowerCase().replace(/[^a-z0-9]+/g,'-')}-${type}${FMT==='story'?'-story':''}.${ext||'png'}`};document.getElementById('mimg').src=URL.createObjectURL(b)};
  // X re-compresses images over 5 MB hard: keep the PNG if it's under 4.5 MB, else a near-lossless JPEG
  const enc=cv=>cv.toBlob(b=>{if(b&&b.size<=4.5e6)done(b,'png');else cv.toBlob(j=>done(j,'jpg'),'image/jpeg',.95)},'image/png');
  try{enc(c)}catch(e){avs={};c=mk(null);enc(c)}
+ FMT=KEEPF;
  const wp=D.wp||[],i=wp.findIndex(w=>w.vid===vid);
  const dpk=wp.slice().sort((a,b)=>b.peak-a.peak),today=(D.days||[]).slice(-1)[0]||{},nowT=(D.live||[]).reduce((a,s)=>a+s.viewers,0);
  const LB=D.last_broadcast||{},wpp=wpByPeak(),RG=RGN(),RGS=RG?' '+RG:'';let text;
@@ -1273,6 +1304,7 @@ async function openShare(type,vid){
  else if(type==='battle'){const w=wpp[0]||{};text=`${TITLE} watch party battle${RGS} (${LB.date||''}): ${wpp.slice(0,3).map((x,j)=>`${j+1}. ${x.channel} ${fmt(x.peak)}`).join(' | ')}.`}
  else text=`${TITLE} peaked at ${full(LB.peak||D.peak)} concurrent viewers on ${PLATS()} on ${LB.date||'the day'} (${LB.peak_when||''})${D.official_live?`, ${full((D.live||[]).reduce((a,s)=>a+s.viewers,0))} watching right now`:''}.`;
  text+=' Live tracker:';
+ if(Q)return {blob:await BLOBP,text};
  document.getElementById('mt').textContent=type==='streamer'?'Share your rank':'Share';
  window._xurl='https://x.com/intent/post?text='+encodeURIComponent(text+' '+URLX+' via @letsgrowesports');
  document.getElementById('modal').classList.add('on');cur&&(cur.text=text);window._shareText=text;
@@ -1365,7 +1397,7 @@ boot();
  let ref='';try{ref=document.referrer?new URL(document.referrer).hostname:''}catch(e){}
  const hit=()=>{if(document.hidden||!LIVE)return;try{fetch('hit',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({sid,ref,w:window.innerWidth,p:location.pathname})}).catch(()=>{})}catch(e){}};
  hit();setInterval(hit,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)hit()})})();
-</script></body></html>
+</script>__SK__</body></html>
 """
 
 

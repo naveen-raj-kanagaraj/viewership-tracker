@@ -49,7 +49,8 @@ WIKIS = {
     "crossfire": ("CrossFire", ["crossfire", "crossfire hd", "crossfire: legends", "crossfire mobile"]),   # owner, 29 Nov
     "deltaforce": ("Delta Force", ["delta force", "delta force: hawk ops"]),
 }
-_BGMI = re.compile(r"\b(bgmi|bgis|bmps|bmsd|bmic|bmoc|battlegrounds mobile india)\b", re.I)
+_BGMI = re.compile(r"\b(bgmi|bgis|bmps|bmsd|bmic|bmoc|battlin|battlegrounds mobile india)\b", re.I)   # Battlin: KRAFTON's
+                                                                                                   # BGMI platform
 _MON = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
 _LOCK = threading.Lock()
 
@@ -106,6 +107,10 @@ def parse(wiki: str, text: str) -> list:
     return out
 
 
+STATUS = {}      # each wiki's last read (health page): tournaments found, or why not (29 Nov: are CrossFire and Delta
+                 # Force read at all?)
+
+
 def fetch_once(only=None) -> int:
     """Read every wiki's tournament list (one page every GAP seconds), or just the wikis in `only` (a game added to
     WIKIS is read at the next start, not up to 6 hours later). Keeps the last good list of a wiki that fails."""
@@ -121,10 +126,13 @@ def fetch_once(only=None) -> int:
             if r.status_code == 200 and "*" in r.text:
                 by_wiki[wiki] = parse(wiki, r.text)
                 n += 1
+                STATUS[wiki] = {"ts": int(time.time()), "tours": len(by_wiki[wiki])}
             else:
                 print(f"Liquipedia {wiki}: HTTP {r.status_code}")
+                STATUS[wiki] = {"ts": int(time.time()), "error": f"HTTP {r.status_code}", "bytes": len(r.text or "")}
         except Exception as e:
             print(f"Liquipedia {wiki}: {str(e)[:100]}")
+            STATUS[wiki] = {"ts": int(time.time()), "error": str(e)[:100]}
         time.sleep(GAP)
     tours = [t for w in by_wiki.values() for t in w]
     if tours:
@@ -168,6 +176,9 @@ def tours() -> list:
             allt = [dict(t) for t in have.get("tours") or []]
             fix = _dates_by_hand()
             for t in allt:                 # dates Liquipedia's list leaves out, given by hand (tracker/live/tour_dates.json)
+                if t.get("wiki") == "pubgmobile" and t.get("game") == "PUBG Mobile" and \
+                        (_BGMI.search(t["name"]) or _BGMI.search(t.get("full") or "")):
+                    t["game"] = "BGMI"         # read before a BGMI name was known (Battlin, 29 Nov)
                 d = fix.get(t["name"]) or fix.get(t.get("page", ""))
                 if d and not t.get("start"):
                     t["start"], t["end"] = d[0], (d[1] if len(d) > 1 else d[0])

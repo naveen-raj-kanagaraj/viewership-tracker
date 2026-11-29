@@ -2217,6 +2217,9 @@ def poll(ev: dict, now: int = None) -> dict:
             (ev["key"], now - RECHECK_MIN * 60))]
     vids = ev.get("videos", []) + pr.get("videos_extra", [])
     recent = [r for r in recent if not platforms.is_other(r["vid"])]   # Kick/Twitch are re-checked by discover()
+    recent = [r for r in recent if not taken_off(ev["key"], r) and r["vid"] not in ev.get("excluded", [])
+              and (r.get("channel_id") or "-") not in ev.get("excluded", [])]   # taken off by hand: not carried over
+                                                     # either (29 Nov: a PMGO stream stayed on Battlin after its exclude)
     if pr.get("verify"):                         # a title changed, or the owner left it out: not carried over
         recent = [r for r in recent if r["vid"] in official_now or relevant(ev, r)]
     if mode != "full":
