@@ -1,6 +1,7 @@
 """Logs for the tracked event: a spreadsheet export (any time) and an automatic summary after each broadcast day."""
 import io
 import os
+import threading
 import time
 from datetime import datetime
 
@@ -278,8 +279,25 @@ def check(ev: dict):
     if not lb or st.get("official_live") or time.time() - lb["end"] < QUIET_MIN * 60 or lb["end"] - lb["start"] < 600:
         return
     flag = f"ev_daylog:{ev['key']}:{lb['start']}"
-    if store.kv_get(flag):
+    if store.kv_get(flag) or ev["key"] in _DAYLOG:
         return
+    _DAYLOG.add(ev["key"])          # the log in its own thread: PMGC's full stats took longer than the minute loop could
+    threading.Thread(target=_daylog, args=(ev, lb, flag), daemon=True, name=f"daylog-{ev['key']}").start()   # wait
+
+
+_DAYLOG = set()
+
+
+def _daylog(ev: dict, lb: dict, flag: str):
+    try:
+        _daylog_write(ev, lb, flag)
+    except Exception as e:
+        print(f"Event log {ev.get('key')}: {str(e)[:150]}", flush=True)
+    finally:
+        _DAYLOG.discard(ev["key"])
+
+
+def _daylog_write(ev: dict, lb: dict, flag: str):
     st = events.stats(ev["key"])                 # the log itself: fresh numbers, once per broadcast day
     lb = st.get("last_broadcast") or lb
     store.kv_set(flag, True)
