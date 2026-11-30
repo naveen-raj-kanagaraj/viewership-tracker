@@ -26,12 +26,17 @@ screenshots unless a page can't be read as text. Don't change any code: only `ov
 
 ## Steps
 
+Access: the site shows full rankings and channel data only to signed-in people. The review's browser isn't signed in;
+it gets the full answers by adding `auth=1` to every API address, from the owner's own network (trusted automatically
+for 7 days each time the owner uses the site signed in: auth.trusted). If the lists still come back empty or `locked`,
+the owner hasn't used the site from this network for a week: say so in the notification (open the site signed in once).
+
 1. Repo: `/home/claude/viewership-tracker` (clone `naveen-raj-kanagaraj/viewership-tracker` if missing), `git pull`.
    Read `overrides.json`: `reviewed` holds the date each channel was last checked.
 2. Site data, in the built-in browser on `https://live.letsgrowesports.com` (one `javascript_exec` per platform):
-   `/api/topch?platform=twitch&metric=peak_7d&country=IN&limit=100`, the same for `kick`, and for `youtube` both
+   `/api/topch?platform=twitch&metric=peak_7d&country=IN&limit=100&auth=1`, the same for `kick`, and for `youtube` both
    `metric=peak_7d` and `metric=views_7d&category=Gaming`. For each row not reviewed in 14 days, fetch
-   `/api/channel?sid=<sid>` and keep only: name, title, `india_why`, `profile` (followers, bio, links, gone),
+   `/api/channel?sid=<sid>&auth=1` and keep only: name, title, `india_why`, `profile` (followers, bio, links, gone),
    `periods['30d']` (peak, avg, hours, games), and the row's category / game. Return compact JSON.
 3. Decide from that data:
    - followers known and the bot test fails, or `profile.gone` -> block.
