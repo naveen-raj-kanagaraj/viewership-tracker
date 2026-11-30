@@ -15,7 +15,7 @@ ranks.compute()
 auth.ENABLED = True
 cl = web.app.test_client()
 U = "/api/topch?platform=twitch&metric=peak_7d&country=IN&limit=100&auth=1"
-HOME, CAFE = {"CF-Connecting-IP": "203.0.113.7"}, {"CF-Connecting-IP": "198.51.100.9"}
+HOME, CAFE = {"CF-Connecting-IP": "81.2.69.160"}, {"CF-Connecting-IP": "93.184.216.34"}
 assert cl.get(U, headers=HOME).json.get("locked")                         # nobody trusted yet: the visitor answer
 # the owner uses the site signed in from home: home is trusted for a week
 auth.user = lambda: {"email": "owner@x.com", "name": "O", "picture": "", "weekly": 0}
@@ -30,15 +30,21 @@ assert cl.get(U, headers=CAFE).json.get("locked")                          # ano
 assert cl.get(U.replace("&auth=1", ""), headers=HOME).json.get("locked")   # without auth=1: the cached visitor view
 # IPv6: the /64 counts, the device part changes
 auth.user = lambda: {"email": "owner@x.com", "name": "O", "picture": "", "weekly": 0}
-cl.get("/auth/me", headers={"CF-Connecting-IP": "2001:db8:1:2:aaaa::1"})
+cl.get("/auth/me", headers={"CF-Connecting-IP": "2a01:4f8:1:2:aaaa::1"})
 auth.user = lambda: None
-assert not cl.get(U, headers={"CF-Connecting-IP": "2001:db8:1:2:bbbb::9"}).json.get("locked")
-assert cl.get(U, headers={"CF-Connecting-IP": "2001:db8:1:3::9"}).json.get("locked")
+assert not cl.get(U, headers={"CF-Connecting-IP": "2a01:4f8:1:2:bbbb::9"}).json.get("locked")
+assert cl.get(U, headers={"CF-Connecting-IP": "2a01:4f8:1:3::9"}).json.get("locked")
 # a visitor who isn't the owner never adds a network; trust ends after TRUST_DAYS
 auth.user = lambda: {"email": "fan@x.com", "name": "F", "picture": "", "weekly": 0}
 cl.get("/auth/me", headers=CAFE)
 auth.user = lambda: None
 assert cl.get(U, headers=CAFE).json.get("locked")
-v = store.kv_get("trusted_nets"); v["203.0.113.7"] = time.time() - 1; store.kv_set("trusted_nets", v); auth._TR["at"] = 0
+v = store.kv_get("trusted_nets"); v["81.2.69.160"] = time.time() - 1; store.kv_set("trusted_nets", v); auth._TR["at"] = 0
 assert cl.get(U, headers=HOME).json.get("locked")
 print("TRUST NET OK")
+# the server itself and local networks are never trusted (internal requests have no Cloudflare header)
+auth.user = lambda: {"email": "owner@x.com", "name": "O", "picture": "", "weekly": 0}
+cl.get("/auth/me"); cl.get("/auth/me", headers={"CF-Connecting-IP": "192.168.1.5"})
+auth.user = lambda: None
+assert cl.get(U).json.get("locked") and cl.get(U, headers={"CF-Connecting-IP": "192.168.1.5"}).json.get("locked")
+print("TRUST NET LOCAL OK")
