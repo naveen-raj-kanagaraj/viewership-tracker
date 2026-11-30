@@ -21,8 +21,7 @@ day = datetime.fromtimestamp(now, events.REPORT_TZ).strftime("%Y-%m-%d")
 c.execute("INSERT INTO sc_channels (sid, platform, name, india, country) VALUES ('yt:UCsnax','youtube','Snax Gaming',1,'IN')")
 c.executemany("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", [(day, "yt:UCsnax", "PUBG Mobile", 241055, 0, 300, 600000),
                                                                (day, "yt:UCsnax", "GTA 6", 20000, 0, 60, 10000)])
-c.execute("INSERT INTO ev_streams (event, vid, channel, channel_id, title, kind) VALUES ('pmgc','HRab','Snax Gaming','UCsnax','WP','watch party')")
-c.executemany("INSERT INTO ev_fine VALUES (?,?,?,?)", [("pmgc", int(now) - 60, "HRab", 287238), ("pmgc", int(now) - 30, "HRab", 250000)])
+c.execute("INSERT INTO ev_streams (event, vid, channel, channel_id, title, kind, peak, peak_at) VALUES ('pmgc','HRab','Snax Gaming','UCsnax','WP','watch party',287238,?)", (now - 60,))
 c.commit()
 assert events.backfill_scene_peaks(days=1) == 1
 pk = dict(c.execute("SELECT game, peak FROM sc_daily WHERE sid='yt:UCsnax' AND day=?", (day,)).fetchall())
