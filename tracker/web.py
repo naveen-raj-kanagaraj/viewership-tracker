@@ -646,6 +646,9 @@ def _health() -> dict:
         "liquipedia": {w: v for w, v in __import__("tracker.liquipedia", fromlist=["x"]).STATUS.items()
                        if w in ("crossfire", "deltaforce") or v.get("error")},
         "tour_fix": store.kv_get("scene_fix_tours_28nov_c") or store.kv_get("scene_fix_tours_err"),   # one-time tournament clean-up   # channels whose every past video is in   # the last weekly / monthly data zip: size, parts, result   # the last daily CSV to the owner's Telegram bot: file and result
+        "on_air": [{"event": k, "vid": v, "channel": x.get("channel"), "title": (x.get("title") or "")[:80]}   # what
+                   for k, d in list(__import__("tracker.events", fromlist=["x"])._LIVE.items())      # holds the
+                   for v, x in list(d.items()) if x.get("kind") == "official"][:10],                 # auto-update
         "busy_threads": busy[:40],
         "recent": [f"{time.strftime('%H:%M:%S', time.gmtime(t))}Z {s}" for t, s in list(sys.stdout.lines)[-40:]]
                   if isinstance(sys.stdout, _Tee) else [],
