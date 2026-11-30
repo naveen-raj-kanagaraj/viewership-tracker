@@ -88,6 +88,9 @@ REPORT_TZ = ZoneInfo(os.getenv("EVENT_TZ", "Asia/Kolkata"))
 LIVE_FILTER = "EgJAAQ%253D%253D"     # YouTube search filter: live now
 WATCH_PARTY = re.compile(r"watch\s*-?\s*party|co-?\s*stream|watch\s*-?\s*along|reaction|reacting|live\s+react", re.I)
 
+# PUBG India Cup titles (owner, 30 Nov: 'PUBG PIC Finals Watchparty', 'PIC GRAND FINALS WATCHPARTY' were missed)
+PIC_RX = (r"\bpic ?(20)?26\b|\bpubg india (cup|challenge)\b|\bpubg pic\b|\bpic\b.{0,20}\b(grand )?finals?\b|"
+          r"\bpic\b.{0,30}\bwatch ?(party|along)\b|\bwatch ?(party|along)\b.{0,30}\bpic\b")
 PRESETS = {
     "bmsd": {
         "name": "BMSD 2026",
@@ -144,7 +147,14 @@ PRESETS = {
         "game": "PUBG: Battlegrounds",
         "auto": True,                           # created on startup; tracking began Day 2 (13 Nov 2026)
         "official_channels": ["UCugG6-k5QGbq_iDEPAnG4NQ"],   # KRAFTON INDIA ESPORTS: Hindi, English and map streams
-        "allowed": [],                          # no watch parties listed yet: only the official broadcast counts
+        "allowed": [],
+        # Owner, 30 Nov: watch parties were missed. Every non-official stream carrying PIC is a watch party, on YouTube,
+        # Kick or Twitch (the site-wide scan finds the Kick / Twitch ones), and titles say 'PUBG PIC Finals Watchparty',
+        # 'PIC GRAND FINALS WATCHPARTY' as often as 'PIC 2026'.
+        "all_watch": True,
+        "scene_match": PIC_RX,
+        "title_rx": PIC_RX,                     # titles count by this pattern too (whole words: 'EPIC FINAL' isn't PIC)
+        "always_check": ["@RakaZoneGaming", "@MortaLyt", "UCSQ7hHnWkDMyDBEp-h1Pqbg"],   # 8bit Binks69
         "next_start": None,
         "match": ["pic 2026", "pic26", "pubg india cup"],
         "queries": ["PIC 2026", "PUBG India Cup", "PUBG India Cup 2026"],
@@ -660,7 +670,7 @@ def relevant(ev: dict, s: dict) -> bool:
         return False                             # a replay, highlights, or last year's edition re-streamed
     text = f"{s.get('title', '')} {s.get('channel', '')}".lower()
     terms = set(ev["match"]) | {m.lower() for m in PRESETS.get(ev.get("key", ""), {}).get("match", [])}   # preset edits apply to existing events
-    if any(m in text for m in terms):
+    if any(m in text for m in terms) or (pr.get("title_rx") and re.search(pr["title_rx"], s.get("title") or "", re.I)):
         if pr.get("verify") and not _official_s(ev, s):
             why = wp_check(ev, s) or chat_says_no(ev, s)
             if why:
