@@ -18,7 +18,7 @@ import threading
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor, wait
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import quote_plus
 from zoneinfo import ZoneInfo
 
@@ -1488,6 +1488,7 @@ def fast_tick(ev: dict, now: float = None) -> dict:
     for r in rows:
         if r["viewers"] > 0:
             hist.setdefault(r["vid"], deque(maxlen=5400)).append((int(now), r["viewers"]))
+    _feed_scene(rows)
     tick = (int(now), total, len(rows), by["official"], by["watch party"], by["community"])
     _MEMT.setdefault(key, deque(maxlen=400)).append(tick)        # the live page reads this: never waits on the database
     _MEMROWS[key] = (now, [dict(r) for r in rows])
@@ -2560,6 +2561,76 @@ def stream_series(key: str, vids: list, t0: float, t1: float, limit: int = 600) 
 
 
 _DAYS = {}
+
+
+def _who(r) -> str:
+    """The site channel id of a tracked stream: kick:/twitch: streams are their channel; a YouTube one its channel."""
+    v = str(r.get("vid") or "")
+    if v.startswith(("kick:", "twitch:")):
+        return v
+    cid = str(r.get("channel_id") or "")
+    return "yt:" + cid if cid.startswith("UC") else ""
+
+
+def _feed_scene(rows):
+    """The tournament tracker reads its streams every 2 seconds; the site's daily peaks and rankings take those readings
+    too (owner, 29 Nov: Snax's Gauntlet Day 2 watch party peaked at 287,238 here while the rankings had 241,055 from
+    the slower site-wide scan). A channel's streams at the same moment are added up."""
+    try:
+        from tracker import scene
+        per = {}
+        for r in rows:
+            sid = _who(r)
+            if sid and r.get("viewers", 0) > 0:
+                per[sid] = per.get(sid, 0) + int(r["viewers"])
+        for sid, v in per.items():
+            scene._fast_seen(sid, v)
+    except Exception as e:
+        print(f"Event peaks to scene: {str(e)[:100]}")
+
+
+def backfill_scene_peaks(days: int = 14) -> int:
+    """Once: raise the site's daily peaks (sc_daily) to the tournament tracker's 2-second peaks for the last `days` IST
+    days, where the tracker saw more. The row raised is that channel's biggest-audience row of the day. Returns rows
+    raised. Kept in kv 'ev_scene_peaks_v1' so it runs once."""
+    from tracker import scene
+    if store.kv_get("ev_scene_peaks_v1"):
+        return 0
+    n = 0
+    today = datetime.now(REPORT_TZ).date()
+    with store.reading():
+        c = _db()
+        keys = [r[0] for r in c.execute("SELECT DISTINCT event FROM ev_streams")]
+        meta = {(r[0], r[1]): r[2] for r in c.execute("SELECT event, vid, channel_id FROM ev_streams")}
+    for i in range(days, -1, -1):
+        date = (today - timedelta(days=i)).strftime("%Y-%m-%d")
+        d0 = datetime.strptime(date, "%Y-%m-%d").replace(tzinfo=REPORT_TZ).timestamp()
+        best = {}                                 # sid -> (peak, ts)
+        for key in keys:
+            with store.reading():
+                c = _db()
+                table = "ev_fine" if c.execute("SELECT 1 FROM ev_fine WHERE event=? AND ts BETWEEN ? AND ? LIMIT 1",
+                                               (key, d0, d0 + 86400)).fetchone() else "ev_samples"
+                got = c.execute(f"SELECT vid, MAX(viewers), ts FROM {table} WHERE event=? AND ts BETWEEN ? AND ? AND viewers>0 "
+                                f"GROUP BY vid", (key, d0, d0 + 86400)).fetchall()
+            for vid, pk, ts in got:
+                sid = _who({"vid": vid, "channel_id": meta.get((key, vid), "")})
+                if sid and pk and pk > best.get(sid, (0, 0))[0]:
+                    best[sid] = (int(pk), int(ts))
+            time.sleep(0.05)
+        if not best:
+            continue
+        with store._lock:
+            c = scene._db()
+            for sid, (pk, ts) in best.items():
+                r = c.execute("SELECT game, peak FROM sc_daily WHERE day=? AND sid=? ORDER BY hw DESC", (date, sid)).fetchall()
+                if r and pk > max(x[1] or 0 for x in r):
+                    c.execute("UPDATE sc_daily SET peak=?, peak_at=? WHERE day=? AND sid=? AND game=?", (pk, ts, date, sid, r[0][0]))
+                    n += 1
+            c.commit()
+    store.kv_set("ev_scene_peaks_v1", int(time.time()))
+    print(f"Event peaks to scene: {n} daily peaks raised to the tracker's 2-second readings")
+    return n
 
 
 def day_streams(key: str, date: str) -> dict:

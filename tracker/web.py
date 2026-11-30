@@ -535,7 +535,7 @@ def api_tour():
 class _Tee:
     """Keeps the last warning lines the tracker prints (slow locks, slow scans, failures) for the health page."""
     PAT = ("Slow write lock", "Scan took", "WAL checkpoint", "failed", "Traceback", "Error", "repair", "Slow page build: ",
-           "Ranks", "Profiles", "Twitch", "Rankings warm", "Live ranks", "Slow compare")
+           "Ranks", "Profiles", "Twitch", "Rankings warm", "Live ranks", "Slow compare", "Event peaks")
 
     def __init__(self, out):
         self.out, self.lines = out, __import__("collections").deque(maxlen=120)
