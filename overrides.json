@@ -115,7 +115,11 @@
   "yt:UC8av6fOAlatKRJWq9rTdtkA": "People & Blogs",
   "yt:UCmgKVM_O9tLA1w4rFVaGyig": "People & Blogs",
   "yt:UC9zh516XCUhN1EVIdblTXXQ": "People & Blogs",
-  "yt:UCk0oFjuGfJBLypWEY5kh4yw": "Gaming"
+  "yt:UCk0oFjuGfJBLypWEY5kh4yw": "Gaming",
+  "yt:UCVoWv3BvweqVBsDr0HYGcvA": "Education",
+  "yt:UCCW6WdKJfqFUfoio0Lr0iHw": "Education",
+  "yt:UCB_RAechvtcNpWWyDP269SQ": "Education",
+  "yt:UCHtotjpc0-410ejn-pDJ30A": "Education"
  },
  "reviewed": {
   "twitch:sazof36": "2026-11-24",
@@ -270,7 +274,11 @@
   "kick:timeburnergg": "2026-11-29",
   "yt:UCSslzCYfi-PA6q1atGYUqSg": "2026-11-29",
   "twitch:studywithvandu1220": "2026-11-29",
-  "twitch:oneandonlyveduu": "2026-11-29"
+  "twitch:oneandonlyveduu": "2026-11-29",
+  "yt:UCVoWv3BvweqVBsDr0HYGcvA": "2026-11-30",
+  "yt:UCCW6WdKJfqFUfoio0Lr0iHw": "2026-11-30",
+  "yt:UCB_RAechvtcNpWWyDP269SQ": "2026-11-30",
+  "yt:UCHtotjpc0-410ejn-pDJ30A": "2026-11-30"
  },
  "notes": {
   "twitch:sazof36": "634 followers, 17,184 peak: viewbots",
@@ -425,6 +433,10 @@
   "kick:timeburnergg": "Not Indian (checked for PMGC 2026, live list)",
   "yt:UCSslzCYfi-PA6q1atGYUqSg": "Not Indian (checked for PMGC 2026, live list)",
   "twitch:studywithvandu1220": "Bigg Boss restream (671 peak, 15 chat messages) on a 'study with' channel",
-  "twitch:oneandonlyveduu": "Bigg Boss restream: 4 viewers to 258 on a 'watchparty' of the TV show"
+  "twitch:oneandonlyveduu": "Bigg Boss restream: 4 viewers to 258 on a 'watchparty' of the TV show",
+  "yt:UCVoWv3BvweqVBsDr0HYGcvA": "Karol SEBI Registered IITian: live stock / options trading, not gaming (owner, 30 Nov)",
+  "yt:UCCW6WdKJfqFUfoio0Lr0iHw": "TRADING CAFE INDIA: live market trading",
+  "yt:UCB_RAechvtcNpWWyDP269SQ": "Forex Insights: live forex trading",
+  "yt:UCHtotjpc0-410ejn-pDJ30A": "Simpy Gupta Live Trading: live market trading"
  }
 }
