@@ -95,4 +95,20 @@ events._DAYS.clear()
 day = events.day_streams(K, D)
 assert "P.K. GAMER" in {x["channel"] for x in day["watch"]} and "P.K. GAMER" not in {x["channel"] for x in day["official"]}
 assert any(j["event"] == K and j["day"] == D and j["done"] for j in scanfix.jobs_status())
+# the whole event's watch parties on the main page (owner: 'i still couldnt see them': Day 1's s8ul_sid was only under
+# 'By day'), with their logos and titles
+t1 = int(datetime(2026, 11, 29, 19, 0, tzinfo=events.REPORT_TZ).timestamp())
+for i in range(0, 600, 2):
+    c.execute("INSERT INTO ev_ticks VALUES (?,?,?,?,?,?,?)", (K, t1 + i, 12000, 1, 12000, 0, 0))
+c.commit()
+store.kv_set("fix_titles_v1", None)
+scanfix.run_once()
+assert c.execute("SELECT title FROM ev_streams WHERE event=? AND vid='kick:mrzgoku'", (K,)).fetchone()[0].startswith("PIC 2026 - GRAND FINALS")
+from tracker import eventpage
+pg = eventpage._build(events.get(K))
+wa = {w["channel"]: w for w in pg["wp_all"]}
+assert {"RakaZone Gaming", "s8ul_sid", "mrzgoku"} <= set(wa), list(wa)
+assert wa["s8ul_sid"]["day"] == "Sat 28 Nov" and wa["s8ul_sid"]["logo"] == "https://files.kick.com/s8ul.webp", wa["s8ul_sid"]
+assert wa["s8ul_sid"]["peak"] == 4000 and wa["RakaZone Gaming"]["logo"] == "https://yt3.ggpht.com/raka"
+assert all(w["channel"] != "KRAFTON" for w in pg["wp_all"])
 print("PIC WATCH OK")
