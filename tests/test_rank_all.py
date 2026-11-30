@@ -16,9 +16,14 @@ t = ranks.top("all", "peak_7d")
 assert [r["name"] for r in t["rows"]] == ["B", "C", "A"] and {r["platform"] for r in t["rows"]} == {"youtube", "twitch", "kick"}, t["rows"]
 assert [r["name"] for r in ranks.top("all", "peak_7d", game="GTA 6")["rows"]] == ["B", "A"]
 ind = ranks.top("all", "peak_7d", country="IN")["rows"]
+# worldwide places are off (owner, 29 Nov: the site doesn't track the whole world); with WORLD_RANKS=1 they come back
+assert "world_rank" not in ind[0] and [r["name"] for r in ind] == ["C", "A"]
+ranks.WORLD_RANKS = True
+ind = ranks.top("all", "peak_7d", country="IN")["rows"]
 assert [r["name"] for r in ind] == ["C", "A"] and [r["world_rank"] for r in ind] == [2, 3], ind      # India cards show the place worldwide
 assert [r["world_rank"] for r in ranks.top("all", "peak_7d", country="IN", game="GTA 6")["rows"]] == [2]
 assert "world_rank" not in ranks.top("all", "peak_7d")["rows"][0]
+ranks.WORLD_RANKS = False
 j = web.app.test_client().get("/api/topch?platform=all&metric=peak_7d").json
 assert j["platform"] == "all" and j["total"] == 3, j
 c.execute("INSERT INTO sc_channels (sid, platform, name, india) VALUES ('kick:d','kick','Dino Prasad',1)")

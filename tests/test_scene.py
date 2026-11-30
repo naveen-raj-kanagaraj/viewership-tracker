@@ -521,7 +521,10 @@ with store._lock:
     cc.execute("UPDATE sc_channels SET topic='Gaming', country='IN' WHERE sid IN ('yt:UCaman','yt:UCtg','yt:UCffindia000000000000000')")
     cc.commit()
 assert rk.compute() > 0
+assert {r["scope"] for r in rk.for_channel("yt:UCaman")} <= {"country", "game"}    # worldwide places off (WORLD_RANKS)
+rk.WORLD_RANKS = True
 mine = {(r["metric"], r["scope"]): (r["rank"], r["of"]) for r in rk.for_channel("yt:UCaman")}
+rk.WORLD_RANKS = False
 assert mine[("size", "world")][0] == 2 and mine[("size", "country")] == mine[("size", "world")] and mine[("size", "category")][0] == 2, mine
 tp = c.get("/api/topch?platform=youtube&metric=size&country=IN&category=Gaming").get_json()
 assert [r["sid"] for r in tp["rows"][:3]] == ["yt:UCtg", "yt:UCaman", "yt:UCffindia000000000000000"], tp["rows"][:3]
@@ -592,6 +595,8 @@ assert c.get("/api/topch?platform=youtube&metric=views").get_json()["rows"][0]["
 ho = c.get("/api/home?region=global&topic=People%20%26%20Blogs").get_json()
 assert [x["sid"] for x in ho["channels_today"]][0] == "yt:UCaman" and ho["channels"] and ho["topics"] == yx.CATEGORIES
 from tracker import badge as bg
+assert all(o["s"] == "country" or o["s"] == "game" for o in bg.options("yt:UCaman"))    # worldwide / category places off
+rk.WORLD_RANKS = True                                     # with them on (WORLD_RANKS=1): every place
 bo = bg.options("yt:UCaman")
 assert bo and bo[0]["rank"] == 1 and all(o["of"] >= 10 for o in bo), bo
 F11 = "yt:UCfill" + "%018d" % 11
@@ -601,6 +606,7 @@ assert sv.startswith("<svg") and "#1" in sv and "People &amp; Blogs" in sv and "
 assert c.get("/badge/bad.svg").status_code == 404 and c.get(f"/api/badges?sid={F11}").get_json()
 assert "badges()" in c.get(f"/global/ch/{F11}").data.decode()
 print("BADGES OK")
+rk.WORLD_RANKS = False
 # owner-only visitors page, site-wide visit ping, India redirect script, intraday views, lookup follows channels
 os.environ.pop("ADMIN_KEY", None)
 assert c.get("/admin/visitors").status_code == 404
