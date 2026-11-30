@@ -151,6 +151,8 @@ def _net() -> str:
         a = ipaddress.ip_address(ip.strip())
     except ValueError:
         return ""
+    if a.is_loopback or a.is_private or a.is_link_local:
+        return ""                             # the server itself / a local network: never trusted (only public ones)
     return str(ipaddress.ip_network(f"{a}/64", strict=False)) if a.version == 6 else str(a)
 
 
