@@ -1662,7 +1662,27 @@ def classify(category: str, title: str) -> str:
             if g == "GTA 6" and _G6NOT.search(t) and not _G6PLAY.search(t):   # talking about it, not playing it
                 return "GTA V" if re.search(r"\bgta ?(v|5)\b|\brp\b|roleplay|soul ?city", t) else "Other"
             return g
+    if _SPORT_LEAGUE.search(t) and (_EVT.search(re.sub(r"[|•·:\[\]()🔴⚽🏀🏈#!]+", " | ", title or ""))
+                                    or re.search(r"\b(gegen|contra|contre)\b|\b\d{1,2} ?[-–] ?\d{1,2}\b", t)) \
+            and not (_SPORT_GAME.search(t) and not _SPORT_FAKE.search(t)):
+        return "Sports"                  # a real match named in the title ('Buffalo vs Ball State LIVE | NCAA College
+                                            # Football', 'FC Porto x Sporting | Liga Portugal | Simulação eFootball'):
+                                            # football / basketball, not a game, whatever YouTube's label says (owner,
+                                            # 30 Nov: PRS SOUL sat in India's YouTube Gaming top 10)
     return "Other"
+
+
+# Leagues and sports a match title names. Only used when no game matched: "EA FC 26 | Arsenal vs City | Premier League"
+# stays EA Sports FC.
+_SPORT_LEAGUE = re.compile(r"\b(ncaa[fbm]?|college (football|basketball)|nfl|nba|nhl|mlb|wnba|premier league|epl|"
+                           r"bundesliga|la ?liga|serie a|ligue 1|liga portugal|s[uü]per l[iı]g|champions league|"
+                           r"europa league|conference league|uefa|mls|libertadores|brasileir[aã]o|eredivisie|"
+                           r"football|soccer|futbol|f[uú]tbol|futebol|basketball|baseball|ice hockey|kabaddi|rugby)\b")
+# Sports video games played as games ('NBA 2K26 MyCareer | Lakers vs Celtics') stay games, unless the stream passes a
+# simulation off as the real match ('HIGHLIGHTS & GOALS | Bundesliga 2026 | eFootball PES 21').
+_SPORT_GAME = re.compile(r"\b(nba ?2k\d*|madden|mlb the show|nhl ?2\d|wwe ?2k\d*|fc ?2[4-9]|pes ?(20)?\d\d|efootball)\b")
+_SPORT_FAKE = re.compile(r"simula|sim[uü]lasyon|highlights?|resumo|melhores momentos|[oö]zet|full match|live (f?hd|stream)\b|"
+                         r"\blive score|scoreboard")
 
 
 ALWAYS = {"kick": ["skyesports", "cegc", "rntxrohit", "jonathangaming", "kaashplays", "regaltos", "neyoo_gaming", "rakazone", "tbone_gaming", "eaglegaming"]}   # Indian Kick channels: tracked (and Indian) even if the seed list was edited
