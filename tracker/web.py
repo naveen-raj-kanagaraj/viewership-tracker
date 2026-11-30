@@ -556,6 +556,21 @@ if not isinstance(sys.stdout, _Tee):
     sys.stdout = _Tee(sys.stdout)
 
 
+def _twitch_sample() -> list:
+    """The stored profile of the biggest Twitch channels in India's rankings (public numbers): is the follower count in?"""
+    from tracker import ranks
+    with ranks._lock:
+        top = sorted((r for r in ranks._R["rows"].values() if r["platform"] == "twitch" and r.get("country") == "IN"),
+                     key=lambda r: -(r.get("peak_7d") or 0))[:6]
+    out = []
+    with store.reading():
+        for r in top:
+            p = store.conn().execute("SELECT followers, btype, checked, COALESCE(gone,0) FROM ch_profile WHERE sid=?", (r["sid"],)).fetchone()
+            out.append({"sid": r["sid"], "peak_7d": r.get("peak_7d"), "followers": p[0] if p else "no row", "type": p[1] if p else None,
+                        "checked_min_ago": round((time.time() - (p[2] or 0)) / 60) if p else None, "gone": p[3] if p else None})
+    return out
+
+
 def _twitch_login_state() -> dict:
     """Is the owner's Twitch login connected, and how many Twitch channels have a follower count (the viewbot test)."""
     try:
@@ -566,7 +581,7 @@ def _twitch_login_state() -> dict:
                                            "WHERE sid LIKE 'twitch:%'").fetchone()
         from tracker import profiles
         return {"connected": bool((u or {}).get("refresh")), "device": _TWDEV.get("status"), "profiles": n or 0,
-                "with_followers": f or 0, "with_type": t or 0, "reader": profiles.STATUS}
+                "with_followers": f or 0, "with_type": t or 0, "reader": profiles.STATUS, "sample": _twitch_sample()}
     except Exception as e:
         return {"error": str(e)[:80]}
 
