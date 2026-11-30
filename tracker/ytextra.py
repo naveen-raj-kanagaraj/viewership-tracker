@@ -2476,10 +2476,30 @@ def _block(sid: str):
 _CB = {}                                                        # sid -> (time, block)
 
 
+_CB_BUSY = set()
+
+
+def _cb_refresh(s):
+    try:
+        _CB[s] = (time.time(), _block(s))
+    except Exception as e:
+        print(f"Compare {s}: {str(e)[:150]}")
+    finally:
+        _CB_BUSY.discard(s)
+
+
 def blocks(sids: list) -> list:
-    """Blocks of up to four channels, read in parallel and kept 2 minutes (20 s while the video history loads)."""
+    """Blocks of up to four channels, read in parallel. A block up to 30 minutes old is answered at once and read
+    again in the background after 2 minutes (20 s while the video history loads); owner, 29 Nov: "compare channels
+    takes a lot of time to load"."""
     from concurrent.futures import ThreadPoolExecutor
-    todo = [s for s in sids if not (_CB.get(s) and time.time() - _CB[s][0] < (20 if (_CB[s][1] or {}).get("loading") else 120))]
+    now = time.time()
+    for s in sids:                                            # old but usable: answer now, refresh behind
+        hit = _CB.get(s)
+        if hit and hit[1] and now - hit[0] < 1800 and now - hit[0] >= (20 if hit[1].get("loading") else 120) and s not in _CB_BUSY:
+            _CB_BUSY.add(s)
+            threading.Thread(target=_cb_refresh, args=(s,), daemon=True).start()
+    todo = [s for s in sids if not (_CB.get(s) and (_CB[s][1] and now - _CB[s][0] < 1800 or now - _CB[s][0] < 120))]
 
     def one(s):
         try:
@@ -2491,7 +2511,7 @@ def blocks(sids: list) -> list:
         with ThreadPoolExecutor(max_workers=min(4, len(todo))) as ex:
             for s, b in ex.map(one, todo):
                 _CB[s] = (time.time(), b)
-    for s in [s for s, v in list(_CB.items()) if time.time() - v[0] > 600]:
+    for s in [s for s, v in list(_CB.items()) if time.time() - v[0] > 3600]:
         _CB.pop(s, None)
     return [(_CB.get(s) or (0, None))[1] for s in sids]
 

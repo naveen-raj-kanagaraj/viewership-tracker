@@ -772,3 +772,30 @@ def top_range(platform: str, base: str, country: str, category: str, d0: str, d1
             "games": games, "history_from": _R.get("first_day"),
             "rows": [{**r, "rank": i + 1, "now": _now_live(r["sid"])} for i, r in enumerate(rows[:limit])],
             "categories": cats, "countries": [{"code": a, "name": b} for a, b in ctrs]}
+
+
+# ---- a channel's places in the all-platform live lists (owner, 29 Nov: "jonathan shows 5th in terms of average live
+# viewers but why isnt it showing under his channel?") ------------------------------------------------------------
+
+LIVE_RANK_LISTS = [(f"{b}_{p}", c) for p in ("7d", "30d") for b in ("avg", "peak", "live") for c in ("IN", "")]
+_LR = {"at": None, "v": {}}
+
+
+def live_ranks_build(at=None) -> int:
+    """The top 100 of the rankings page's all-platform lists (peak / average viewers / hours watched, 7 and 30 days,
+    India and worldwide), as each channel's places. Built once per set of rankings (web._warm_rankings)."""
+    at = at or _R["at"]
+    out = {}
+    for m, c in LIVE_RANK_LISTS:
+        for r in top("all", m, c, limit=100)["rows"]:
+            for s in [r["sid"]] + [a["sid"] for a in r.get("also") or []]:     # the same creator on another platform
+                out.setdefault(s, []).append({"metric": m, "country": c, "rank": r["rank"]})
+    _LR.update(at=at, v=out)
+    return len(out)
+
+
+def live_ranks(sid: str) -> list:
+    """[{metric, country, rank}] for the current rankings, best first; [] until they're built."""
+    if _LR["at"] != _R["at"]:
+        return []
+    return sorted(_LR["v"].get(sid) or [], key=lambda o: (o["rank"], o["country"] != "IN"))

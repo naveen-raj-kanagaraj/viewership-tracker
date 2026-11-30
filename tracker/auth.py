@@ -327,7 +327,8 @@ def me():
     u = user() if ENABLED else None
     body = {"enabled": ENABLED, "signed_in": bool(u)}
     if u:
-        body.update(name=u["name"], email=u["email"], picture=u["picture"], weekly=bool(u["weekly"]))
+        body.update(name=u["name"], email=u["email"], picture=u["picture"], weekly=bool(u["weekly"]),
+                    admin=bool(u["email"] and u["email"].lower() in admins()))   # share cards / media kits: admins only
     resp = Response(json.dumps(body), mimetype="application/json")
     if ENABLED and not u and request.cookies.get("lge_in"):
         resp.delete_cookie("lge_in")          # signed out elsewhere or deleted: stop asking for full data
@@ -470,6 +471,8 @@ def page_js() -> str:
     if not ENABLED:
         return "<script>window.LGE_AUTH={on:false,in:false}</script>"
     return """<script>(function(){var IN=/(?:^|; )lge_in=1/.test(document.cookie);window.LGE_AUTH={on:true,in:IN};
+// who this is, once per page: the account button and the share studio (share cards are for admins: owner, 29 Nov)
+window.LGE_ME=IN?fetch('/auth/me').then(function(r){return r.json()}).then(function(j){window.LGE_AUTH.admin=!!j.admin;window.LGE_AUTH.email=j.email||'';return j}).catch(function(){return {}}):Promise.resolve({signed_in:false});
 var L=%s;function gated(u){try{var x=new URL(u,location.href);return x.origin===location.origin&&L.some(function(p){return x.pathname===p})}catch(e){return false}}
 var F=window.fetch;window.fetch=function(u,o){var s=typeof u==='string'?u:(u&&u.url)||'';if(!gated(s))return F.apply(this,arguments);
  if(IN){var x=new URL(s,location.href);x.searchParams.set('auth','1');s=x.pathname+x.search}
@@ -481,7 +484,7 @@ window.lgeLocked=function(k){if(IN||document.getElementById('lgelock')||k.what==
  d.querySelector('button').onclick=function(){d.remove();LS.s('lgeBarX',DAY)};document.body.appendChild(d)};
 function btn(){var top=document.querySelector('.top .in')||document.querySelector('.top');if(!top||document.getElementById('lgeacct'))return;var a=document.createElement('a');a.id='lgeacct';
  if(top.querySelector('.sbtn,.upd'))a.className='nx';
- if(IN){a.href='/account';a.title='Your account';a.textContent='Account';fetch('/auth/me').then(function(r){return r.json()}).then(function(j){if(!j.signed_in){document.cookie='lge_in=; Max-Age=0; path=/';a.href='/signin?next='+nx();a.textContent='Sign in';return}
+ if(IN){a.href='/account';a.title='Your account';a.textContent='Account';(window.LGE_ME||Promise.resolve({})).then(function(j){if(!j.signed_in){document.cookie='lge_in=; Max-Age=0; path=/';a.href='/signin?next='+nx();a.textContent='Sign in';return}
   if(j.picture){a.textContent='';var i=document.createElement('img');i.src=j.picture;i.alt='';i.referrerPolicy='no-referrer';a.appendChild(i)}}).catch(function(){})}
  else{a.href='/signin?next='+nx();a.setAttribute('aria-label','Sign in');a.innerHTML='<span class="t">Sign in</span><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>'}top.appendChild(a)}
 // The sign-in popup, without wearing people out (owner, 26 Nov): never on the page someone lands on (they see the

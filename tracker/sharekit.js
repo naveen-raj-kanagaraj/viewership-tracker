@@ -36,15 +36,21 @@
 
   // ---------- images (other sites' images through /imgp, so the canvas can be saved) ----------
   const IMC = new Map();
+  // the biggest picture the platform has (owner, 29 Nov: "the quality of the logo is too bad ... for all channels"):
+  // YouTube's 88 px avatars become 800 px, Twitch's 300 px ones 600 px; the stored size is the fallback
+  const hi = u => String(u || '').replace(/(yt\d\.(?:ggpht|googleusercontent)\.com\/[^?#]*?)=s\d+(?:-[^/?#]*)?$/, '$1=s800-c-k-c0x00ffffff-no-rj')
+    .replace(/(static-cdn\.jtvnw\.net\/[^?#]*?)-(?:70x70|150x150|300x300)\.(png|jpe?g|webp)$/i, '$1-600x600.$2');
+  const load = u => new Promise(r => {
+    const i = new Image(); i.crossOrigin = 'anonymous'; i.decoding = 'async';
+    const t = setTimeout(() => r(null), 9000);
+    i.onload = () => { clearTimeout(t); r(i); }; i.onerror = () => { clearTimeout(t); r(null); };
+    i.src = /^https?:/.test(u) && !u.startsWith(location.origin) ? '/imgp?u=' + encodeURIComponent(u.replace(/^http:/, 'https:')) : u;
+  });
+  SK.hi = hi;
   SK.img = u => {
     if (!u) return Promise.resolve(null);
     if (IMC.has(u)) return IMC.get(u);
-    const p = new Promise(r => {
-      const i = new Image(); i.crossOrigin = 'anonymous'; i.decoding = 'async';
-      const t = setTimeout(() => r(null), 9000);
-      i.onload = () => { clearTimeout(t); r(i); }; i.onerror = () => { clearTimeout(t); r(null); };
-      i.src = /^https?:/.test(u) && !u.startsWith(location.origin) ? '/imgp?u=' + encodeURIComponent(u.replace(/^http:/, 'https:')) : u;
-    });
+    const h = hi(u), p = h !== u ? load(h).then(i => i || load(u)) : load(u);
     IMC.set(u, p); return p;
   };
   const cover = (x, im, X, Y, W, H) => {
@@ -512,6 +518,40 @@
     footer(x, L, d);
   }};
 
+  // All in one (owner, 29 Nov: "in story its eating a lot of space ... give an option with all the achievements together
+  // in one story ... and give an option for the users to add whatever they like"): the channel's face and name, then
+  // the numbers and ranks picked in the studio (d.mix [{label, value, f, rank, on}]), as tiles that fill the card.
+  const MIXMAX = {story: 10, post: 6, square: 4};
+  D.mix = {name: 'All in one', ok: d => (d.mix || []).filter(m => m.on !== false).length >= 2, async draw(x, L, d) {
+    const {M, W, H} = L, fm = L.st ? 'story' : L.sq ? 'square' : 'post', P = d.mix.filter(m => m.on !== false).slice(0, MIXMAX[fm]);
+    await bgDark(x, L, d, {img: d.avatar || null});
+    const im = await SK.img(d.avatar);
+    let y = L.top;
+    if (d.plat && PLAT[d.plat]) { const t = PLAT[d.plat][0].toUpperCase(), w = spacedW(x, t, F(700, 20), 2.5) + 32; pill(x, W / 2 - w / 2, y, t, {line: PLAT[d.plat][1], fg: PLAT[d.plat][1], h: 38, size: 20}); }
+    const r = L.st ? 112 : L.sq ? 58 : 78; y += 38 + (L.sq ? 22 : 34) + r;
+    x.save(); x.shadowColor = 'rgba(182,242,58,.45)'; x.shadowBlur = 50; face(x, im, W / 2, y, r, {c: C.lime, w: 6, gap: 5}, d.title); x.restore();
+    y += r + (L.sq ? 62 : L.st ? 118 : 92);
+    const nm = fit(x, String(d.title || '').toUpperCase(), W - 2 * M, 700, L.st ? 96 : L.sq ? 60 : 78, 36); T(x, nm.t, W / 2, y, nm.font, C.ink, 'center');
+    y += L.sq ? 30 : 40;
+    if (d.sub) { const sb = fit(x, String(d.sub).toUpperCase(), W - 2 * M, 600, 26, 18); T(x, sb.t, W / 2, y, sb.font, C.mute, 'center'); }
+    y += L.sq ? 26 : 40;
+    const bottom = L.st ? H - 250 : H - 112, cols = 2, rows = Math.ceil(P.length / cols), gap = L.sq ? 12 : 16;
+    const cap = L.st ? (rows <= 2 ? 270 : 215) : L.sq ? 150 : (rows <= 2 ? 230 : 196);
+    const tw = (W - 2 * M - gap) / cols, th = Math.max(96, Math.min(cap, (bottom - y - gap * (rows - 1)) / rows));
+    y += Math.max(0, (bottom - y - (th * rows + gap * (rows - 1))) / 2);           // the tiles sit in the middle of the space left
+    P.forEach((m, i) => {
+      const last = i === P.length - 1 && P.length % 2, w = last ? W - 2 * M : tw;            // an odd last tile spans the row
+      const X = M + (i % cols) * (tw + gap), Y = y + Math.floor(i / cols) * (th + gap);
+      rr(x, X, Y, w, th, 14); x.fillStyle = m.rank ? 'rgba(182,242,58,.07)' : 'rgba(255,255,255,.045)'; x.fill();
+      x.lineWidth = 1.5; x.strokeStyle = m.rank ? 'rgba(182,242,58,.5)' : 'rgba(255,255,255,.1)'; x.stroke();
+      const big = m.rank ? '#' + full(m.rank) : val(m.value, m.f), vs = Math.min(th * .4, L.st ? 104 : L.sq ? 52 : 74);
+      const v = fit(x, big, w - 40, 700, vs, 26), ls = L.sq ? 17 : L.st ? 22 : 20; x.font = F(700, ls);
+      const ll = wrap(x, String(m.label || '').toUpperCase(), w - 40, 2), bh = v.s * .84 + 12 + ll.length * (ls + 4), oy = Y + Math.max(16, (th - bh) / 2);
+      T(x, v.t, X + 22, oy + v.s * .84, v.font, m.rank ? C.lime : C.ink);            // number and label centred in the tile
+      ll.forEach((l, k) => T(x, l, X + 22, oy + v.s * .84 + 12 + ls + k * (ls + 4), F(700, ls), m.rank ? C.ink : C.mute));
+    });
+    footer(x, L, d);
+  }};
   SK.designs = D;
 
   // ---------- rendering ----------
@@ -537,7 +577,10 @@
 #skm .hd span{color:#8d8ca3;font-size:13px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#skm .x{background:none;border:1px solid #262636;color:#eeeef5;width:34px;height:34px;font-size:18px;cursor:pointer}
 #skm .fm{display:flex;gap:6px;padding:12px 16px 4px}#skm .fm button{flex:1;background:none;border:1px solid #262636;color:#9a99b0;font:700 12px "Barlow Condensed",sans-serif;letter-spacing:.07em;padding:8px 4px;cursor:pointer}
 #skm .fm button.on{background:#b6f23a;border-color:#b6f23a;color:#0b0b12}
-#skm .gl{padding:10px 16px 4px;font:600 12px "Barlow Condensed",sans-serif;letter-spacing:.1em;color:#8d8ca3}
+#skm .gl{padding:10px 16px 4px;font:600 12px "Barlow Condensed",sans-serif;letter-spacing:.1em;color:#8d8ca3}#skm .gl span{color:#b6f23a;margin-left:6px}
+#skm .ch{display:flex;flex-wrap:wrap;gap:6px;padding:4px 16px 8px;max-height:30vh;overflow-y:auto}
+#skm .ch button{background:none;border:1px solid #2e2e40;color:#a9a8be;font:600 13px "Barlow Condensed",sans-serif;letter-spacing:.04em;padding:7px 10px;border-radius:999px;cursor:pointer;text-align:left}
+#skm .ch button.on{background:#b6f23a;border-color:#b6f23a;color:#0b0b12}#skm .ch button.full{opacity:.45}
 #skm .gr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:6px 16px 16px;overflow-y:auto;min-height:0;flex:1;align-content:start}
 #skm .th{background:none;border:2px solid transparent;padding:0;cursor:pointer;text-align:left;color:#9a99b0;font:600 12px "Barlow Condensed",sans-serif;letter-spacing:.06em}
 #skm .th canvas{display:block;width:100%;height:auto;border:1px solid #262636;background:#0b0b12}#skm .th.on{border-color:#b6f23a;color:#eeeef5}#skm .th span{display:block;padding:5px 2px 2px;text-transform:uppercase}
@@ -555,13 +598,14 @@
     m.innerHTML = `<div class="bx"><div class="pv"><span class="ld" id="skld">MAKING YOUR CARD...</span><img id="skimg" alt="Share card"></div>
 <div class="sd"><div class="hd"><b>SHARE</b><span id="skt"></span><button class="x" id="skx" aria-label="Close">&times;</button></div>
 <div class="fm" id="skf"><button data-f="post" class="on">POST 4:5</button><button data-f="square">SQUARE 1:1</button><button data-f="story">STORY 9:16</button></div>
+<div id="skp" style="display:none"><div class="gl">WHAT TO SHOW <span id="skpn"></span></div><div class="ch" id="skc"></div></div>
 <div class="gl">PICK A DESIGN</div><div class="gr" id="skg"></div>
 <div class="ac"><button class="p" id="sks">SHARE</button><button id="skd">DOWNLOAD</button><button class="w" id="ska">DOWNLOAD ALL</button></div></div></div>`;
     document.body.appendChild(m);
     el('skx').onclick = () => { m.style.display = 'none'; document.documentElement.style.overflow = ''; };
     m.addEventListener('click', e => { if (e.target === m) el('skx').onclick(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && m.style.display !== 'none') el('skx').onclick(); });
-    el('skf').onclick = e => { const b = e.target.closest('button'); if (!b || !ST) return; ST.fmt = b.dataset.f; [...el('skf').children].forEach(z => z.classList.toggle('on', z === b)); thumbs(); show(); };
+    el('skf').onclick = e => { const b = e.target.closest('button'); if (!b || !ST) return; ST.fmt = b.dataset.f; [...el('skf').children].forEach(z => z.classList.toggle('on', z === b)); picker(); thumbs(); show(); };
     el('skd').onclick = async () => { const b = await current(); if (b) save(b, fname(ST.sel)); };
     el('sks').onclick = async () => { const b = await current(); if (!b) return; const f = new File([b], fname(ST.sel), {type: 'image/png'});
       if (navigator.canShare && navigator.canShare({files: [f]})) { try { await navigator.share({files: [f], text: ST.o.text || ''}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
@@ -571,6 +615,18 @@
         if (files.length && /Android|iPhone|iPad/i.test(navigator.userAgent) && navigator.canShare && navigator.canShare({files})) { try { await navigator.share({files, text: ST.o.text || ''}); return; } catch (er) { if (er && er.name === 'AbortError') return; } }
         for (const f of files) { save(f, f.name); await new Promise(r => setTimeout(r, 450)); } }
       finally { btn.disabled = false; btn.textContent = t0; } };
+  };
+  const picker = () => {
+    const mx = ST && ST.sel === 'mix' && (ST.o.data || {}).mix, p = el('skp'); p.style.display = mx ? '' : 'none'; if (!mx) return;
+    const max = MIXMAX[ST.fmt], n = mx.filter(m => m.on !== false).length, c = el('skc'); c.innerHTML = '';
+    el('skpn').textContent = Math.min(n, max) + ' OF ' + max;
+    mx.forEach(m => { const b = document.createElement('button'), on = m.on !== false; b.className = on ? 'on' : n >= max ? 'full' : '';
+      b.textContent = (m.rank ? '#' + full(m.rank) + ' ' : '') + m.label; b.setAttribute('aria-pressed', on);
+      b.onclick = () => { if (!on && n >= max) return; if (on && n <= 2) return; m.on = !on;
+        Object.keys(ST.cache).forEach(k => { if (k.startsWith('mix:')) delete ST.cache[k]; }); picker(); show();
+        const tb = el('skg').querySelector('[data-id="mix"] canvas');
+        if (tb) SK.render('mix', ST.o.data, ST.fmt, .2).then(cv => { const g = tb.getContext('2d'); g.clearRect(0, 0, tb.width, tb.height); g.drawImage(cv, 0, 0); }); };
+      c.appendChild(b); });
   };
   const fname = id => `${(ST.o.file || 'letsgrowesports').replace(/[^\w-]+/g, '-').slice(0, 60)}-${id}-${ST.fmt}.png`;
   const save = (b, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); };
@@ -586,7 +642,7 @@
       const b = document.createElement('button'); b.className = 'th' + (id === ST.sel ? ' on' : ''); b.dataset.id = id;
       const ph = document.createElement('canvas'); const [W, H] = FMT[ST.fmt]; ph.width = W * .2; ph.height = H * .2; b.appendChild(ph);
       const sp = document.createElement('span'); sp.textContent = ST.extra[id] ? ST.extra[id].name : ST.vars[id] ? ST.vars[id].name : D[id].name; b.appendChild(sp);
-      b.onclick = () => { ST.sel = id; [...g.children].forEach(z => z.classList.toggle('on', z === b)); show(); }; g.appendChild(b);
+      b.onclick = () => { ST.sel = id; [...g.children].forEach(z => z.classList.toggle('on', z === b)); picker(); show(); }; g.appendChild(b);
     }
     for (const b of [...g.children]) {     // draw the small previews one after another, so the big one comes first
       if (my !== ST.tn) return; const id = b.dataset.id, cv = b.querySelector('canvas');
@@ -597,7 +653,7 @@
   // SK.open({data, designs: ['peak', ...], variants: [{id, name, design, data}], extra: [{id, name, blob: fmt => Promise<Blob>}],
   //          file, text, title}). Variants are a design drawn with other data (each of a channel's ranks as its own card);
   //          extras are a page's own cards (its classic one), shown last.
-  SK.open = o => {
+  const open0 = o => {
     ensure(); const d = o.data || {};
     const extra = {}, vars = {}; (o.extra || []).forEach(e => { extra[e.id] = e; });
     (o.variants || []).forEach(v => { if (D[v.design] && D[v.design].ok({...d, ...v.data})) vars[v.id] = v; });
@@ -611,6 +667,55 @@
     if (vv && vv.width < window.innerWidth - 1) Object.assign(m.style, {left: vv.offsetLeft + 'px', top: vv.offsetTop + 'px', width: vv.width + 'px', height: vv.height + 'px', right: 'auto', bottom: 'auto'});
     else Object.assign(m.style, {left: '', top: '', width: '', height: '', right: '', bottom: ''});
     m.style.display = 'block'; document.documentElement.style.overflow = 'hidden';
-    show().then(thumbs);
+    picker(); show().then(thumbs);
   };
+
+  // ---------- who makes cards (owner, 29 Nov: "lock the media kit, compare, share stats etc if they click that, show
+  // an option to sign in / dm @letsgrowesports and we will send the stats") ----------
+  // The owner (admin) gets the studio. A signed-in person sends a request with one tap (listed at /admin/requests);
+  // a visitor is asked to sign in, or to DM on Instagram.
+  SK.can = async () => { const A = window.LGE_AUTH; if (!A || !A.on) return true; if (!A.in) return false;
+    try { const j = await (window.LGE_ME || Promise.resolve({})); return !!(j && j.admin); } catch (e) { return false; } };
+  const QCSS = `#skq{position:fixed;inset:0;z-index:10000;background:rgba(4,3,10,.88);display:flex;align-items:flex-end;justify-content:center;font:16px/1.45 "Barlow",system-ui,sans-serif;color:#eeeef5}
+#skq .bx{background:#101019;border:1px solid #262636;width:100%;max-width:440px;padding:22px 20px calc(20px + env(safe-area-inset-bottom));box-sizing:border-box}
+@media(min-width:600px){#skq{align-items:center}}#skq .k{color:#b6f23a;font:700 12px "Barlow Condensed",sans-serif;letter-spacing:.14em}
+#skq h3{font:700 26px/1.1 "Barlow Condensed",sans-serif;margin:6px 0 8px;text-transform:uppercase}#skq p{color:#a9a8be;font-size:15px;margin:0 0 6px}
+#skq a,#skq button{display:block;box-sizing:border-box;width:100%;text-align:center;padding:14px;margin-top:10px;font:700 16px "Barlow Condensed",sans-serif;letter-spacing:.08em;text-decoration:none;border:1px solid #2a2a38;background:#15151e;color:#eeeef5;cursor:pointer}
+#skq .p{background:#b6f23a;border-color:#b6f23a;color:#0b0b12}#skq .x{background:none;border:0;color:#8d8ca3;font-size:14px;padding:10px}`;
+  SK.ask = async (o, what) => {
+    o = o || {}; const d = o.data || {}, A = window.LGE_AUTH || {}, name = o.title || d.title || document.title;
+    const sid = o.sid || d.sid || decodeURIComponent((location.pathname.match(/\/ch\/([^/?#]+)/) || [])[1] || '');
+    what = what || o.what || 'Share card';
+    if (!el('skqs')) { const st = document.createElement('style'); st.id = 'skqs'; st.textContent = QCSS; document.head.appendChild(st); }
+    const old = el('skq'); if (old) old.remove();
+    const q = document.createElement('div'); q.id = 'skq'; q.setAttribute('role', 'dialog');
+    const nx = encodeURIComponent(location.pathname + location.search), ig = 'https://ig.me/m/letsgrowesports';
+    const esc = t => String(t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+    q.innerHTML = `<div class="bx"><div class="k">${esc(what.toUpperCase())}</div><h3>${esc(name)}</h3>
+<p>Share cards and media kits are made by the letsgrowesports team. ${A.in ? "Tap below and we'll send them to your email." : "Sign in and request them, or DM us on Instagram and we'll send them to you."}</p>
+${A.in ? '<button class="p" id="skqr">REQUEST THESE STATS</button><p id="skqm"></p>' : `<a class="p" href="/signin?next=${nx}">SIGN IN TO REQUEST</a>`}
+<a href="${ig}" target="_blank" rel="noopener">DM @LETSGROWESPORTS</a><button class="x" id="skqx">Close</button></div>`;
+    document.body.appendChild(q);
+    const close = () => q.remove(); el('skqx').onclick = close; q.addEventListener('click', e => { if (e.target === q) close(); });
+    const r = el('skqr');
+    if (r) r.onclick = async () => { r.disabled = true; r.textContent = 'SENDING...';
+      try { const j = await (await fetch('/api/statreq', {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({sid, name, what, page: location.pathname + location.search})})).json();
+        el('skqm').textContent = j.ok ? `Requested. We'll email them to ${j.email} soon.` : (j.error || 'Try again later.');
+        r.style.display = j.ok ? 'none' : ''; r.textContent = 'REQUEST THESE STATS'; r.disabled = false; }
+      catch (e) { r.disabled = false; r.textContent = 'REQUEST THESE STATS'; } };
+  };
+  SK.open = async o => { if (await SK.can()) return open0(o); SK.ask(o); };
+  // every other share button (a page's older cards) and the media kit link: the same rule, before the page's handler
+  const GATED = '#share,#cshare,#chshare,#pshare,#vshare,#wshare,#mshare,[data-share],a[href*="/kit/"]';
+  let PASS = false;
+  document.addEventListener('click', async e => {
+    const b = e.target && e.target.closest && e.target.closest(GATED), A = window.LGE_AUTH;
+    if (!b || PASS || !A || !A.on || (A.in && A.admin === true) || location.pathname.startsWith('/predict')) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (A.in && A.admin === undefined && await SK.can()) { PASS = true; try { b.click(); } finally { PASS = false; } return; }
+    const kit = b.matches('a[href*="/kit/"]'), h1 = document.querySelector('h1');
+    SK.ask({title: kit ? (b.dataset.name || (h1 && h1.textContent) || '') : ((h1 && h1.textContent) || document.title),
+            sid: kit ? decodeURIComponent((b.getAttribute('href').match(/\/kit\/([^/?#]+)/) || [])[1] || '') : ''}, kit ? 'Media kit' : 'Share card');
+  }, true);
 })();
