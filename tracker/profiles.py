@@ -197,11 +197,14 @@ def run_forever():
                 print(f"Logos: {n} Twitch / Kick profile pictures stored")
         except Exception as e:
             print(f"Logos: {str(e)[:150]}")
-        try:
-            todo = due()
-            if todo:
-                n = refresh(todo)
-                print(f"Profiles: {n} of {len(todo)} Kick / Twitch profiles read")
+        try:                                  # Twitch first and on its own (fast: 100 a call), so its follower counts
+            todo = due(800)                   # are stored before the slower Kick pages are read
+            for plat, cap in (("twitch:", 400), ("kick:", 200)):
+                part = [s for s in todo if s.startswith(plat)][:cap]
+                if part:
+                    t0 = time.time()
+                    n = refresh(part)
+                    print(f"Profiles: {n} of {len(part)} {plat[:-1]} profiles read in {time.time() - t0:.0f}s")
         except Exception as e:
             print(f"Profiles: {str(e)[:150]}")
         time.sleep(1800)
