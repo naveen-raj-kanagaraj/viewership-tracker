@@ -234,12 +234,23 @@ def day_summary(ev: dict, lb: dict, st: dict) -> str:
 NOT_LIVE_AFTER = int(os.getenv("EVENT_NOT_LIVE_MIN", "10"))   # minutes after the official stream starts
 
 
+def _cached(key: str) -> dict:
+    """The event page's copy of the stats (answers at once, rebuilt in the background). Both checks used to compute
+    events.stats() for every event every minute, all ticks and readings since the event began: with PMGC's that kept
+    the minute loop in 'event checks' for hours (30 Nov) and the corrections, imports and daily CSV waited."""
+    try:
+        from tracker import eventpage
+        return eventpage.data(key) or {}
+    except Exception:
+        return events.stats(key)
+
+
 def check_roster(ev: dict):
     """Once per broadcast, NOT_LIVE_AFTER minutes after the official stream starts: tell the owner on Telegram which
     permitted watch-party streamers are still not live, so their link can be fixed or they can be removed."""
     if not events.PRESETS.get(ev.get("key"), {}).get("roster") or events.PRESETS.get(ev.get("key"), {}).get("ended"):
         return
-    st = events.stats(ev["key"])
+    st = _cached(ev["key"])
     lb = st.get("last_broadcast") or {}
     if not st.get("official_live") or not lb or time.time() - lb["start"] < NOT_LIVE_AFTER * 60:
         return
@@ -262,13 +273,15 @@ def check_roster(ev: dict):
 
 def check(ev: dict):
     """Called every minute: once a broadcast has been quiet for QUIET_MIN, save its log and send it to the owner once."""
-    st = events.stats(ev["key"])
+    st = _cached(ev["key"])
     lb = st.get("last_broadcast")
     if not lb or st.get("official_live") or time.time() - lb["end"] < QUIET_MIN * 60 or lb["end"] - lb["start"] < 600:
         return
     flag = f"ev_daylog:{ev['key']}:{lb['start']}"
     if store.kv_get(flag):
         return
+    st = events.stats(ev["key"])                 # the log itself: fresh numbers, once per broadcast day
+    lb = st.get("last_broadcast") or lb
     store.kv_set(flag, True)
     text = day_summary(ev, lb, st)
     os.makedirs(LOG_DIR, exist_ok=True)
