@@ -63,6 +63,18 @@ def plan(key: str = None, day: str = None, tour: str = None) -> dict:
         chans = c.execute("""SELECT t.sid, t.peak, t.mins, t.title, ch.name FROM sc_tour_ch t
                              LEFT JOIN sc_channels ch ON ch.sid=t.sid WHERE t.tour=? AND t.day=? ORDER BY t.peak DESC""",
                           (tour, day)).fetchall()
+        # + channels checked by hand (the live list's "count"): the scan didn't file them under the tournament that day
+        # (PIC 2026, 28 Nov: mrzgoku's Kick watch party; Psy Hub's 'PIC Grand Finals Day 2 - S8UL PUBG PC Watchparty')
+        have_sid = {r[0] for r in chans}
+        for x in events.live_list(key).get("count") or []:
+            sid = x if ":" in x else (f"yt:{x}" if x.startswith("UC") else "")
+            if not sid or sid in have_sid:
+                continue
+            r = c.execute("SELECT MAX(d.peak), SUM(d.mins), ch.name FROM sc_daily d LEFT JOIN sc_channels ch ON ch.sid=d.sid "
+                          "WHERE d.sid=? AND d.day=?", (sid, day)).fetchone()
+            if r and r[0]:
+                chans.append((sid, r[0], r[1], "", r[2]))
+        hand = {x if ":" in x else f"yt:{x}" for x in events.live_list(key).get("count") or []}
         cand = []
         for sid, cpk, mins, ctitle, name in chans:
             name = name or sid.split(":", 1)[1]
@@ -94,7 +106,7 @@ def plan(key: str = None, day: str = None, tour: str = None) -> dict:
                 # the scan's own minutes (sc_daily and sc_tour_ch count the same way; plan 2 compared them with
                 # minutes from the readings, which during the final were 20 minutes apart, and left everyone out)
                 day_min = c.execute("SELECT COALESCE(SUM(mins), 0) FROM sc_daily WHERE sid=? AND day=?", (sid, day)).fetchone()[0]
-                if day_min > 1.5 * (mins or 0) + 15:
+                if sid not in hand and day_min > 1.5 * (mins or 0) + 15:
                     cand.append({"sid": sid, "name": name, "ok": False, "why": f"live {round(day_min)} min that day, "
                                  f"{round(mins or 0)} min of it on the event: other streams too"})
                     continue
@@ -161,6 +173,10 @@ def plan(key: str = None, day: str = None, tour: str = None) -> dict:
 def apply(key: str = None, day: str = None, tour: str = None) -> dict:
     key = key or FFWS
     p = plan(key, day, tour)
+    if "summary" in p and not p["ok"]:
+        s = dict(p["summary"], applied=int(time.time()), note="nothing to add")
+        store.kv_set(_done_flag(key, s["day"]), s)
+        return s
     if "summary" not in p:
         return p
     s = p["summary"]
@@ -198,12 +214,14 @@ def apply(key: str = None, day: str = None, tour: str = None) -> dict:
             if v > 0 and x["vid"] not in have:
                 streams.append({"vid": x["vid"], "viewers": v, "channel": x["name"], "title": x["title"], "kind": x["kind"]})
         c.commit()
-    store.kv_set(f"event_peak_break:{key}", {"ts": int(peak_ts), "total": s["peak_after"],
-                                             "streams": sorted(streams, key=lambda z: -z["viewers"])})
+        top = c.execute("SELECT MAX(total) FROM ev_ticks WHERE event=?", (key,)).fetchone()[0] or 0
+    if s["peak_after"] >= top:              # this day holds the event's peak: say who made it up
+        store.kv_set(f"event_peak_break:{key}", {"ts": int(peak_ts), "total": s["peak_after"],
+                                                 "streams": sorted(streams, key=lambda z: -z["viewers"])})
     _forget(key)
     s = dict(s, applied=int(time.time()))
-    store.kv_set(DONE, s)
-    print(f"FFWS final corrected: peak {s['peak_before']} -> {s['peak_after']}, {len(s['added'])} streams added, "
+    store.kv_set(DONE if key == FFWS else _done_flag(key, s["day"]), s)
+    print(f"{key} {s['day']} corrected: peak {s['peak_before']} -> {s['peak_after']}, {len(s['added'])} streams added, "
           f"{s['ticks_changed']} readings changed", flush=True)
     return s
 
@@ -255,10 +273,44 @@ def cegc_cap(tour: str = "CEGC 2026", key: str = "cegc", day: str = "2026-11-03"
             "ts": int(time.time())}
 
 
+# Other broadcast days to correct the same way: (event, IST day, the scan's tournament name). Owner, 30 Nov: "PUBG
+# India Cup: you've missed a lot of streamers and watch parties (8bit Binks, RakaZone), did you check Kick?". The PIC
+# tracker had no Kick and narrow title words ('pic 2026'), so on the Grand Finals it missed RakaZone Gaming ('PUBG PIC
+# Finals Watchparty', 7,944), s8ul_sid on Kick ('PIC GRAND FINALS WATCHPARTY', 4,491), mrzgoku on Kick ('PIC 2026 -
+# GRAND FINALS WATCH PARTY', 3,677) and Psy Hub. The scan's readings of those days are kept 3 days (to 1-2 Dec IST).
+# The plan is on /api/health (fixes.jobs); "fix": ["apply-<day>"] in the event's live list applies it.
+JOBS = [("pic", "2026-11-28", "PIC 2026"), ("pic", "2026-11-29", "PIC 2026")]
+REPLAN = 1800        # a plan is made again every 30 minutes until applied (the live list's "count" may change)
+
+
+def _done_flag(key: str, day: str) -> str:
+    return f"fix_done:{key}:{day}"
+
+
+def _plan_flag(key: str, day: str) -> str:
+    return f"fix_plan:{key}:{day}"
+
+
+def jobs_status() -> list:
+    return [{"event": k, "day": d, "plan": store.kv_get(_plan_flag(k, d)), "done": store.kv_get(_done_flag(k, d))}
+            for k, d, _ in JOBS]
+
+
 def run_once():
     """From the minutely loop."""
     if not store.kv_get(CEGC_FLAG):
         store.kv_set(CEGC_FLAG, cegc_cap())
+    for key, day, tour in JOBS:
+        if store.kv_get(_done_flag(key, day)) or not events.get(key):
+            continue
+        try:
+            if f"apply-{day}" in (events.live_list(key).get("fix") or []):
+                apply(key, day, tour)
+            elif time.time() - ((store.kv_get(_plan_flag(key, day)) or {}).get("made") or 0) > REPLAN:
+                p = plan(key, day, tour)
+                store.kv_set(_plan_flag(key, day), p.get("summary") or dict(p, made=int(time.time())))
+        except Exception as e:
+            store.kv_set(_plan_flag(key, day), {"error": str(e)[:200], "made": int(time.time())})
     if store.kv_get(DONE):
         return
     if "apply-1" in (events.live_list(FFWS).get("fix") or []):
