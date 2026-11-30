@@ -24,6 +24,13 @@ screenshots unless a page can't be read as text. Don't change any code: only `ov
 - Live stock / options / forex / crypto trading channels are Education, never Gaming, whatever YouTube's label says
   (owner, 30 Nov: Karol SEBI Registered IITian sat in YouTube Gaming). Check the YouTube Gaming top 100 for any channel
   whose streams aren't games (trading, news, talk, music) and set its category.
+- Fakes to block on sight (owner, 30 Nov: PRS SOUL sat at #7 in YouTube Gaming; the audit found 30 more): video-game
+  "simulations" of real matches sold as the match ("Simulação eFootball", "Full Match | Video Game Simulation", "Madden
+  27 simulation"), US college / pro sports "LIVE" streams on Indian channels (NCAA, NFL, NBA: these channels are
+  hijacked, stream once for under an hour and delete the video), lottery draws ("LIVE DRAW TOTO MACAU"), fake
+  "GTA 6 launch day / world premiere" streams, and match / TV restreams. A channel whose YouTube label says Gaming but
+  whose 30-day titles are matches, trading, talks or news is not Gaming: read the titles, not the label. Titles in
+  Portuguese / Turkish / German / Urdu, or a bio naming Nepal / Bangladesh / Pakistan -> not_india.
 - Twitch: followers need the owner's Twitch login (/admin/twitch-connect). Until then the code drops Twitch channels averaging
   50+ viewers that aren't affiliates; TV / Bigg Boss restreams on 'study' or 'watchparty' channels -> block. Tournament broadcasts (CEGC, BMSD ...) are Esports on Kick / Twitch.
 
