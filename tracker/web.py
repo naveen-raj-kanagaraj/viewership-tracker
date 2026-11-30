@@ -605,7 +605,7 @@ def _health() -> dict:
         pass
     cyc = dict(sc_.CYCLE)
     frames, names = sys._current_frames(), {t.ident: t.name for t in th.enumerate()}
-    busy = []
+    busy, minute_at = [], []
     for tid, f in frames.items():
         stack, g = [], f
         while g:
@@ -615,6 +615,8 @@ def _health() -> dict:
             g = g.f_back
         if stack and not any(w in stack[0] for w in ("sleep", "_health")):
             busy.append({"thread": names.get(tid, str(tid)), "at": stack[:4]})
+        if "(minutely)" in names.get(tid, ""):        # the minute loop's whole path (30 Nov: sat in 'event checks'
+            minute_at = stack[:12]                      # for hours; the 40 busy threads above didn't include it)
     h = dict(store.HOLDER)
     return {
         "code": api_version().get_json().get("code"), "up_min": round((now - _STARTED) / 60),
@@ -649,6 +651,7 @@ def _health() -> dict:
         "on_air": [{"event": k, "vid": v, "channel": x.get("channel"), "title": (x.get("title") or "")[:80]}   # what
                    for k, d in list(__import__("tracker.events", fromlist=["x"])._LIVE.items())      # holds the
                    for v, x in list(d.items()) if x.get("kind") == "official"][:10],                 # auto-update
+        "minutely_at": minute_at,
         "busy_threads": busy[:40],
         "recent": [f"{time.strftime('%H:%M:%S', time.gmtime(t))}Z {s}" for t, s in list(sys.stdout.lines)[-40:]]
                   if isinstance(sys.stdout, _Tee) else [],
