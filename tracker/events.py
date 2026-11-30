@@ -2590,46 +2590,39 @@ def _feed_scene(rows):
 
 
 def backfill_scene_peaks(days: int = 14) -> int:
-    """Once: raise the site's daily peaks (sc_daily) to the tournament tracker's 2-second peaks for the last `days` IST
-    days, where the tracker saw more. The row raised is that channel's biggest-audience row of the day. Returns rows
-    raised. Kept in kv 'ev_scene_peaks_v1' so it runs once."""
+    """Once: raise the site's daily peaks (sc_daily) to the tournament tracker's stream peaks for the last `days` IST
+    days, where the tracker saw more. Reads each stream's own peak and its time (ev_streams: a few thousand rows), not
+    the 2-second readings (30 Nov: grouping millions of those per day slowed the whole site). The row raised is that
+    channel's biggest-audience row of that day. Returns rows raised; kv 'ev_scene_peaks_v2' makes it run once."""
     from tracker import scene
-    if store.kv_get("ev_scene_peaks_v1"):
+    if store.kv_get("ev_scene_peaks_v2"):
         return 0
-    n = 0
-    today = datetime.now(REPORT_TZ).date()
+    since = time.time() - (days + 1) * 86400
     with store.reading():
-        c = _db()
-        keys = [r[0] for r in c.execute("SELECT DISTINCT event FROM ev_streams")]
-        meta = {(r[0], r[1]): r[2] for r in c.execute("SELECT event, vid, channel_id FROM ev_streams")}
-    for i in range(days, -1, -1):
-        date = (today - timedelta(days=i)).strftime("%Y-%m-%d")
-        d0 = datetime.strptime(date, "%Y-%m-%d").replace(tzinfo=REPORT_TZ).timestamp()
-        best = {}                                 # sid -> (peak, ts)
-        for key in keys:
-            with store.reading():
-                c = _db()
-                table = "ev_fine" if c.execute("SELECT 1 FROM ev_fine WHERE event=? AND ts BETWEEN ? AND ? LIMIT 1",
-                                               (key, d0, d0 + 86400)).fetchone() else "ev_samples"
-                got = c.execute(f"SELECT vid, MAX(viewers), ts FROM {table} WHERE event=? AND ts BETWEEN ? AND ? AND viewers>0 "
-                                f"GROUP BY vid", (key, d0, d0 + 86400)).fetchall()
-            for vid, pk, ts in got:
-                sid = _who({"vid": vid, "channel_id": meta.get((key, vid), "")})
-                if sid and pk and pk > best.get(sid, (0, 0))[0]:
-                    best[sid] = (int(pk), int(ts))
-            time.sleep(0.05)
-        if not best:
+        got = _db().execute("SELECT vid, channel_id, peak, peak_at FROM ev_streams WHERE peak > 0 AND peak_at >= ?",
+                            (since,)).fetchall()
+    best = {}                                     # (day, sid) -> (peak, ts)
+    for vid, cid, pk, at in got:
+        sid = _who({"vid": vid, "channel_id": cid or ""})
+        if not sid or not at:
             continue
+        day = datetime.fromtimestamp(at, REPORT_TZ).strftime("%Y-%m-%d")
+        if pk > best.get((day, sid), (0, 0))[0]:
+            best[(day, sid)] = (int(pk), int(at))
+    n = 0
+    items = list(best.items())
+    for i in range(0, len(items), 200):
         with store._lock:
             c = scene._db()
-            for sid, (pk, ts) in best.items():
-                r = c.execute("SELECT game, peak FROM sc_daily WHERE day=? AND sid=? ORDER BY hw DESC", (date, sid)).fetchall()
+            for (day, sid), (pk, ts) in items[i:i + 200]:
+                r = c.execute("SELECT game, peak FROM sc_daily WHERE day=? AND sid=? ORDER BY hw DESC", (day, sid)).fetchall()
                 if r and pk > max(x[1] or 0 for x in r):
-                    c.execute("UPDATE sc_daily SET peak=?, peak_at=? WHERE day=? AND sid=? AND game=?", (pk, ts, date, sid, r[0][0]))
+                    c.execute("UPDATE sc_daily SET peak=?, peak_at=? WHERE day=? AND sid=? AND game=?", (pk, ts, day, sid, r[0][0]))
                     n += 1
             c.commit()
-    store.kv_set("ev_scene_peaks_v1", int(time.time()))
-    print(f"Event peaks to scene: {n} daily peaks raised to the tracker's 2-second readings")
+        time.sleep(0.2)
+    store.kv_set("ev_scene_peaks_v2", int(time.time()))
+    print(f"Event peaks to scene: {n} daily peaks raised to the tracker's stream peaks ({len(best)} checked)")
     return n
 
 
