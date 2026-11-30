@@ -40,11 +40,7 @@ r = ranks.top_range("kick", "live", "IN", "", day(10), day(8))
 assert [x["sid"] for x in r["rows"]] == ["kick:b", "kick:a"] and r["metric"] == "live_range"
 # world rank: the US channel is #1 worldwide, so India's #1 is #2 worldwide
 r = ranks.top_range("kick", "peak", "IN", "", day(10), day(0))
-assert r["rows"][0]["sid"] == "kick:b" and "world_rank" not in r["rows"][0]                  # worldwide places off
-ranks.WORLD_RANKS = True
-r = ranks.top_range("kick", "peak", "IN", "", day(10), day(0))
 assert r["rows"][0]["sid"] == "kick:b" and r["rows"][0]["world_rank"] == 2, r["rows"][0]
-ranks.WORLD_RANKS = False
 assert "kick:w" not in {x["sid"] for x in r["rows"]}
 assert "twitch:plain" not in {x["sid"] for x in ranks.top_range("twitch", "peak", "IN", "", day(3), day(0))["rows"]}
 # the API: dates in the query, bad dates refused

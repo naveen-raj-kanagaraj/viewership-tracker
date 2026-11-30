@@ -22,7 +22,7 @@ assert ranks.live_ranks("yt:UC" + "j" * 22) == []                     # not buil
 assert ranks.live_ranks_build() >= 2
 J = "yt:UC" + "j" * 22
 lr = ranks.live_ranks(J)
-assert ("avg_7d", "IN", 1) in {(o["metric"], o["country"], o["rank"]) for o in lr} and all(o["country"] == "IN" for o in lr), lr
+assert {(o["metric"], o["country"], o["rank"]) for o in lr} >= {("avg_7d", "IN", 1), ("avg_7d", "", 2)}, lr     # India and the Global page
 op = badge.options(J)
 assert op[0].get("live") and op[0]["title"] == "live channel in India" and op[0]["by"].startswith("by "), op[:2]
 # the media kit: the team makes it; others request it or DM

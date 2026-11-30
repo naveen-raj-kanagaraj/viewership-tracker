@@ -408,17 +408,19 @@ def start():
     threading.Thread(target=run_forever, daemon=True).start()
 
 
-# Worldwide places are off (owner, 29 Nov: "wdym this is worldwide rank 1? ... hows snax number 1 in the world in
-# gaming?"): the site tracks every Indian channel but only part of the world (sweeps for some games, India's languages
-# on Kick), so a place "worldwide" or in a game / category across countries is a place among the channels we happen to
-# track, not in the world. Ranks are shown within a country only, plus games only India plays (BGMI). WORLD_RANKS=1
-# brings them back once worldwide coverage is complete.
-WORLD_RANKS = os.getenv("WORLD_RANKS", "") == "1"
+# A channel's place worldwide is its place on the Global rankings page: the same platform, measure and period, every
+# country, no section filter (owner, 29 Nov: "snax ranked 30th in peak live viewership [globally] ... if im sharing
+# peak live viewership from india, snax will be no.1, i want you to also show 30th entire world"; the YouTube Gaming
+# filter had made him "#1 worldwide"). Top 100 shown. A place in a section or game across countries (CROSS_RANKS) stays
+# off, except games only India plays (BGMI).
+WORLD_RANKS = os.getenv("WORLD_RANKS", "1") == "1"
+CROSS_RANKS = os.getenv("CROSS_RANKS", "") == "1"
+WORLD_TOP = 100
 INDIA_ONLY_GAMES = {"BGMI", "Battlegrounds Mobile India"}
 
 
 def _scope_ok(scope: str, key: str) -> bool:
-    return WORLD_RANKS or scope == "country" or (scope == "game" and key in INDIA_ONLY_GAMES)
+    return CROSS_RANKS or scope == "country" or (scope == "world" and WORLD_RANKS) or (scope == "game" and key in INDIA_ONLY_GAMES)
 
 
 def for_channel(sid: str) -> list:
@@ -612,9 +614,12 @@ def _world50_build(platform, metric, category, game, gl, by_game) -> dict:
     import heapq
     from tracker import scene
     cand = []
+    nb = _blocked_sids(_R["at"])
     with _lock:
         for r in _R["rows"].values():
-            if not (platform == "all" or r["platform"] == platform) or (category and r["category"] != category):
+            if not (platform == "all" or r["platform"] == platform) or (category and r["category"] != category) or r["sid"] in nb:
+                continue
+            if not by_game and not _streamed(r, metric):
                 continue
             if by_game:
                 gv = gl.get(r["sid"]) or {}
@@ -626,13 +631,13 @@ def _world50_build(platform, metric, category, game, gl, by_game) -> dict:
             if v:
                 cand.append((v, r["sid"], r.get("name")))
     out = []
-    for v, sid, name in heapq.nlargest(80, cand):
+    for v, sid, name in heapq.nlargest(WORLD_TOP + 60, cand):
         if not scene.name_blocked(name) and not scene.not_in_game(name, game, sid):
             out.append({"sid": sid, "name": name, "platform": sid.split(":", 1)[0].replace("yt", "youtube"), metric: v})
     if platform == "all":                     # the same creator once, as in the list itself
         from tracker import ytextra
-        out = ytextra.one_per_creator(out, metric)
-    return {x["sid"]: i + 1 for i, x in enumerate(out[:50])}
+        out = ytextra.one_per_creator(out, metric, keys=_creator_keys(_R["at"]))
+    return {x["sid"]: i + 1 for i, x in enumerate(out[:WORLD_TOP])}
 
 
 _GLS = {}        # (platform, category, country, rankings time) -> the game list; _CK: the rankings time -> creator keys
@@ -696,8 +701,8 @@ def top(platform: str = "youtube", metric: str = "size", country: str = "", cate
         rows = ytextra.one_per_creator(rows, metric, keys=_creator_keys(at))
     if country and rows and WORLD_RANKS:      # each channel's place worldwide in the same list (off: see WORLD_RANKS)
         try:
-            wr = _world50(platform, metric, category, game, gl, by_game)
-            rows = [{**r, "world_rank": wr.get(r["sid"]) if (wr.get(r["sid"]) or 99) <= 50 else None} for r in rows]   # top 50 worldwide only
+            wr = _world50(platform, metric, "", game, gl, by_game)       # the Global page's list: no section filter
+            rows = [{**r, "world_rank": wr.get(r["sid"]) if (wr.get(r["sid"]) or 999) <= WORLD_TOP else None} for r in rows]
         except Exception as e:
             print(f"World ranks: {str(e)[:80]}")
     games = _game_list(platform, category, country, at)
@@ -754,11 +759,11 @@ def top_range(platform: str, base: str, country: str, category: str, d0: str, d1
     vals = _range_vals(d0, d1, game)
     nb = _blocked_sids(at)
 
-    def ranked(ctry, cap=None):
+    def ranked(ctry, cap=None, cat=category):
         rows = []
         for r in _subset(platform, ctry, at):
             v = vals.get(r["sid"])
-            if not v or (category and r["category"] != category) or r["sid"] in nb:
+            if not v or (cat and r["category"] != cat) or r["sid"] in nb:
                 continue
             x = _range_row(r, v)
             if not x[metric] or (game and scene.not_in_game(r.get("name"), game, r["sid"])):
@@ -771,7 +776,7 @@ def top_range(platform: str, base: str, country: str, category: str, d0: str, d1
         return rows
     rows = ranked(country)
     if country and rows and WORLD_RANKS:
-        wr = {r["sid"]: i + 1 for i, r in enumerate(ranked("", cap=300)[:50])}   # the top of the world list only
+        wr = {r["sid"]: i + 1 for i, r in enumerate(ranked("", cap=WORLD_TOP + 200, cat="")[:WORLD_TOP])}   # the Global page's list
         rows = [{**r, "world_rank": wr.get(r["sid"])} for r in rows]
     with _lock:
         cats = [] if platform == "all" else \
