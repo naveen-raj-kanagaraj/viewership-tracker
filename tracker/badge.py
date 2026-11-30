@@ -34,16 +34,27 @@ def options(sid: str) -> list:
                  "category": f"{p} channel in {w}", "game": f"{w} {p} channel"}[r["scope"]]
         out.append({"m": r["metric"], "s": r["scope"], "rank": r["rank"], "of": r["of"], "title": title,
                     "by": _by(r["metric"], row["platform"])})
+    # places in the rankings page's all-platform live lists come first: what a streamer is known for (owner, 29 Nov)
+    LB = {"avg": "by average live viewers", "peak": "by peak live viewers", "live": "by hours watched live"}
+    PD = {"7d": "7 days", "30d": "30 days"}
+    live = []
+    for o in ranks.live_ranks(sid):
+        b, p_ = o["metric"].split("_")
+        live.append({"m": o["metric"], "s": "country" if o["country"] else "world", "rank": o["rank"], "of": 100,
+                     "title": "live channel in India" if o["country"] == "IN" else "live channel worldwide",
+                     "by": f"{LB[b]}, {PD[p_]}", "live": True})
+    seen_m = set()
+    live = [o for o in live if not (o["m"] in seen_m or seen_m.add(o["m"]))][:4]     # the best place per measure
     spec = {"game": 0, "category": 1, "country": 2, "world": 3}
     pref = {"size": 0, "views": 1, "growth": 2, "v7": 3, "vday": 4, "live": 5}
     out.sort(key=lambda o: (o["rank"], spec[o["s"]], pref.get(o["m"], 9)))
-    best, seen = [], set()
+    best, seen = list(live), set()
     for o in out:                        # the best rank per place, then the best per measure: a short list to pick from
         if o["s"] not in seen:
             seen.add(o["s"])
             best.append(o)
     for o in out:
-        if len(best) >= 8:
+        if len(best) >= 10:
             break
         if o not in best and o["m"] not in {b["m"] for b in best}:
             best.append(o)

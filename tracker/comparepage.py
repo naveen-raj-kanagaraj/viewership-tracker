@@ -45,6 +45,15 @@ th .sw{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-ali
 canvas{display:block;width:100%;height:260px;margin-top:10px}
 .leg{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;margin-top:6px}.leg span{display:flex;align-items:center;gap:6px}.leg i{width:14px;height:3px;display:inline-block}
 .empty{color:var(--muted);padding:18px 0}tr.ml{display:none}
+.qa{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;flex:1 1 100%}.qa .t{color:var(--muted);font-size:12px;width:100%}
+.qa a{display:inline-flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);padding:5px 10px 5px 5px;border-radius:999px;color:var(--ink);text-decoration:none;font-size:13px;cursor:pointer}
+.qa a img,.qa a .ph{width:22px;height:22px;border-radius:50%;object-fit:cover;background:var(--card2);font-size:9px;display:grid;place-items:center}.qa a:hover{border-color:var(--lime)}
+.card.mc{padding:0;overflow:visible}.mh{display:grid;gap:8px;position:sticky;top:50px;z-index:5;background:var(--card);padding:12px 12px 10px;border-bottom:1px solid var(--line)}
+.mhc{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;padding-top:8px;min-width:0}.mhc img,.mhc .ph{width:42px;height:42px;border-radius:50%;object-fit:cover;background:var(--card2);display:grid;place-items:center;font-size:12px}
+.mhc b{font:700 15px/1.15 "Barlow Condensed",sans-serif;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mhc small{color:var(--muted);font-size:11px}
+.mr{padding:11px 12px;border-bottom:1px solid #1c1c29}.mlab{font-size:13px;color:var(--muted);margin-bottom:6px;text-align:center}.mlab small{color:#6f6e85}
+.mv{display:grid;gap:8px}.mv>div{text-align:center;min-width:0}.mv b{display:block;font:700 21px/1.1 "Barlow Condensed",sans-serif}.mv .win b{color:var(--lime)}
+.mv .win b:after{content:" \2605";font-size:13px;vertical-align:top}.mv i{display:block;height:3px;margin:6px auto 0;border-radius:2px;opacity:.85}
 .bar{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}.shbtn{background:var(--lime);color:#0b0b12;border:0;font:700 13px "Barlow Condensed",sans-serif;letter-spacing:.05em;padding:8px 12px;cursor:pointer;margin-top:12px}
 .shbtn.ghost{background:none;color:var(--ink);border:1px solid var(--line)}td small.dl{display:block;font:600 12px "Barlow Condensed",sans-serif}.dl.up{color:#3ddc84}.dl.dn{color:#ff4d5e}
 @media(max-width:640px){.chip{flex:1 1 100%}.chip .nm{max-width:none;flex:1}.add{max-width:none;flex:1 1 100%}table{min-width:0;table-layout:fixed}.l{display:none}tr.ml{display:table-row}tr.ml td{position:static;text-align:left;font:12px "Barlow",sans-serif;color:var(--muted);padding:8px 4px 0;border:0}th,td{text-align:left!important;white-space:normal;padding:2px 4px 8px!important;word-break:break-word}th{font-size:13px;vertical-align:bottom}.card{padding:12px}}
@@ -121,6 +130,12 @@ const chg=(c,r,v)=>{if(!r.p||v==null||!J||!J.days)return null;const p=(c.prev||{
 const mixed=L=>!(L.every(c=>c.platform==='youtube')||L.every(c=>c.platform!=='youtube'));
 const arrow=d=>d==null?'':d===0?'<small class="dl">= same</small>':`<small class="dl ${d>0?'up':'dn'}">${d>0?'▲':'▼'} ${Math.abs(d)}%</small>`;
 function url(){return location.pathname+'?'+new URLSearchParams({c:C.join(','),range:RNG})}
+const CANSHARE=()=>{const A=window.LGE_AUTH;return !A||!A.on||A.admin===true};
+(window.LGE_ME||Promise.resolve()).then(()=>{const sh=document.getElementById('share');if(sh&&!CANSHARE())sh.style.display='none';else if(sh&&J&&J.channels&&J.channels.length)sh.style.display=''});
+// one tap to add (owner, 29 Nov: "dont make them do much work"): the top channels of the rankings
+let SUG=null;async function sugs(){if(!SUG){try{const j=await (await fetch('/api/topch?platform=all&metric=peak_7d'+(RP==='/india'?'&country=IN':''))).json();SUG=(j.rows||[]).slice(0,30)}catch(e){SUG=[]}}
+ const el=document.getElementById('qa');if(!el)return;const L=SUG.filter(x=>!C.includes(x.sid)).slice(0,C.length?6:10);
+ el.innerHTML=L.length?`<span class="t">${C.length?'Add one more':'Pick a channel'} (top this week):</span>`+L.map(x=>`<a data-add="${esc(x.sid)}">${x.logo?`<img src="${esc(x.logo)}" alt="" referrerpolicy="no-referrer">`:`<span class="ph">${ini(x.name)}</span>`}${esc(x.name)}</a>`).join(''):''}
 async function load(){history.replaceState(null,'',url());
  document.getElementById('rng').innerHTML=RANGES.map(([v,l])=>`<button data-v="${v}" class="${v===RNG?'on':''}">${l}</button>`).join('');
  const out=document.getElementById('out'),sh=document.getElementById('share');
@@ -130,12 +145,13 @@ async function load(){history.replaceState(null,'',url());
   await Promise.all(need.map(s=>fetchB(s).then(()=>{J=view();pick();if(J&&J.channels.length)render()})))}
  if(LOCKED){sh.style.display='none';out.innerHTML=`<div class="card" style="text-align:center;padding:34px 18px"><h2 style="margin:0 0 6px">Compare channels with a free account</h2><div class="sub" style="margin-bottom:16px">Peak, average viewers, hours watched, views and growth side by side, up to 4 channels.</div><a href="/signin?next=${encodeURIComponent(location.pathname+location.search)}" style="display:inline-block;background:#b6f23a;color:#0b0b12;font-weight:700;padding:11px 20px;border-radius:9px;text-decoration:none">Sign in free</a></div>`;return}
  J=view();pick();if(J&&J.channels.length)render();else out.innerHTML='<div class="empty">None of these channels could be loaded.</div>';
- sh.style.display=J&&J.channels.length?'':'none';
+ sh.style.display=J&&J.channels.length&&CANSHARE()?'':'none';
  clearTimeout(POLL);const ld=C.filter(s=>BL[s]&&BL[s].loading);           // video history still being read: ask again
  if(ld.length)POLL=setTimeout(async()=>{await Promise.all(ld.map(s=>fetchB(s,true)));load()},7000)}
 function pick(){const L=C.filter(s=>BL[s]).map(s=>BL[s]);
  document.getElementById('pick').innerHTML=C.map((sid,i)=>{const c=L.find(x=>x.sid===sid)||{name:MISS.has(sid)?'Not found: '+sid.split(':')[1]:'Loading...'};return `<span class="chip" data-sid="${esc(sid)}" style="border-left-color:${PAL[i]}"><span class="grip" title="Drag onto another channel to swap">⋮⋮</span>${c.logo?`<img src="${esc(c.logo)}" alt="" referrerpolicy="no-referrer">`:`<span class="ph">${ini(c.name)}</span>`}<a class="nm" href="${RP}/ch/${encodeURIComponent(sid)}">${esc(c.name)}</a> <small style="color:var(--muted)">${NAMES[c.platform]||''}</small><button data-rm="${esc(sid)}" aria-label="Remove">&times;</button></span>`}).join('')+
-  (C.length<4?`<div class="add"><input id="q" placeholder="Add a channel: search YouTube, Twitch, Kick" autocomplete="off"><div class="res" id="res"></div></div>`:'');
+  (C.length<4?`<div class="add"><input id="q" placeholder="Add a channel: search YouTube, Twitch, Kick" autocomplete="off"><div class="res" id="res"></div></div><div class="qa" id="qa"></div>`:'');
+ if(C.length<4)sugs();
  const q=document.getElementById('q');if(!q)return;let t=null,cur='';
  q.oninput=()=>{clearTimeout(t);t=setTimeout(async()=>{const v=q.value.trim();cur=v;const res=document.getElementById('res');if(v.length<2){res.innerHTML='';return}
   const a=await (await fetch('/api/search?region=global&q='+encodeURIComponent(v))).json();if(cur!==v)return;
@@ -154,17 +170,27 @@ function pick(){const L=C.filter(s=>BL[s]).map(s=>BL[s]);
   if(ov){const i=C.indexOf(ch.dataset.sid),j=C.indexOf(ov.dataset.sid);if(i>=0&&j>=0){[C[i],C[j]]=[C[j],C[i]];load()}}};
  P.addEventListener('pointerup',end);P.addEventListener('pointercancel',end)})();
 const row=x=>`<a data-add="${esc(x.sid)}">${x.logo?`<img src="${esc(x.logo)}" alt="" referrerpolicy="no-referrer">`:`<span class="ph"></span>`}<span>${esc(x.name)} <small>${NAMES[x.platform]||''}${x.subs_text?' · '+esc(x.subs_text):''}</small></span></a>`;
+const MOB=()=>window.matchMedia&&matchMedia('(max-width:640px)').matches;
+// phones (owner, 29 Nov: "in mobile view the compare looks like shit ... dont make them do much work"): the channels
+// stay in view at the top, each number is one block with the best one starred in lime and a bar for scale
+function mobTable(L,rows){const n=L.length,cols=`repeat(${n},minmax(0,1fr))`,col=c=>PAL[C.indexOf(c.sid)];
+ const hd=`<div class="mh" style="grid-template-columns:${cols}">${L.map(c=>`<div class="mhc" style="border-top:3px solid ${col(c)}">${c.logo?`<img src="${esc(c.logo)}" alt="" referrerpolicy="no-referrer">`:`<span class="ph">${ini(c.name)}</span>`}<b>${esc(c.name)}</b><small>${NAMES[c.platform]||''}</small></div>`).join('')}</div>`;
+ const bd=rows.map(r=>{const vals=L.map(r.f);if(vals.every(v=>v==null))return '';const mx=best(r,vals),nw=r.u&&mixed(L),top=Math.max(...vals.map(v=>Math.abs(+v)||0));
+  return `<div class="mr"><div class="mlab">${r.lab}${r.sub?' <small>'+r.sub+'</small>':''}</div><div class="mv" style="grid-template-columns:${cols}">${vals.map((v,i)=>{const w=!nw&&v!=null&&n>1&&+v===mx&&(r.low||mx>0);
+   return `<div class="${w?'win':''}"><b>${r.fm(v,L[i])}</b>${arrow(chg(L[i],r,v))}${!r.low&&!nw&&top>0&&v!=null&&+v>0?`<i style="width:${Math.max(4,Math.round(+v/top*100))}%;background:${col(L[i])}"></i>`:''}</div>`}).join('')}</div></div>`}).join('');
+ return `<div class="card mc">${hd}${bd}</div>`}
 function render(){const L=J.channels;if(!L.length){document.getElementById('out').innerHTML='<div class="empty">None of these channels could be loaded.</div>';return}
  const R_=RL[RNG]||RNG;
  const rows=ROWS(R_);
  const head=`<tr><th class="l"></th>${L.map((c,i)=>`<th><span class="sw" style="background:${PAL[C.indexOf(c.sid)]}"></span>${esc(c.name)}<br><small style="color:var(--muted);font-weight:400">${NAMES[c.platform]||''}${c.country?' · '+esc(c.country):''}</small></th>`).join('')}</tr>`;
  const body=rows.map(r=>{const vals=L.map(r.f);if(vals.every(v=>v==null))return '';const mx=best(r,vals);
   const nw=r.u&&mixed(L);return `<tr class="ml"><td colspan="${L.length}">${r.lab}${r.sub?' ('+r.sub+')':''}</td></tr><tr><td class="l">${r.lab}${r.sub?'<small>'+r.sub+'</small>':''}</td>${vals.map((v,i)=>`<td class="${!nw&&v!=null&&L.length>1&&+v===mx&&(r.low||mx>0)?'win':''}">${r.fm(v,L[i])}${arrow(chg(L[i],r,v))}</td>`).join('')}</tr>`}).join('');
- document.getElementById('out').innerHTML=`<div class="card"><table>${head}${body}</table>
+ document.getElementById('out').innerHTML=(MOB()?mobTable(L,rows)+'<div class="card" style="margin-top:0;border-top:0">':`<div class="card"><table>${head}${body}</table>`)+`
   <div class="cap" style="margin-top:8px">${J.days?`Live numbers use the rankings' window: today plus the ${J.days} whole day${J.days>1?'s':''} before (IST). Arrows: change against ${PR[RNG]||'the range before'}, with totals scaled to the days they cover since today isn't over. Views on new posts are still growing, so per-post arrows start at 90D. No arrow where the earlier range wasn't fully recorded. `:''}Rank: place in this site's rankings for the range (hours watched, same platform and country, channels streaming that game). Per live day: totals divided by the days the channel went live (10+ minutes), so a daily streamer and one who streams twice a month compare fairly. Posts = videos, Shorts and past streams posted in the range (YouTube) or past broadcasts (Twitch, Kick); their views are totals so far. Live numbers are recorded by this site. Engagement = (likes + comments) / views.</div></div>
   <div class="card"><h2>Average views per post</h2><div class="cap">Each point is the average over the posts in that slice of the range.</div><canvas id="c1"></canvas><div class="leg" id="l1"></div></div>
   <div class="card"><h2>Hours watched live, running total</h2><div class="cap">Adds up each day's hours watched over the range: a line climbs on the days the channel streamed and stays flat on the days it didn't, so you see how often and how big. Recorded by this site.</div><canvas id="c2"></canvas><div class="leg" id="l2"></div></div>
   <div class="card"><h2>${growName(L)}, running total</h2><div class="cap">${mixed(L)?'Views gained on YouTube, followers gained on Twitch / Kick (different units). ':''}Adds up each day's gain over the range. Recorded daily by this site, so it starts when a channel is first tracked.</div><canvas id="c3"></canvas><div class="leg" id="l3"></div></div>`;
+ {const tb=document.querySelector('.top'),mh=document.querySelector('.mh');if(tb&&mh)mh.style.top=tb.offsetHeight+'px'}   // stays right under the bar
  const t1=Date.now()/1000,t0=chartStart(L);
  lines('c1','l1',L.map(c=>({c,pts:c.series.map(p=>[p[0],p[1]])})),J.since,t1);
  lines('c2','l2',L.map(c=>({c,pts:run(hwPts(c),t0)})),t0,t1,(c,v)=>fmt(v)+'h');

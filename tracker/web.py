@@ -535,7 +535,7 @@ def api_tour():
 class _Tee:
     """Keeps the last warning lines the tracker prints (slow locks, slow scans, failures) for the health page."""
     PAT = ("Slow write lock", "Scan took", "WAL checkpoint", "failed", "Traceback", "Error", "repair", "Slow page build: ",
-           "Ranks")
+           "Ranks", "Profiles", "Twitch", "Rankings warm", "Live ranks", "Slow compare")
 
     def __init__(self, out):
         self.out, self.lines = out, __import__("collections").deque(maxlen=120)
@@ -554,6 +554,20 @@ class _Tee:
 
 if not isinstance(sys.stdout, _Tee):
     sys.stdout = _Tee(sys.stdout)
+
+
+def _twitch_login_state() -> dict:
+    """Is the owner's Twitch login connected, and how many Twitch channels have a follower count (the viewbot test)."""
+    try:
+        u = store.kv_get("twitch_user") or {}
+        u = json.loads(u) if isinstance(u, str) else u
+        with store.reading():
+            n, f, t = store.conn().execute("SELECT COUNT(*), SUM(followers IS NOT NULL), SUM(btype IS NOT NULL) FROM ch_profile "
+                                           "WHERE sid LIKE 'twitch:%'").fetchone()
+        return {"connected": bool((u or {}).get("refresh")), "device": _TWDEV.get("status"), "profiles": n or 0,
+                "with_followers": f or 0, "with_type": t or 0}
+    except Exception as e:
+        return {"error": str(e)[:80]}
 
 
 def _health() -> dict:
@@ -601,6 +615,7 @@ def _health() -> dict:
                      **{k: (round((now - v) / 60) if k in ("started", "done", "failed") and v else v)
                         for k, v in __import__("tracker.ranks", fromlist=["x"]).STATUS.items()}},
         "chat_lang": _chat_lang(),
+        "twitch_login": _twitch_login_state(),
         "daily_csv": store.kv_get("ev_csv_last"),
         "report_zip": store.kv_get("report_zip_last"),
         "minutely": dict(__import__("tracker.events", fromlist=["x"]).MINUTE),
@@ -775,6 +790,11 @@ def _sid_ok(sid):
     return bool(__import__("re").fullmatch(r"(yt|kick|twitch|tiktok):[A-Za-z0-9_.-]{1,100}", sid or ""))
 
 
+def _maker() -> bool:
+    """Who may make share cards and media kits: the owner (admin), or everyone when sign-in is off."""
+    return not _auth.ENABLED or _auth.is_admin() or _key_ok()
+
+
 @app.route("/kit/<path:sid>")
 @app.route("/india/kit/<path:sid>")
 def kit_page(sid):
@@ -785,7 +805,74 @@ def kit_page(sid):
         row = scene._db().execute("SELECT name FROM sc_channels WHERE sid=?", (sid,)).fetchone()
     if not row:
         return Response("Not found", status=404, mimetype="text/plain")
+    if not _maker():                          # media kits are made by the team on request (owner, 29 Nov)
+        r = Response(_ask_page(sid, row[0] or sid, "Media kit"), mimetype="text/html")
+        r.headers["Cache-Control"] = "private, no-store"
+        return r
     return _memo(f"/kit/{sid}", 300, lambda: kit.kit_html(sid, row[0] or sid), "text/html")
+
+
+def _ask_page(sid: str, name: str, what: str) -> str:
+    """The media kit's place for everyone but the owner: request it (signed in) or sign in / DM."""
+    import html as _h
+    u = _auth.user() if _auth.ENABLED else None
+    nx = _h.escape(request.full_path.rstrip("?"))
+    act = (f'<button class="b p" id="rq">Request the {_h.escape(what.lower())}</button><p class="m" id="ok"></p>' if u else
+           f'<a class="b p" href="/signin?next={nx}">Sign in to request it</a>')
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>{_h.escape(name)} media kit | {_h.escape(eventpage_brand())}</title>
+<style>body{{margin:0;background:#0b0b12;color:#eeeef5;font:16px/1.5 "Barlow",system-ui,sans-serif}}.w{{max-width:520px;margin:0 auto;padding:48px 20px}}
+h1{{font:700 30px/1.1 "Barlow Condensed",sans-serif;letter-spacing:.02em;margin:0 0 10px;text-transform:uppercase}}.k{{color:#b6f23a;font:700 13px "Barlow Condensed",sans-serif;letter-spacing:.12em}}
+.b{{display:block;text-align:center;padding:14px;margin:12px 0 0;font:700 16px "Barlow Condensed",sans-serif;letter-spacing:.08em;text-decoration:none;border:1px solid #2a2a38;color:#eeeef5;background:#15151e;cursor:pointer;width:100%;box-sizing:border-box}}
+.p{{background:#b6f23a;border-color:#b6f23a;color:#0b0b12}}.m{{color:#a9a8be;font-size:14px}}a{{color:#b6f23a}}</style></head><body><div class="w">
+<div class="k">{_h.escape(what.upper())}</div><h1>{_h.escape(name)}</h1>
+<p class="m">Media kits and share cards are made by the letsgrowesports team. {"Tap below and we'll send it to your email." if u else "Sign in and request it, or DM us on Instagram and we'll send it to you."}</p>
+{act}<a class="b" href="https://ig.me/m/letsgrowesports" target="_blank" rel="noopener">DM @letsgrowesports</a>
+<a class="b" href="/india/ch/{_h.escape(sid)}">Back to the channel</a></div>
+<script>var b=document.getElementById('rq');if(b)b.onclick=function(){{b.disabled=true;fetch('/api/statreq',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{sid:{json.dumps(sid)},name:{json.dumps(name)},what:{json.dumps(what)},page:location.pathname}})}})
+.then(function(r){{return r.json()}}).then(function(j){{document.getElementById('ok').textContent=j.ok?"Requested. We'll email it to "+j.email+" soon.":(j.error||'Try again later.');b.style.display=j.ok?'none':''}}).catch(function(){{b.disabled=false}})}}</script></body></html>"""
+
+
+def eventpage_brand():
+    from tracker import eventpage
+    return eventpage.BRAND
+
+
+@app.route("/api/statreq", methods=["POST"])
+def api_statreq():
+    """A signed-in person asks for a share card / media kit (they can't make them: owner, 29 Nov)."""
+    from tracker import statreq
+    u = _auth.user() if _auth.ENABLED else None
+    if not u or not u["email"]:
+        return Response('{"ok":false,"error":"Sign in first."}', status=401, mimetype="application/json")
+    j = request.get_json(silent=True) or {}
+    sid = str(j.get("sid") or "")
+    sid = sid if __import__("re").fullmatch(SID_RX, sid) else ""
+    ok = statreq.add(u["email"], u["name"] or "", sid, str(j.get("name") or "")[:160], str(j.get("what") or "Share card")[:60],
+                     str(j.get("page") or "")[:300])
+    return _json({"ok": ok, "email": u["email"]} if ok else {"ok": False, "error": "That's a lot of requests today. DM @letsgrowesports."})
+
+
+@app.route("/admin/requests")
+def admin_requests():
+    if not _owner():
+        return Response("Not found", status=404, mimetype="text/plain")
+    from tracker import statreq
+    return _admin_page(Response(statreq.page_html(_auth.user() if _auth.ENABLED else None,
+                                                  "" if _auth.is_admin() else request.args.get("key", "")), mimetype="text/html"))
+
+
+@app.route("/admin/requests/done", methods=["POST"])
+def admin_requests_done():
+    if not _owner():
+        return Response("Not found", status=404, mimetype="text/plain")
+    from tracker import statreq
+    try:
+        statreq.mark(int(request.form.get("id", "0")), request.form.get("done") == "1")
+    except ValueError:
+        pass
+    k = request.args.get("key", "")
+    return redirect("/admin/requests" + (f"?key={k}" if k and not _auth.is_admin() else ""))
 
 
 @app.route("/shortlist")
@@ -806,6 +893,8 @@ def api_kit():
     sid = request.args.get("sid", "")
     if not _sid_ok(sid):
         return Response('{"error":"bad sid"}', status=400, mimetype="application/json")
+    if not _maker():
+        return _json({"locked": {"what": "kit"}})
     return _memo(f"/api/kit:{sid}", 600, _jdump(lambda: kit.data(sid)), "application/json")
 
 
@@ -1262,6 +1351,10 @@ def _warm_rankings():
                 n = _warm_rankings_once(at)
                 if n >= 0:
                     done_at = at
+                    try:                              # channel pages' and share cards' live-list ranks
+                        ranks.live_ranks_build(at)
+                    except Exception as e:
+                        print(f"Live ranks: {str(e)[:120]}")
                     if n:
                         print(f"Rankings warm: {n} views built in {time.time() - t0:.0f}s")
         except Exception as e:
@@ -2176,6 +2269,19 @@ def _warm_more():
                             k = f"/api/channel:{r['sid']}"
                             if k not in _MEMO or time.time() - _MEMO[k][0] > 7200:
                                 urls.append(f"/api/channel?sid={r['sid']}")
+                        # compare (owner, 29 Nov: "compare channels takes a lot of time to load"): the 40 biggest
+                        # channels' compare data, kept built so adding one of them is instant for a signed-in person
+                        if region == "in":
+                            from tracker import ytextra
+                            for r in (rk.get("rows") or [])[:40]:
+                                k = f"/api/compare-all:{r['sid']}"
+                                if (k not in _MEMO or time.time() - _MEMO[k][0] > 1200) and not scene.overloaded():
+                                    _MEMO_TTL[k] = 20
+                                    try:
+                                        _memo_build(k, _jdump(lambda s=r["sid"]: ytextra.compare_all([s])))
+                                    except Exception as e2:
+                                        print(f"Warm compare {r['sid']}: {str(e2)[:100]}")
+                                    time.sleep(0.5)
                     except Exception as e:
                         print(f"Warm channels: {str(e)[:120]}")
                 for u in urls:

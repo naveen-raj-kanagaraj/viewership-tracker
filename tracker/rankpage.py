@@ -91,7 +91,7 @@ __PANEL_CSS__
  <div class="seg" id="mfmt" style="margin-bottom:8px"><button data-f="post" class="on">POST 4:5</button><button data-f="story">STORY 9:16</button></div><img id="mimg" alt="Share card" style="width:100%;max-height:70vh;object-fit:contain;display:block;border:1px solid var(--line);margin-bottom:10px"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="mshare">SHARE</button><button class="btn" id="mdl">DOWNLOAD</button><button class="btn" id="mcopy">COPY LINK</button><button class="btn" id="mclose" style="background:none;color:var(--muted);border:1px solid var(--line)">CLOSE</button></div></div></div>
 <script>
 const REGION=__REGION__,GL=REGION==='global',RP=GL?'/global':'/india',SITE=__SITEURL__,WHERE=GL?'worldwide':'in India';
-const NAMES={youtube:'YouTube',kick:'Kick',twitch:'Twitch',all:'YouTube, Twitch, Kick & TikTok'},
+const NAMES={youtube:'YouTube',kick:'Kick',twitch:'Twitch',all:REGION==='in'?'YouTube, Twitch & Kick':'YouTube, Twitch, Kick & TikTok'},   // TikTok is banned in India (owner, 29 Nov)
  // all platforms: the same creator's channel on another platform, folded into one entry (owner, 24 Nov)
  ALSO=(x,f)=>(x.also||[]).map(a=>'also on '+NAMES[a.platform]+(f&&a.value!=null?' '+f(a.value):'')).join(' · '),COL={youtube:'#ff4d5e',kick:'#53fc18',twitch:'#a970ff',tiktok:'#ff2a6d'},MEDAL=['#ffd23f','#d9dde8','#ff9f5a'];
 const MET={hw:['HOURS WATCHED',v=>fmt(v)+'h'],peak:['PEAK VIEWERS',v=>fmt(v)],avg:['AVG VIEWERS',v=>fmt(v)],hours:['HOURS LIVE',v=>v+'h'],
@@ -286,7 +286,7 @@ function rkStudio(){const CH=MODE==='channels',L=((CH?CR&&CR.rows:R&&R.rows)||[]
  const lab=CH?CML(C.metric):MET[S.metric][0],raw=s=>+(CH?s[C.metric]:s[S.metric])||0,txt=s=>CH?CMV(C.metric,s[C.metric]):MET[S.metric][1](s[S.metric]);
  const cat=CH?(C.game||C.category):S.cat?((R.categories||[]).find(g=>g.slug===S.cat)||{}).game||S.cat:'',where=CH?(C.country?((CR.countries||[]).find(z=>z.code===C.country)||{}).name||C.country:'worldwide'):(GL?'worldwide':'in India');
  const pl=document.getElementById('period'),pt=!CH&&pl&&pl.selectedOptions&&pl.selectedOptions[0]?pl.selectedOptions[0].text:'';
- const title=CH?`Top ${NAMES[C.platform]||''} channels`:`Top ${S.platform?(NAMES[S.platform]||'')+' ':''}${cat?cat+' ':({gaming:'gaming ',esports:'esports '})[S.sec]||''}streamers`;
+ const title=CH?(C.game?`Top ${C.game} channels${C.platform!=='all'?' on '+NAMES[C.platform]:''}`:`Top ${NAMES[C.platform]||''} ${C.category&&C.category!=='Gaming'?C.category+' ':C.category?'gaming ':''}channels`):`Top ${S.platform?(NAMES[S.platform]||'')+' ':''}${cat?cat+' ':({gaming:'gaming ',esports:'esports '})[S.sec]||''}streamers`;
  const scope=[title,cat&&CH?cat:'',where,pt].filter(Boolean).join(' · ');
  const items=L.slice(0,15).map(s=>({name:s.name,value:raw(s),label:txt(s),img:s.logo,plat:s.platform,wr:CH&&C.country?s.world_rank||null:null,tag:s.game||s.category||NAMES[s.platform],sub:[NAMES[s.platform],s.game||s.category,s.country_name].filter(Boolean).join(' · ')}));
  const bd=(s,i)=>({rank:i+1,line:'Ranked',name:s.name,scope,value:txt(s),metric:lab,avatar:s.logo,plat:s.platform,wr:CH&&C.country?s.world_rank||null:null});

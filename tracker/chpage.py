@@ -237,11 +237,16 @@ async function chStudio(){const c=CDATA;if(!c||!window.SK)return;const P=c.perio
   yt_&&st.subs?one('subs','Subscribers','Subscribers',st.subs,'on YouTube','short'):!yt_&&fol?one('fol','Followers','Followers',fol,'on '+plat,'short'):null].filter(Boolean);
  const rk=B.filter(o=>o.by&&o.rank<=100).slice(0,4).map((o,i)=>({id:'rank'+i,name:'#'+o.rank+' '+o.title,design:'badge',data:{badge:{rank:o.rank,line:'Ranked',name:c.name,scope:o.title+(o.by?' · '+o.by:''),avatar:c.logo,plat:c.platform}}}));
  const V=rk.concat(cards),first=V[0];
- const data={kicker:plat+' channel',date:per,title:c.name,sub:[c.game,c.country].filter(Boolean).join(' · '),avatar:c.logo,loc:SKLOC,tz:CZ,path:location.pathname,
+ // All in one (owner, 29 Nov): every rank and number of the channel to pick from; the best two ranks and the main
+ // numbers are picked to start with
+ const RL=o=>(o.live?(o.s==='country'?'India':'Worldwide'):o.title)+' · '+String(o.by||'').replace(/^by /,'').replace('average live viewers','avg viewers').replace('peak live viewers','peak viewers').replace('hours watched live','hours watched');
+ const mix=B.filter(o=>o.by&&o.rank<=100).slice(0,6).map((o,i)=>({label:RL(o),rank:o.rank,on:i<2}))
+  .concat(cards.map(cd=>{const b=cd.data.badge;return {label:cd.name+(['peak','hw','avg'].includes(cd.id)&&per?', '+per.replace('last ',''):''),value:b.value,f:b.f,on:['peak','avg','hw','fol','subs'].includes(cd.id)}}));
+ const data={kicker:plat+' channel',date:per,title:c.name,sub:[c.game,c.country].filter(Boolean).join(' · '),avatar:c.logo,mix,plat:c.platform,sid:SID,loc:SKLOC,tz:CZ,path:location.pathname,
   hero:p.peak?{value:p.peak,label:'Peak viewers',note:per}:null,
   stats:[p.hw?{label:'Hours watched',value:p.hw,f:'short'}:null,p.avg?{label:'Average viewers',value:p.avg,f:'short'}:null,yt_&&g7.views>0?{label:'Views gained, 7 days',value:g7.views,f:'short'}:null,p.hours?{label:'Hours live',value:Math.round(p.hours)}:null].filter(Boolean),
   days:days.filter(z=>z.peak).map(z=>({label:sdl(z.day),value:z.peak})),series:(c.recent||[]).length>4?c.recent:[],badge:first?first.data.badge:null};
- SK.open({data,designs:['badge','peak','tiles','curve'],variants:V.slice(1),file:c.name,title:c.name,
+ SK.open({data,sid:SID,designs:['mix','badge','peak','tiles','curve'],variants:V.slice(1),file:c.name,title:c.name,
   text:B[0]?`#${B[0].rank} ${B[0].title} ${B[0].by} on ${location.host}: ${c.name}. ${location.href} @letsgrowesports`:`${c.name} on letsgrowesports. ${location.href} @letsgrowesports`})}
 document.getElementById('chshare').onclick=chStudio;
 // ---- share card: the channel's performance as an image
@@ -380,11 +385,15 @@ function drawViews(G){const cv=document.getElementById('vchart');if(!cv)return;c
  path();x.lineTo(P[P.length-1][0],H-pb);x.lineTo(P[0][0],H-pb);x.closePath();x.fillStyle=g;x.fill();path();x.strokeStyle='#a58bff';x.lineWidth=2.2;x.stroke();
  P.forEach((p,i)=>{if(i===best||i===P.length-1){x.beginPath();x.arc(p[0],p[1],4,0,7);x.fillStyle=i===best?'#b6f23a':'#eeeef5';x.fill();x.textAlign='center';x.fillText('+'+fmt(S[i].views),p[0],Math.max(10,p[1]-8));x.textAlign='left'}});
  S.forEach((g,i)=>{if(i%Math.ceil(S.length/7)===0||i===S.length-1){x.fillStyle='#8d8ca3';x.textAlign=i===0?'left':i===S.length-1?'right':'center';x.fillText(new Date(g.day+'T12:00:00+05:30').toLocaleDateString('en-IN',{day:'numeric',month:'short'}),P[i][0],H-6)}});x.textAlign='left'}
-function rankBadges(c){const R=c.ranks||[];if(!R.length)return '';const yt_=c.platform==='youtube',ML={size:yt_?'subscribers':'followers',views:'total views',vday:yt_?'views today':'followers gained today',v7:yt_?'views, 7 days':'followers gained, 7 days',growth:yt_?'views, 30 days':'follower growth, 30 days',live:'live hours, 30 days'};
+function rankBadges(c){const R=c.ranks||[],LR=c.live_ranks||[];if(!R.length&&!LR.length)return '';
+ // its places in the rankings page's all-platform live lists first (owner, 29 Nov: "#5 by average live viewers ... why isnt it showing under his channel?")
+ const LBL={avg:'avg live viewers',peak:'peak live viewers',live:'hours watched'},seenM={};
+ const live=LR.filter(o=>!seenM[o.metric]&&(seenM[o.metric]=1)).slice(0,3).map(o=>{const [b,p]=o.metric.split('_'),q=new URLSearchParams({mode:'channels',platform:'all',metric:o.metric,...(o.country?{country:o.country}:{})});
+  return `<a class="rk g${o.rank<=3?o.rank:0}" href="${o.country==='IN'?'/india':'/global'}/rankings?${q}"><b>#${full(o.rank)}</b>${o.country==='IN'?'India':'worldwide'} · ${LBL[b]}, ${p==='7d'?'7 days':'30 days'}</a>`}).join('');const yt_=c.platform==='youtube',ML={size:yt_?'subscribers':'followers',views:'total views',vday:yt_?'views today':'followers gained today',v7:yt_?'views, 7 days':'followers gained, 7 days',growth:yt_?'views, 30 days':'follower growth, 30 days',live:'live hours, 30 days'};
  const best={};R.forEach(r=>{const k=r.scope;if(!best[k]||r.rank/Math.max(r.of,1)<best[k].rank/Math.max(best[k].of,1))best[k]=r});
  const order=['country','category','game','world'].filter(k=>best[k]);
  return `<div class="rks" style="grid-column:1/-1">${order.map(k=>{const r=best[k],q=new URLSearchParams({mode:'channels',platform:c.platform,metric:r.metric,...(k==='country'?{country:c.country_code||''}:{}),...(k==='category'?{category:r.where}:{})});
-  return `<a class="rk g${r.rank<=3?r.rank:0}" href="${RP}/rankings?${q}"><b>#${full(r.rank)}</b>${esc(r.where)} · ${ML[r.metric]}</a>`}).join('')}</div>`}
+  return `<a class="rk g${r.rank<=3?r.rank:0}" href="${RP}/rankings?${q}"><b>#${full(r.rank)}</b>${esc(r.where)} · ${ML[r.metric]}</a>`}).join('')}</div>`.replace('<div class="rks" style="grid-column:1/-1">','<div class="rks" style="grid-column:1/-1">'+live)}
 const hm=s=>{s=+s||0;const h=Math.floor(s/3600),m=Math.round(s%3600/60);return h?`${h}h ${m}m`:`${m}m`};
 async function load(){try{const r_=await fetch('/api/channel?sid='+encodeURIComponent(SID)+'&t='+Math.floor(Date.now()/15000));if(!r_.ok){setTimeout(load,5000);return}const c=await r_.json();if(!c.sid){setTimeout(load,5000);return}CH[SID]=c;
  const S=c.stats,now=LV.on&&LV.last!=null?LV.last:(LV.checked&&!LV.on?0:c.now);   // the 2-second count wins over the page data (which can be minutes old)
