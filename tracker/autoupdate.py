@@ -20,10 +20,24 @@ def _git(*args, timeout=60) -> str:
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, timeout=timeout, check=True).stdout.strip()
 
 
+_BOOT = time.time()
+
+
 def _on_air() -> bool:
+    """A broadcast is on when an event has an official stream live AND its 2-second counter is recording (or the
+    tracker started under 10 minutes ago and the counter may not have begun). 30 Nov: PMGC's Brazilian channels kept
+    their PT-BR stream up for hours after the main broadcast ended; the counter had stopped (main broadcast over) but
+    this still said 'live', so no update went out all evening and the minute-loop fix waited."""
     try:
         from tracker import events
-        return any(s.get("kind") == "official" for d in events._LIVE.values() for s in d.values())
+        now = time.time()
+        for k, d in list(events._LIVE.items()):
+            if not any(s.get("kind") == "official" for s in list(d.values())):
+                continue
+            mt = events._MEMT.get(k)
+            if now - _BOOT < 600 or (mt and now - mt[-1][0] < 180):
+                return True
+        return False
     except Exception:
         return False
 

@@ -2527,18 +2527,32 @@ def stats(key: str, since: float = 0, until: float = None) -> dict:
 _AV_BUSY = set()
 
 
+def _scan_logo(sid: str) -> str:
+    """The site scan's logo for a channel (sc_channels): streams added from the scan (PIC 2026's Kick watch parties,
+    s8ul_sid and mrzgoku, 30 Nov) were never polled by the event, so the event had no logo for them."""
+    try:
+        with store.reading():
+            r = store.conn().execute("SELECT logo FROM sc_channels WHERE sid=?", (sid.lower() if not sid.startswith("yt:")
+                                                                             else sid,)).fetchone()
+        return (r and r[0]) or ""
+    except Exception:
+        return ""
+
+
 def avatar(cid: str) -> str:
     """Channel logo URL (cached). Unknown ones are fetched in the background."""
     if not cid:
         return ""
     if platforms.is_other(cid):
-        u = platforms.logo(cid)
-        if u:
-            if store.kv_get(f"ev_avatar:{cid}") != u:
-                store.kv_set(f"ev_avatar:{cid}", u)
-            return u
-        return store.kv_get(f"ev_avatar:{cid}") or ""
+        u = platforms.logo(cid) or store.kv_get(f"ev_avatar:{cid}") or _scan_logo(cid)
+        if u and store.kv_get(f"ev_avatar:{cid}") != u:
+            store.kv_set(f"ev_avatar:{cid}", u)
+        return u or ""
     u = store.kv_get(f"ev_avatar:{cid}")
+    if not u:
+        sl = _scan_logo(f"yt:{cid}")
+        if sl:
+            return sl
     if u is None and cid not in _AV_BUSY:
         _AV_BUSY.add(cid)
 
@@ -2671,10 +2685,11 @@ def day_streams(key: str, date: str) -> dict:
             name = f"{name} [{tag.group(1).upper()}]"                  # showed 'KRAFTON PT-BR' for Garena's channels)
         x = {"vid": r["vid"], "channel": name, "title": m.get("title", ""), "kind": m.get("kind", ""),
              "platform": platforms.platform_of(r["vid"]),
-             "logo": avatar(m.get("channel_id", "")), "url": yt_link(r["vid"]), "peak": int(r["peak"]),
+             "logo": avatar(m.get("channel_id") or (r["vid"] if platforms.is_other(r["vid"]) else "")),
+             "url": yt_link(r["vid"]), "peak": int(r["peak"]),
              "at": datetime.fromtimestamp(r["at"], REPORT_TZ).strftime("%I:%M %p"), "avg": int(round(r["avg"] or 0))}
-        out["watch" if x["kind"] == "watch party" else "official"].append(x)
-    _DAYS[(key, date)] = (time.time(), out)
+        out["official" if x["kind"] == "official" else "watch"].append(x)   # a player's own POV ('community', PIC's
+    _DAYS[(key, date)] = (time.time(), out)                                   # P.K. GAMER) isn't the official broadcast
     return out
 
 
