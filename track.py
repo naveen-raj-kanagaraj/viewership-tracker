@@ -110,6 +110,14 @@ def cmd_run(args) -> int:
 
     # Live counters, the per-minute export thread and the one-time repair all start here.
     threading.Thread(target=events.run_fast_forever, daemon=True).start()
+
+    def _ev_backfill():                       # once: daily peaks from the tournament tracker's 2-second readings
+        time.sleep(300)
+        try:
+            events.backfill_scene_peaks()
+        except Exception as e:
+            print(f"Event peaks to scene: {str(e)[:120]}")
+    threading.Thread(target=_ev_backfill, daemon=True).start()
     from tracker import wptrust
     threading.Thread(target=wptrust.run, daemon=True).start()          # which channels carried PUBG Mobile / BGMI before
     threading.Thread(target=events.run_chat_checks, daemon=True).start()   # sus watch parties: is the chat about the match?
