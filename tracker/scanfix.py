@@ -114,6 +114,7 @@ def plan(key: str = None, day: str = None, tour: str = None) -> dict:
                                 "GROUP BY ts", (sid, b0 - JOIN, b1 + JOIN)).fetchall()
             pts = sorted({(int(a), int(b)) for a, b in pts})
             if not pts:
+                cand.append({"sid": sid, "name": name, "ok": False, "why": "no scan readings during the broadcast"})
                 continue
             have = sorted({r[0] for r in c.execute(
                 "SELECT s.ts FROM ev_samples s JOIN ev_streams e ON e.event=s.event AND e.vid=s.vid WHERE s.event=? AND "
