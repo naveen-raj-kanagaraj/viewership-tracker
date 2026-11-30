@@ -149,7 +149,14 @@ def due(limit: int = 400) -> list:
                                            "AND last_live > ?", (time.time() - 30 * 86400,))]
     with scene._lock:
         live = [sid for sid, x in scene._LIVE.items() if x["platform"] != "youtube" and x.get("india_hint")]
-    want = list(dict.fromkeys(live + flagged))
+    try:                                      # every Kick / Twitch channel in India's rankings, and the owner's Indian
+        from tracker import ranks, overrides  # list, whatever their stored flag says (29 Nov: ranked Twitch channels
+        with ranks._lock:                     # had no follower count, so the viewbot test skipped them)
+            rk = [s for s, r in ranks._R["rows"].items() if r["platform"] in ("kick", "twitch") and r.get("country") == "IN"]
+        rk += [s for s in overrides.india() if s.startswith(("kick:", "twitch:"))]
+    except Exception:
+        rk = []
+    want = list(dict.fromkeys(live + flagged + rk))
     todo = [s for s in want if time.time() - (checked.get(s) or 0) > EVERY]
     return sorted(todo, key=lambda s: not s.startswith("twitch:"))[:limit]     # Twitch first: 100 per call, cheap
 

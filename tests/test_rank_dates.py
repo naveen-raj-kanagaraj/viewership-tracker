@@ -54,3 +54,10 @@ from tracker import rankpage
 h = rankpage.build_html("in")
 assert "Pick dates" in h and 'id="cfrom"' in h and "p.set('from',C.from)" in h and "wr:CH&&C.country?s.world_rank" in h
 print("RANK DATES OK")
+# every Kick / Twitch channel in India's rankings gets its profile read (followers: the viewbot test)
+c.execute("UPDATE ch_profile SET checked=0 WHERE sid='twitch:aff'"); c.commit()
+c.execute("UPDATE sc_channels SET india=0 WHERE sid='twitch:aff'"); c.commit()
+ranks.compute()
+assert ranks._R["rows"]["twitch:aff"]["country"] == "IN"
+assert "twitch:aff" in profiles.due(), profiles.due()        # no follower count yet: due again, flag or not
+print("PROFILES DUE OK")
