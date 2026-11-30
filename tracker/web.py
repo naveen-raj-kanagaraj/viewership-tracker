@@ -564,8 +564,9 @@ def _twitch_login_state() -> dict:
         with store.reading():
             n, f, t = store.conn().execute("SELECT COUNT(*), SUM(followers IS NOT NULL), SUM(btype IS NOT NULL) FROM ch_profile "
                                            "WHERE sid LIKE 'twitch:%'").fetchone()
+        from tracker import profiles
         return {"connected": bool((u or {}).get("refresh")), "device": _TWDEV.get("status"), "profiles": n or 0,
-                "with_followers": f or 0, "with_type": t or 0}
+                "with_followers": f or 0, "with_type": t or 0, "reader": profiles.STATUS}
     except Exception as e:
         return {"error": str(e)[:80]}
 
