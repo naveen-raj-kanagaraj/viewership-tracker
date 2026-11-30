@@ -1,3 +1,10 @@
-{"_about": "PIC 2026 watch parties the tracker missed (owner, 30 Nov). Checked by hand: mrzgoku streamed PUBG PC on Kick during Grand Finals Day 1 (28 Nov) and titled Day 2 'PIC 2026 - GRAND FINALS WATCH PARTY'; Psy Hub 'PIC Grand Finals Day 2 - S8UL PUBG PC Watchparty' (29 Nov). Add \"apply-2026-11-28\" / \"apply-2026-11-29\" to fix once the plan on /api/health (fixes.jobs) looks right.",
- "count": ["kick:mrzgoku", "UC6G2k8Zf90laHyHKl1l8W3g"],
- "fix": []}
+{
+ "_about": "PIC 2026 watch parties the tracker missed (owner, 30 Nov). Checked by hand: mrzgoku streamed PUBG PC on Kick during Grand Finals Day 1 (28 Nov) and titled Day 2 'PIC 2026 - GRAND FINALS WATCH PARTY'; Psy Hub 'PIC Grand Finals Day 2 - S8UL PUBG PC Watchparty' (29 Nov). Add \"apply-2026-11-28\" / \"apply-2026-11-29\" to fix once the plan on /api/health (fixes.jobs) looks right.",
+ "count": [
+  "kick:mrzgoku",
+  "UC6G2k8Zf90laHyHKl1l8W3g"
+ ],
+ "fix": [
+  "apply-2026-11-29"
+ ]
+}
