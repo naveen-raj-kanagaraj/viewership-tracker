@@ -311,9 +311,29 @@ def _fill_ids():
     store.kv_set("fix_fill_ids_v1", {"rows": n, "ts": int(time.time())})
 
 
+# Titles the corrections couldn't read (Kick keeps no past titles; Psy Hub's video wasn't in the scan's video list),
+# read by hand on 30 Nov from the channels' own titles that day
+TITLES = {("pic", "kick:s8ul_sid"): "PIC GRAND FINALS WATCHPARTY",
+          ("pic", "kick:mrzgoku"): "PIC 2026 - GRAND FINALS WATCH PARTY ( 18+ )",
+          ("pic", "YU92O7A-3qA"): "PIC Grand Finals Day 2 - S8UL 🚀 PUBG PC Watchparty"}
+
+
+def _fill_titles():
+    if store.kv_get("fix_titles_v1"):
+        return
+    with store._lock:
+        c = events._db()
+        n = sum(c.execute("UPDATE ev_streams SET title=? WHERE event=? AND vid=? AND COALESCE(title,'')=''", (t, k, v)).rowcount
+                for (k, v), t in TITLES.items())
+        c.commit()
+    events._DAYS.clear()
+    store.kv_set("fix_titles_v1", {"rows": n, "ts": int(time.time())})
+
+
 def run_once():
     """From the minutely loop."""
     _fill_ids()
+    _fill_titles()
     if not store.kv_get(CEGC_FLAG):
         store.kv_set(CEGC_FLAG, cegc_cap())
     for key, day, tour in JOBS:

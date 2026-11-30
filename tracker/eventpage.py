@@ -217,6 +217,14 @@ def _build(ev: dict) -> dict:
                   for d in st["days"]],
             series_all=_thin(series, 1500),
             series_recent=_thin([t for t in recent if t[0] < series[-1][0] - 200], 2400) + [t for t in recent if t[0] >= series[-1][0] - 200], official_live=st.get("official_live", False))
+        # every watch party of the whole event, best day each (owner, 30 Nov: Day 1's s8ul_sid was only under 'By day')
+        if len(st.get("days") or []) > 1:
+            out["wp_all"] = [{"vid": c.get("vid", ""), "channel": c["channel"], "platform": c["platform"], "peak": c["peak"],
+                              "avg": round(c.get("avg") or 0), "url": c.get("url", ""),
+                              "day": datetime.fromtimestamp(c["peak_at"], events.REPORT_TZ).strftime("%a %d %b") if c.get("peak_at") else "",
+                              "logo": events.avatar(c.get("channel_id") or (c.get("vid", "") if events.platforms.is_other(c.get("vid", "")) else ""))}
+                             for c in sorted(st.get("channels") or [], key=lambda c: -c["peak"])
+                             if c["kind"] != "official" and c["peak"] > 0][:40]
         lb = st.get("last_broadcast")
         if lb:
             tf = lambda ts: datetime.fromtimestamp(ts, events.REPORT_TZ)
@@ -890,6 +898,8 @@ function render(){
     <button class="more" id="more"></button></div>
    <div class="card" id="wpCard"><div class="head"><div><h2 id="wph">Watch party leaderboard</h2><div class="muted" style="font-size:12px">Streamers: share your rank card.</div></div><button class="btn sm" id="shareBoard">Share</button>${REGSEG('rf2')}</div>
     <div class="scroll"><table><thead><tr><th>#</th><th>Streamer</th><th class="num" id="wpth">Live</th><th class="num hide-m">Peak</th><th></th></tr></thead><tbody id="wprows"></tbody></table></div><button class="more" id="wpmore"></button></div>
+   <div class="card" id="wpAllCard" style="display:none"><div class="head"><div><h2>Watch party streamers, all days</h2><div class="muted" style="font-size:12px">Every watch party of the event, on its best day.</div></div></div>
+    <div class="scroll"><table><thead><tr><th>#</th><th>Streamer</th><th class="num">Peak</th><th class="hide-m">Day</th><th class="num hide-m">Average</th></tr></thead><tbody id="wpallrows"></tbody></table></div><button class="more" id="wpallmore"></button></div>
    <div class="card"><div class="head"><div><h2>By day</h2><div class="muted" style="font-size:12px">Tap a day for every live stream and watch party.</div></div></div><div class="scroll"><table><thead><tr><th>Day (IST)</th><th class="num">Peak</th><th>At</th><th class="num">Average</th></tr></thead><tbody id="days"></tbody></table></div></div>
   </div><div class="foot" id="foot"></div>`;
   document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{view=b.dataset.v;hover=null;drawChart();mark()});
@@ -941,7 +951,19 @@ function wpBoard(){   // the leaderboard's streamers: the hand-made roster, or (
    const alt={};g.slice(1).forEach(r=>{if(r.platform!==top.platform)alt[r.platform]=Math.max(alt[r.platform]||0,val(r))});
    return {...top,name:m.name,logo:m.logo||top.logo,in:m.in,alts:Object.entries(alt)}}).sort((a,b)=>val(b)-val(a))}
  return R.filter(inReg)}
-function wpRows(){const sb=document.getElementById('shareBoard');if(sb)sb.onclick=()=>openShare('board');
+let wpAllOpen=false;
+function wpAllRows(){const card=document.getElementById('wpAllCard');if(!card)return;
+ const A=(D.wp_all||[]).filter(w=>w.in===undefined||inReg(w)),show=!D.official_live&&A.length>0;card.style.display=show?'':'none';if(!show)return;
+ const lim=10,L=wpAllOpen?A:A.slice(0,lim),mb=document.getElementById('wpallmore');
+ mb.style.display=A.length>lim?'block':'none';mb.textContent=wpAllOpen?'\u25B2 SHOW TOP 10':`\u25BC SHOW ALL ${A.length} STREAMERS`;mb.onclick=()=>{wpAllOpen=!wpAllOpen;wpAllRows()};
+ const PN={kick:'KICK',twitch:'TWITCH',tiktok:'TIKTOK'};
+ document.getElementById('wpallrows').innerHTML=L.map((w,i)=>{
+  const logo=w.logo?`<img class="lg" src="${esc(w.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="lg" style="display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700">${esc(w.channel.slice(0,2).toUpperCase())}</span>`;
+  const nm=w.url?`<a class="ch" href="${esc(w.url)}" target="_blank" rel="noopener" style="color:var(--ink)">${esc(w.channel)}</a>`:`<span class="ch">${esc(w.channel)}</span>`;
+  return `<tr><td class="rk watch">${i+1}</td><td class="t">${logo}${nm}${PN[w.platform]?`<span class="pf ${esc(w.platform)}">${PN[w.platform]}</span>`:''}</td>
+  <td class="num"><b>${full(w.peak)}</b></td><td class="hide-m muted">${esc(w.day||'')}</td><td class="num hide-m muted">${fmt(w.avg||0)}</td></tr>`}).join('');
+}
+function wpRows(){wpAllRows();const sb=document.getElementById('shareBoard');if(sb)sb.onclick=()=>openShare('board');
  const off=isOff(),cd=!!(D.next_start&&!D.official_live),R=wpBoard();
  const RL=reg==='in'?', India':reg==='out'?', outside India':'';
  document.getElementById('wph').textContent=(cd?'Watch party streamers, yet to start':off?'Watch party streamers, last broadcast':'Watch party streamers, live')+RL;

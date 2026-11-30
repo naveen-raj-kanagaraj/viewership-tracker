@@ -2376,8 +2376,10 @@ def stats(key: str, since: float = 0, until: float = None) -> dict:
     nxt = {t: min((times[i + 1] - t) if i + 1 < len(times) else POLL_SEC, gap_cap) for i, t in enumerate(times)}
     for s in samples:
         p = per.setdefault(s["vid"], {"vid": s["vid"], "channel": s["channel"], "title": s["title"], "kind": s["kind"],
-                                      "platform": platforms.platform_of(s["vid"]), "peak": 0, "hw": 0.0, "air": 0})
-        p["peak"] = max(p["peak"], s["viewers"])
+                                      "channel_id": s.get("channel_id") or "", "platform": platforms.platform_of(s["vid"]),
+                                      "peak": 0, "peak_at": 0, "hw": 0.0, "air": 0})
+        if s["viewers"] > p["peak"]:
+            p["peak"], p["peak_at"] = s["viewers"], s["ts"]
         p["hw"] += s["viewers"] * nxt[s["ts"]] / 3600
         p["air"] += nxt[s["ts"]]
     chans = {}
@@ -2386,6 +2388,8 @@ def stats(key: str, since: float = 0, until: float = None) -> dict:
                                              "platform": p["platform"], "peak": 0, "hw": 0.0, "streams": 0, "air": 0})
         if p["hw"] >= ch.get("best_hw", -1):
             ch["best_hw"], ch["url"], ch["title"] = p["hw"], yt_link(p["vid"]), p["title"]
+        if p["peak"] >= ch["peak"]:              # the stream of its best peak: logo and day for the all-days board
+            ch["vid"], ch["channel_id"], ch["peak_at"] = p["vid"], p["channel_id"], p["peak_at"]
         ch["peak"] = max(ch["peak"], p["peak"])
         ch["hw"] += p["hw"]
         ch["streams"] += 1
