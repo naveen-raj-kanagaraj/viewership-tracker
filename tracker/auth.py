@@ -125,10 +125,62 @@ def user():
 
 
 def full() -> bool:
-    """Does this request get everything? Yes when sign-in is off; else only signed in and asking with auth=1."""
+    """Does this request get everything? Yes when sign-in is off; else only signed in and asking with auth=1, or
+    asking with auth=1 from the owner's own network (trusted())."""
     if not ENABLED:
         return True
-    return request.args.get("auth") == "1" and user() is not None
+    return request.args.get("auth") == "1" and (user() is not None or trusted())
+
+
+# ---- the owner's network (owner, 29 Nov: the nightly review runs in a browser that isn't signed in: "let it work here
+# locally? my ip should work") ---------------------------------------------------------------------------------------
+# Whenever the owner (an admin) uses the site signed in, the network they're on is trusted for TRUST_DAYS: requests
+# from it that ask with auth=1 get the full data, signed in or not. Nothing else (no admin pages, no share studio).
+# An IPv4 address counts as is; an IPv6 one by its /64 (home routers hand each device a changing address in it).
+# auth=1 answers are never cached by Cloudflare, so nothing full reaches anyone else.
+TRUST_DAYS = 7
+TRUST_MAX = 5
+_TR = {"at": 0, "v": {}}
+
+
+def _net() -> str:
+    import ipaddress
+    ra = request.remote_addr or ""
+    ip = (request.headers.get("CF-Connecting-IP") if ra in ("127.0.0.1", "::1") else None) or ra   # behind the tunnel:
+    try:                                                                                        # Cloudflare's header
+        a = ipaddress.ip_address(ip.strip())
+    except ValueError:
+        return ""
+    return str(ipaddress.ip_network(f"{a}/64", strict=False)) if a.version == 6 else str(a)
+
+
+def _trusted_nets() -> dict:
+    from tracker import store
+    if time.time() - _TR["at"] > 30:
+        v = store.kv_get("trusted_nets") or {}
+        _TR.update(at=time.time(), v=v if isinstance(v, dict) else {})
+    return _TR["v"]
+
+
+def trusted() -> bool:
+    n = _net()
+    return bool(n) and _trusted_nets().get(n, 0) > time.time()
+
+
+def trust_here():
+    """The owner is here: trust this network for TRUST_DAYS (at most TRUST_MAX networks, the newest)."""
+    from tracker import store
+    n = _net()
+    if not n:
+        return
+    now = time.time()
+    v = {k: t for k, t in (_trusted_nets() or {}).items() if t > now}
+    if v.get(n, 0) - now > (TRUST_DAYS - 1) * 86400:
+        return                                # renewed less than a day ago
+    v[n] = now + TRUST_DAYS * 86400
+    v = dict(sorted(v.items(), key=lambda kv: -kv[1])[:TRUST_MAX])
+    store.kv_set("trusted_nets", v)
+    _TR.update(at=now, v=v)
 
 
 def lock_info(what: str, shown=None, total=None) -> dict:
@@ -327,8 +379,14 @@ def me():
     u = user() if ENABLED else None
     body = {"enabled": ENABLED, "signed_in": bool(u)}
     if u:
+        adm = bool(u["email"] and u["email"].lower() in admins())
         body.update(name=u["name"], email=u["email"], picture=u["picture"], weekly=bool(u["weekly"]),
-                    admin=bool(u["email"] and u["email"].lower() in admins()))   # share cards / media kits: admins only
+                    admin=adm)                # share cards / media kits: admins only
+        if adm:
+            try:
+                trust_here()                  # the owner's network: the nightly review's browser gets full data
+            except Exception as e:
+                print(f"Trust network: {str(e)[:100]}")
     resp = Response(json.dumps(body), mimetype="application/json")
     if ENABLED and not u and request.cookies.get("lge_in"):
         resp.delete_cookie("lge_in")          # signed out elsewhere or deleted: stop asking for full data
