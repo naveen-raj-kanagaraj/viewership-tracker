@@ -97,7 +97,7 @@ def plan(key: str = None, day: str = None, tour: str = None) -> dict:
                                      "GROUP BY ts", (sid, s0, s1)).fetchall()
                 cid = sid[3:]
             else:
-                cid = ""
+                cid = sid.lower()                    # 'kick:slug': the page finds the logo by it
                 s = {"vid": vid, "channel": name, "channel_id": "", "title": ctitle or ""}
                 if not events.relevant(ev, s):
                     cand.append({"sid": sid, "name": name, "ok": False, "why": "the tracker's rules turn it away"})
@@ -297,8 +297,23 @@ def jobs_status() -> list:
             for k, d, _ in JOBS]
 
 
+def _fill_ids():
+    """Kick / Twitch streams added by the corrections before 30 Nov had no channel id, so no logo (owner: 'some
+    streamer logo not showing ... no sid'): their id is the stream id ('kick:slug'). Once."""
+    if store.kv_get("fix_fill_ids_v1"):
+        return
+    with store._lock:
+        c = events._db()
+        n = c.execute("UPDATE ev_streams SET channel_id=vid WHERE COALESCE(channel_id,'')='' AND "
+                      "(vid LIKE 'kick:%' OR vid LIKE 'twitch:%' OR vid LIKE 'tiktok:%')").rowcount
+        c.commit()
+    events._DAYS.clear()
+    store.kv_set("fix_fill_ids_v1", {"rows": n, "ts": int(time.time())})
+
+
 def run_once():
     """From the minutely loop."""
+    _fill_ids()
     if not store.kv_get(CEGC_FLAG):
         store.kv_set(CEGC_FLAG, cegc_cap())
     for key, day, tour in JOBS:

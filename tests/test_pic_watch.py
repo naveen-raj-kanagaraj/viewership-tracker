@@ -32,7 +32,9 @@ for i in range(0, 3600, 2):                      # an hour of the tracker: KRAFT
     c.execute("INSERT INTO ev_ticks VALUES (?,?,?,?,?,?,?)", (K, t0 + i, 15000, 1, 15000, 0, 0))
 for sid, name, title in (("yt:UCraka", "RakaZone Gaming", ""), ("kick:s8ul_sid", "s8ul_sid", "PIC GRAND FINALS WATCHPARTY"),
                          ("kick:mrzgoku", "mrzgoku", ""), ("kick:epic", "epicguy", "EPIC FINAL MATCH")):
-    c.execute("INSERT INTO sc_channels (sid, platform, name, title) VALUES (?,?,?,?)", (sid, sid.split(':')[0], name, title))
+    c.execute("INSERT INTO sc_channels (sid, platform, name, title, logo) VALUES (?,?,?,?,?)", (sid, sid.split(':')[0], name, title,
+              {"yt:UCraka": "https://yt3.ggpht.com/raka", "kick:s8ul_sid": "https://files.kick.com/s8ul.webp",
+               "kick:mrzgoku": "https://files.kick.com/goku.webp"}.get(sid, "")))
 for sid, title in (("yt:UCraka", "TAG Comeback | PUBG PIC Finals Watchparty Live"), ("kick:s8ul_sid", "PIC GRAND FINALS WATCHPARTY"),
                    ("kick:epic", "EPIC FINAL MATCH")):
     c.execute("INSERT INTO sc_tour_ch VALUES (?,?,?,?,?,?,?,?,?)", (T, sid, D, 5000, t0, 60, 0, 1, title))
@@ -71,7 +73,26 @@ assert kinds == {"rk": "watch party", "kick:s8ul_sid": "watch party", "kick:mrzg
 assert store.kv_get(f"event_peak_break:{K}")["total"] == 29000
 scanfix.run_once()                               # once only
 assert c.execute("SELECT MAX(total) FROM ev_ticks WHERE event=?", (K,)).fetchone()[0] == 29000
+events._DAYS.clear()
 day = events.day_streams(K, D)
 assert {x["channel"] for x in day["watch"]} == {"RakaZone Gaming", "s8ul_sid", "mrzgoku"}, day
+# logos (owner: 'some streamer logo not showing ... no sid'): Kick ones from the site scan's logo, by 'kick:slug'
+assert c.execute("SELECT channel_id FROM ev_streams WHERE event=? AND vid='kick:s8ul_sid'", (K,)).fetchone()[0] == "kick:s8ul_sid"
+logos = {x["channel"]: x["logo"] for x in day["watch"]}
+assert logos["s8ul_sid"] == "https://files.kick.com/s8ul.webp" and logos["mrzgoku"] == "https://files.kick.com/goku.webp", logos
+assert logos["RakaZone Gaming"] == "https://yt3.ggpht.com/raka", logos
+# a correction made before the fix (no channel id) gets its id once
+c.execute("UPDATE ev_streams SET channel_id='' WHERE event=? AND vid='kick:mrzgoku'", (K,))
+c.commit()
+store.kv_set("fix_fill_ids_v1", None)
+scanfix.run_once()
+assert c.execute("SELECT channel_id FROM ev_streams WHERE event=? AND vid='kick:mrzgoku'", (K,)).fetchone()[0] == "kick:mrzgoku"
+# a player's own POV ('community') is not listed with the official broadcast
+c.execute("INSERT INTO ev_streams VALUES (?,?,?,?,?,?,?,?,?,?)", (K, "pov1", "P.K. GAMER", "UCpk", "TTH_PREM | PIC 2026", "community", t0, t0, 97, t0))
+c.execute("INSERT INTO ev_samples VALUES (?,?,?,?)", (K, t0 + 60, "pov1", 97))
+c.commit()
+events._DAYS.clear()
+day = events.day_streams(K, D)
+assert "P.K. GAMER" in {x["channel"] for x in day["watch"]} and "P.K. GAMER" not in {x["channel"] for x in day["official"]}
 assert any(j["event"] == K and j["day"] == D and j["done"] for j in scanfix.jobs_status())
 print("PIC WATCH OK")
