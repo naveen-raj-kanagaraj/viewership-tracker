@@ -165,12 +165,30 @@ def predict_data() -> dict:
     return {"questions": len(qrows), "players": len(players), "picks": len(picks)}
 
 
+_RUNNING = set()     # events whose export is being written
+
+
+def _export(key: str):
+    try:
+        viewership(key)
+        if key == "bmsd":
+            predict_data()
+    except Exception as e:
+        print(f"Export {key}: {str(e)[:150]}", flush=True)
+    finally:
+        _RUNNING.discard(key)
+
+
 def tick(ev: dict, force: bool = False):
-    """Called every minute from the tracker loop; regenerates the files every 10 minutes."""
+    """Called every minute from the tracker loop; regenerates the files every 10 minutes, in its own thread: PMGC's
+    full-resolution readings (millions of rows) kept the minute loop in 'event checks' for hours (30 Nov), and the
+    corrections, imports and daily CSV behind it waited."""
     key = ev["key"]
-    if not force and time.time() - _last.get(key, 0) < EVERY:
+    if not force and (key in _RUNNING or time.time() - _last.get(key, 0) < EVERY):
         return
     _last[key] = time.time()
-    viewership(key)
-    if key == "bmsd":
-        predict_data()
+    if force:
+        return _export(key)
+    _RUNNING.add(key)
+    import threading
+    threading.Thread(target=_export, args=(key,), daemon=True, name=f"export-{key}").start()
