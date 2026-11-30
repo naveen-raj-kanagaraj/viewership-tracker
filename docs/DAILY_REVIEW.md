@@ -21,6 +21,9 @@ screenshots unless a page can't be read as text. Don't change any code: only `ov
   YouTube categories: Gaming, Sports, News & Politics, Music, Entertainment, People & Blogs. Kick / Twitch:
   Gaming, Esports, Just Chatting, IRL, Music, Sports, News, Devotional, Podcasts & Talk, Other.
   GTA RP, BGMI, Free Fire are Gaming. Chess is Sports (owner, 29 Nov).
+- Live stock / options / forex / crypto trading channels are Education, never Gaming, whatever YouTube's label says
+  (owner, 30 Nov: Karol SEBI Registered IITian sat in YouTube Gaming). Check the YouTube Gaming top 100 for any channel
+  whose streams aren't games (trading, news, talk, music) and set its category.
 - Twitch: followers need the owner's Twitch login (/admin/twitch-connect). Until then the code drops Twitch channels averaging
   50+ viewers that aren't affiliates; TV / Bigg Boss restreams on 'study' or 'watchparty' channels -> block. Tournament broadcasts (CEGC, BMSD ...) are Esports on Kick / Twitch.
 
