@@ -17,6 +17,7 @@ from tracker import store
 SCHEMA = ("CREATE TABLE IF NOT EXISTS ch_profile (sid TEXT PRIMARY KEY, bio TEXT, links TEXT, checked INTEGER, "
           "followers INTEGER, gone INTEGER)")
 EVERY = 7 * 86400
+STATUS = {"phase": "starting", "at": 0, "done": 0, "of": 0, "error": "", "last": {}}
 _P = {}                   # sid -> (bio, links dict)
 _F = {}                   # sid -> (followers, gone)
 _L = threading.Lock()
@@ -157,7 +158,9 @@ def due(limit: int = 400) -> list:
     except Exception:
         rk = []
     want = list(dict.fromkeys(live + flagged + rk))
+    STATUS["want"] = {"live": len(live), "flagged": len(flagged), "ranked": len(rk), "all": len(want)}
     todo = [s for s in want if time.time() - (checked.get(s) or 0) > EVERY]
+    STATUS["due"] = {"twitch": sum(1 for s in todo if s.startswith("twitch:")), "kick": sum(1 for s in todo if s.startswith("kick:"))}
     return sorted(todo, key=lambda s: not s.startswith("twitch:"))[:limit]     # Twitch first: 100 per call, cheap
 
 
@@ -185,9 +188,6 @@ def logo_fill(limit: int = 1000) -> int:
     if rows:
         store.write_slices("UPDATE sc_channels SET logo=? WHERE sid=?", rows, n=200)
     return len(rows)
-
-
-STATUS = {"phase": "starting", "at": 0, "done": 0, "of": 0, "error": "", "last": {}}
 
 
 def _run_once():
