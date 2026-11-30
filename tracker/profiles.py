@@ -187,26 +187,46 @@ def logo_fill(limit: int = 1000) -> int:
     return len(rows)
 
 
+STATUS = {"phase": "starting", "at": 0, "done": 0, "of": 0, "error": "", "last": {}}
+
+
+def _run_once():
+    """One pass: Twitch profiles in chunks of 50 (each chunk stored as it's read, so follower counts show up at once),
+    then Kick, then missing pictures. STATUS (on /api/health) says where it is."""
+    todo = due(800)
+    for plat, cap, step in (("twitch:", 400, 50), ("kick:", 200, 25)):
+        part = [s for s in todo if s.startswith(plat)][:cap]
+        STATUS.update(phase=plat[:-1], at=int(time.time()), done=0, of=len(part), error="")
+        t0, n = time.time(), 0
+        for i in range(0, len(part), step):
+            try:
+                n += refresh(part[i:i + step])
+            except Exception as e:
+                STATUS["error"] = str(e)[:150]
+                print(f"Profiles: {plat[:-1]} {str(e)[:150]}")
+            STATUS["done"] = min(len(part), i + step)
+        if part:
+            STATUS["last"][plat[:-1]] = {"read": n, "of": len(part), "secs": round(time.time() - t0), "at": int(time.time())}
+            print(f"Profiles: {n} of {len(part)} {plat[:-1]} profiles read in {time.time() - t0:.0f}s")
+    STATUS.update(phase="logos", at=int(time.time()))
+    try:
+        n = logo_fill()
+        if n:
+            print(f"Logos: {n} Twitch / Kick profile pictures stored")
+    except Exception as e:
+        print(f"Logos: {str(e)[:150]}")
+
+
 def run_forever():
     load()
     time.sleep(120)
     while True:
         try:
-            n = logo_fill()
-            if n:
-                print(f"Logos: {n} Twitch / Kick profile pictures stored")
+            _run_once()
         except Exception as e:
-            print(f"Logos: {str(e)[:150]}")
-        try:                                  # Twitch first and on its own (fast: 100 a call), so its follower counts
-            todo = due(800)                   # are stored before the slower Kick pages are read
-            for plat, cap in (("twitch:", 400), ("kick:", 200)):
-                part = [s for s in todo if s.startswith(plat)][:cap]
-                if part:
-                    t0 = time.time()
-                    n = refresh(part)
-                    print(f"Profiles: {n} of {len(part)} {plat[:-1]} profiles read in {time.time() - t0:.0f}s")
-        except Exception as e:
+            STATUS["error"] = str(e)[:150]
             print(f"Profiles: {str(e)[:150]}")
+        STATUS.update(phase="waiting", at=int(time.time()))
         time.sleep(1800)
 
 
