@@ -408,8 +408,21 @@ def start():
     threading.Thread(target=run_forever, daemon=True).start()
 
 
+# Worldwide places are off (owner, 29 Nov: "wdym this is worldwide rank 1? ... hows snax number 1 in the world in
+# gaming?"): the site tracks every Indian channel but only part of the world (sweeps for some games, India's languages
+# on Kick), so a place "worldwide" or in a game / category across countries is a place among the channels we happen to
+# track, not in the world. Ranks are shown within a country only, plus games only India plays (BGMI). WORLD_RANKS=1
+# brings them back once worldwide coverage is complete.
+WORLD_RANKS = os.getenv("WORLD_RANKS", "") == "1"
+INDIA_ONLY_GAMES = {"BGMI", "Battlegrounds Mobile India"}
+
+
+def _scope_ok(scope: str, key: str) -> bool:
+    return WORLD_RANKS or scope == "country" or (scope == "game" and key in INDIA_ONLY_GAMES)
+
+
 def for_channel(sid: str) -> list:
-    """[{metric, scope, rank, of, where}] for one channel, best ranks first."""
+    """[{metric, scope, rank, of, where}] for one channel, best ranks first (see WORLD_RANKS for which scopes)."""
     with _lock:
         r = _R["rows"].get(sid)
         if not r:
@@ -418,7 +431,7 @@ def for_channel(sid: str) -> list:
         for m in METRICS:
             for scope, key in (("world", ""), ("country", r["country"]), ("category", r["category"]), ("game", r["game"])):
                 k = (sid, m, scope)
-                if k in _R["rank"]:
+                if k in _R["rank"] and _scope_ok(scope, key):
                     where = {"world": "worldwide", "country": r["country_name"], "category": key, "game": key}[scope]
                     out.append({"metric": m, "scope": scope, "rank": _R["rank"][k],
                                 "of": _R["tot"].get((m, r["platform"], scope, key), 0), "where": where})
@@ -681,7 +694,7 @@ def top(platform: str = "youtube", metric: str = "size", country: str = "", cate
     if platform == "all":                     # the same creator on YouTube and Kick: once, with the other as 'also'
         from tracker import ytextra
         rows = ytextra.one_per_creator(rows, metric, keys=_creator_keys(at))
-    if country and rows:                      # each channel's place worldwide in the same list (India cards show it)
+    if country and rows and WORLD_RANKS:      # each channel's place worldwide in the same list (off: see WORLD_RANKS)
         try:
             wr = _world50(platform, metric, category, game, gl, by_game)
             rows = [{**r, "world_rank": wr.get(r["sid"]) if (wr.get(r["sid"]) or 99) <= 50 else None} for r in rows]   # top 50 worldwide only
@@ -757,7 +770,7 @@ def top_range(platform: str, base: str, country: str, category: str, d0: str, d1
             rows = ytextra.one_per_creator(rows, metric, keys=_creator_keys(at))
         return rows
     rows = ranked(country)
-    if country and rows:
+    if country and rows and WORLD_RANKS:
         wr = {r["sid"]: i + 1 for i, r in enumerate(ranked("", cap=300)[:50])}   # the top of the world list only
         rows = [{**r, "world_rank": wr.get(r["sid"])} for r in rows]
     with _lock:
@@ -777,7 +790,7 @@ def top_range(platform: str, base: str, country: str, category: str, d0: str, d1
 # ---- a channel's places in the all-platform live lists (owner, 29 Nov: "jonathan shows 5th in terms of average live
 # viewers but why isnt it showing under his channel?") ------------------------------------------------------------
 
-LIVE_RANK_LISTS = [(f"{b}_{p}", c) for p in ("7d", "30d") for b in ("avg", "peak", "live") for c in ("IN", "")]
+LIVE_RANK_LISTS = [(f"{b}_{p}", c) for p in ("7d", "30d") for b in ("avg", "peak", "live") for c in (("IN", "") if WORLD_RANKS else ("IN",))]
 _LR = {"at": None, "v": {}}
 
 
