@@ -29,6 +29,8 @@ store.kv_set("chan_links", [])
 
 # ranks.top: all platforms folded, one platform untouched
 base = {"country": "IN", "country_name": "India", "category": "Gaming", "game": "BGMI"}
+from tracker import overrides as _ov     # Twitch India lists only hand-checked channels
+_ov._O.update(d=_ov._norm({"india": ["twitch:sky"]}), at=time.time() + 1e6)
 ranks._R.update(at=time.time(), rows={r["sid"]: {**base, **r} for r in rows[:5]}, rank={}, tot={})
 t = ranks.top("all", "peak_7d", "IN", limit=10)
 assert [r["sid"] for r in t["rows"]] == ["kick:jonathangaming", "yt:UClolz", "twitch:sky"] and t["total"] == 3, t["rows"]

@@ -599,10 +599,23 @@ def _subset(platform: str, country: str, at) -> list:
         _SUB.update(at=at, v={})
     k = (platform, country)
     if k not in _SUB["v"]:
+        ok_tw = _twitch_in_ok() if country == "IN" else None
         with _lock:
             _SUB["v"][k] = [r for r in _R["rows"].values() if (platform == "all" or r["platform"] == platform)
-                            and (not country or r["country"] == country)]
+                            and (not country or r["country"] == country)
+                            and (ok_tw is None or r["platform"] != "twitch" or r["sid"].lower() in ok_tw)]
     return _SUB["v"][k]
+
+
+def _twitch_in_ok() -> set:
+    """Twitch India lists only channels checked by hand (overrides.json 'india'; owner, 1 Dec: "the twitch rankings
+    are sloppy, none of them are right except top 3"): Twitch gives no country, and the chat-language guess put
+    PUBG MOBILE's global and CIS channels under India. More are added as they are checked."""
+    try:
+        from tracker import overrides
+        return {x.lower() for x in overrides.india() if x.lower().startswith("twitch:")}
+    except Exception:
+        return set()
 
 
 def _world50(platform, metric, category, game, gl, by_game) -> dict:

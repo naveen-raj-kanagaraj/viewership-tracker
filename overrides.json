@@ -27,7 +27,11 @@
   "kick:bgmilivensr",
   "kick:8bitthug",
   "kick:lolzzzgaming",
-  "kick:mazyislive"
+  "kick:mazyislive",
+  "kick:mrzgoku",
+  "kick:munnabhai_gaming",
+  "twitch:rachitroo_1",
+  "twitch:officialmaxtern"
  ],
  "not_india": [
   "twitch:guddu_kim",
@@ -79,7 +83,9 @@
   "yt:UCroSHzKfgGLZSJ4jcAR_SLw",
   "yt:UC0U2_AmvhFL4LnE9--Q1ULQ",
   "yt:UCDpoEkEDr116HxMyRhytfAw",
-  "yt:UCgK5cVz9XstnYjdXdrny73g"
+  "yt:UCgK5cVz9XstnYjdXdrny73g",
+  "twitch:pubgmobileesports",
+  "twitch:pubgmobile_cis"
  ],
  "block": [
   "twitch:sazof36",
@@ -616,8 +622,8 @@
   "twitch:sane1oo": "971 followers, avg 467: viewbots",
   "twitch:venomstechgaming": "987 followers, avg 288: viewbots",
   "twitch:rexar_live": "banned or deleted on Twitch",
-  "twitch:rachitroo_1": "121K followers, variety streamer from India: OK",
-  "twitch:officialmaxtern": "53.3K followers: OK",
+  "twitch:rachitroo_1": "India: Rachitroo (owner, 1 Dec: Twitch India top 3 are right)",
+  "twitch:officialmaxtern": "India: Maxtern (owner, 1 Dec)",
   "twitch:beaststatsofficial": "22.2K followers: OK",
   "twitch:invadingdarkness": "British Indian (owner)",
   "kick:sigmanp": "119 followers, peak 1,039, avg 421: viewbots",
@@ -748,15 +754,15 @@
   "kick:4kgamingnepal": "4K Gaming Nepal",
   "kick:casterwiseneko": "Not Indian (checked for PMGC 2026, live list)",
   "kick:jonathaangaming1": "Not Indian (checked for PMGC 2026, live list)",
-  "yt:UClHbJ2iUOVlgyG8-Y-CNzpA": "Not Indian (checked for PMGC 2026, live list)",
-  "kick:anshyt": "Ansh YT: Nepali (owner, 27 Nov)",
+  "yt:UClHbJ2iUOVlgyG8-Y-CNzpA": "Nepal: Ansh YT (owner, 1 Dec)",
+  "kick:anshyt": "Nepal: Ansh YT (owner, 1 Dec)",
   "kick:cr7horaa55": "Not Indian (checked for PMGC 2026, live list)",
   "yt:UCJZJcBJwfX4zIl0xDl2Q9ag": "Not Indian (checked for PMGC 2026, live list)",
   "kick:sukugod": "SuKu: Nepali",
   "kick:zevenlive": "ZEVEN: Nepali PMGC feed",
   "yt:UCzArVBVK5KbFmL1NM2Sar4w": "Not Indian (checked for PMGC 2026, live list)",
-  "yt:UCTbETTu3HNzQaZSprwNMjGQ": "Not Indian (checked for PMGC 2026, live list)",
-  "kick:sinisterplayss": "Not Indian (checked for PMGC 2026, live list)",
+  "yt:UCTbETTu3HNzQaZSprwNMjGQ": "Bangladesh: SiNiSTER PLAYS (same player as kick:sinisterplayss)",
+  "kick:sinisterplayss": "Bangladesh: MD Shakil, PMNC Bangladesh champion (Instagram bio, owner 1 Dec)",
   "kick:timeburnergg": "Not Indian (checked for PMGC 2026, live list)",
   "yt:UCSslzCYfi-PA6q1atGYUqSg": "Not Indian (checked for PMGC 2026, live list)",
   "twitch:studywithvandu1220": "Bigg Boss restream (671 peak, 15 chat messages) on a 'study with' channel",
@@ -1037,6 +1043,10 @@
   "yt:UCvar4JNdOxNja39BB-RnegQ": "checked 30 Nov from site data: ok",
   "yt:UChYwiCvWhEnwEtYw3h2rk-A": "checked 30 Nov from site data: ok",
   "yt:UCz55WWbWPgp-5o-EDzRDGpw": "checked 30 Nov from site data: ok",
-  "yt:UCz-MaPPUD8ptiGVPRNjBdGA": "checked 30 Nov from site data: ok"
+  "yt:UCz-MaPPUD8ptiGVPRNjBdGA": "checked 30 Nov from site data: ok",
+  "kick:mrzgoku": "India (owner, 1 Dec): PIC grand finals watch party",
+  "kick:munnabhai_gaming": "India (owner, 1 Dec)",
+  "twitch:pubgmobileesports": "PUBG MOBILE global esports channel, not Indian",
+  "twitch:pubgmobile_cis": "PUBG MOBILE CIS channel, not Indian"
  }
 }

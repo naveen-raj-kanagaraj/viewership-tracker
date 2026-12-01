@@ -11,6 +11,8 @@ d = datetime.now(events.REPORT_TZ).date().strftime("%Y-%m-%d")
 c.executemany("INSERT INTO sc_channels (sid, platform, name, india, country) VALUES (?,?,?,1,'IN')", [(f"twitch:t{i}", "twitch", f"T{i}") for i in range(30)])
 c.executemany("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", [(d, f"twitch:t{i}", "GTA V", 100 + i, 0, 60, 50 + i) for i in range(30)])
 c.commit()
+from tracker import overrides as _ov     # Twitch India lists only hand-checked channels
+_ov._O.update(d=_ov._norm({"india": [f"twitch:t{i}" for i in range(30)]}), at=time.time() + 1e6)
 ranks.compute()
 auth.ENABLED = True
 cl = web.app.test_client()
