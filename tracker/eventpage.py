@@ -570,7 +570,15 @@ def build_html(key: str = None, live: bool = False, style: str = None) -> str:
                 .replace("__PWB__", _hero(key) + _pmgc_banner(key) + _winners(key) + ("" if (_ended(key) or not _preset(key).get("predict")) else (PWC if _pw_closed() else PWB) if predict_open() else (PWR if os.getenv("PREDICT_SPLIT", "1") == "1" else "")))
                 .replace("__EHCSS__", EHERO_CSS if _preset(key).get("hero") else "")
                 .replace("__BRAND__", html.escape(BRAND)).replace("__BRANDURL__", html.escape(BRAND_URL, quote=True))
-                .replace("__SITEURL__", SITE_URL).replace("__SK__", __import__("tracker.sharekit", fromlist=["x"]).TAG))
+                .replace("__SITEURL__", SITE_URL).replace("__SK__", __import__("tracker.sharekit", fromlist=["x"]).TAG)
+                .replace("__PAGECODE__", json.dumps(_page_code())))
+
+def _page_code() -> str:
+    try:
+        return __import__("tracker.web", fromlist=["x"])._code()
+    except Exception:
+        return ""
+
 
 CROWD = r"""<style>
 .cw{margin-top:12px}.cw .sub{color:var(--muted);font-size:12px;margin-top:2px}
@@ -789,6 +797,8 @@ const PB=s=>s&&s.platform&&s.platform!=='youtube'?`<span class="pf ${esc(s.platf
 const DEMO=false, DLOGO={}, ELOGO=__ELOGO__, V2=__V2__, ROSTERN=__ROSTERN__, DNAME=__DNAME__;
 const DSTART=__DSTART__||(Date.now()/1000+5*3600),DDAY=new Date(DSTART*1000).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',day:'numeric',month:'short'});
 const LIVE=__LIVE__||DEMO, EVERY=__REFRESH__*1000, URLX='__SITEURL__', BRAND='__BRAND__', TITLE='__TITLE__';
+const PAGECODE=__PAGECODE__;   // the code this page was made by: after a deploy an open page reloads itself (owner, 30 Nov: a phone
+                               // kept the old page and its old share cards after the fix was live)
 let D=__DATA__, prev={}, prevTotal=null, view='total', range='full', wpAll=false, kind='all', reg='all', q='', skew=0, lastFetch=Date.now(), failing=false, mode=null, showAll=false, hover=null, hidden={};
 const PAL=['#b6f23a','#4cc9f0','#ff8a3d','#ff5fa2','#a78bfa','#ffd23f','#2dd4bf','#ff6b6b'];
 const fmt=n=>{n=+n||0;return n>=1e7?(n/1e7).toFixed(2)+' Cr':n>=1e5?(n/1e5).toFixed(2)+' L':n>=1e3?(n/1e3).toFixed(1)+'K':Math.round(n)+''};
@@ -1402,6 +1412,10 @@ async function tick(){
  if(document.hidden){lastFetch=Date.now();return}
  lastFetch=Date.now();
  try{const r=await fetch('data?t='+Math.floor(Date.now()/2000),{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();
+  if(j.code&&PAGECODE&&j.code!==PAGECODE&&!(document.getElementById('modal')||{classList:{contains:()=>0}}).classList.contains('on')
+     &&!((document.getElementById('skm')||{}).style||{}).display?.startsWith('b')){
+   let k='';try{k=sessionStorage.getItem('lge_rl')||''}catch(e){}
+   if(k!==j.code){try{sessionStorage.setItem('lge_rl',j.code)}catch(e){}location.reload();return}}
   const sr=merge(D.series_recent,j.tail),sa=D.series_all||[];
   if(j.tail&&j.tail.length&&(!sa.length||j.tail[j.tail.length-1][0]-sa[sa.length-1][0]>60))sa.push(j.tail[j.tail.length-1]);
   const cut=(sr.length?sr[sr.length-1][0]:0)-6*3600;while(sr.length&&sr[0][0]<cut)sr.shift();
