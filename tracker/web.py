@@ -1018,6 +1018,19 @@ def api_deep():
     return _gate(f"/api/deep:{sid}", 600, build, lambda d: {"locked": _auth.lock_info("history", _auth.FREE_DAYS)})
 
 
+@app.route("/api/syncdays")
+def scene_syncdays():
+    """What the tracker-to-rankings sync did each day (raised / capped / added) and the scan peaks above the tracker's it
+    kept (sid, game, peak, peak_at, tracker peak, tracker first / last reading, tracker minutes). Full access only."""
+    if not _auth.full():
+        return Response('{"error":"locked"}', status=403, mimetype="application/json")
+    from tracker import events as _ev
+    from datetime import datetime as _dt, timedelta as _td
+    today = _dt.now(_ev.REPORT_TZ).date()
+    days = [(today - _td(days=k)).strftime("%Y-%m-%d") for k in range(1, 41)]
+    return _json({d: store.kv_get(f"ev_scene_sync3:{d}") for d in days})
+
+
 @app.route("/api/chdays")
 def scene_chdays():
     """A channel's stored daily rows as the rankings read them (sc_daily: day, game, peak, minutes, hours watched) and
@@ -1046,7 +1059,7 @@ def scene_chdays():
         det = {"sid": sid}
         t = _ev._day_series(td, det).get(sid)
         res["tracker"] = {"day": td, "merged": {k: v for k, v in (t or {}).items() if k != "spans"} if t else None,
-                          "streams": det.get("streams", []), "sync": store.kv_get(f"ev_scene_sync2:{td}")}
+                          "streams": det.get("streams", []), "sync": store.kv_get(f"ev_scene_sync3:{td}")}
     return _json(res)
 
 

@@ -39,6 +39,9 @@ c.executemany("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", [
     (D, "kick:goku", G, 5100, t0, 240, 20000), (D, "twitch:x", G, 900000, t0, 10, 1000)])
 c.commit()
 
+# another event's copy of Snax's stream with a bad 2-second peak (943,115 at the very start) the readings never saw
+c.execute("INSERT INTO ev_streams VALUES (?,?,?,?,?,?,?,?,?,?)", ("other", "snaxA", "UCsnax", "UCsnax", "x", "watch party", t0, t0 + 60, 943115, t0 - 3600 + 30))
+c.commit()
 r = events.sync_scene_day(D)
 rows = {(s, g): (pk, pat, mn, hw) for s, g, pk, pat, mn, hw in c.execute("SELECT sid, game, peak, peak_at, mins, hw FROM sc_daily WHERE day=?", (D,))}
 pk, pat, mn, hw = rows[("yt:UCsnax", G)]
@@ -62,12 +65,13 @@ for dd, base in (("2026-11-25", t0 - 86400 * 2), ("2026-11-24", t0 - 86400 * 3))
     for i in range(0, 3600, 30):
         c.execute("INSERT INTO ev_samples VALUES (?,?,?,?)", (K, base + i, "kick:goku", 5000))
 c.commit()
-events.sync_scene_day("2026-11-25"); events.sync_scene_day("2026-11-24")
+events.sync_scene_day("2026-11-25")
+assert events.sync_scene_day("2026-11-24")["kept"] == [["kick:goku", G, 9000, t0 - 86400 * 3 - 7200, 5000, t0 - 86400 * 3, t0 - 86400 * 3 + 3570, 60]]
 assert c.execute("SELECT peak FROM sc_daily WHERE day='2026-11-25' AND sid='kick:goku'").fetchone()[0] == 5000
 assert c.execute("SELECT peak FROM sc_daily WHERE day='2026-11-24' AND sid='kick:goku'").fetchone()[0] == 9000
 assert r["capped_peak"] == 1 and r["raised_hw"] == 1 and r["added"] == 1, r
 r2 = events.sync_scene_day(D)                                                          # again: nothing changes
-assert r2 == {"raised_hw": 0, "raised_peak": 0, "capped_peak": 0, "added": 0}, r2
+assert {k: v for k, v in r2.items() if k != "kept"} == {"raised_hw": 0, "raised_peak": 0, "capped_peak": 0, "added": 0}, r2
 # the per-channel feed into the scan takes the biggest stream, not the sum
 from tracker import scene
 scene._FPEAK.clear()
