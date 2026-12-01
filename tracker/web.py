@@ -1367,7 +1367,7 @@ def _topch_range(plat, base, country, category, game, limit, d0, d1):
     b = min(b, today)
     if a > b or (b - a).days > 400:
         return Response('{"error":"pick a start before the end, at most 400 days"}', status=400, mimetype="application/json")
-    base = base if base in ranks.RANGE_BASES else "peak"
+    base = base if base in ranks.RANGE_BASES + ranks.MONTH_BASES else "peak"
     if not _auth.full():                      # visitors: the default view only
         return _json({"platform": plat, "metric": base + "_range", "rows": [], "updated": int(ranks._R.get("at") or 1),
                       "total": 0, "categories": [], "countries": [], "locked": _auth.lock_info("filters")})

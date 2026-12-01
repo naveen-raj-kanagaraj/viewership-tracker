@@ -106,3 +106,16 @@ tw = {r["sid"] for r in ranks._subset("twitch", "IN", ranks._R.get("at"))}
 assert tw == {"twitch:goodone"}, tw
 assert "twitch:guessed" in {r["sid"] for r in ranks._subset("twitch", "", ranks._R.get("at"))}     # worldwide: still there
 print("TWITCH INDIA CHECKED OK")
+
+# a whole month also has views / subscribers gained and its posts' medians (owner, 1 Dec: "in the month view why is
+# there no views, avg views ...")
+ranks._R["month_x"] = (pm, {"yt:a": {"views": 5000000, "subs": 20000, "eng": .05, "likes": .04, "medv": 90000},
+                            "yt:b": {"views": 9000000, "subs": 1000}})
+ranks._SUB.update(at=None, v={})
+r1 = ranks.top_range("youtube", "views", "", "", pm[0], pm[1])
+assert r1["month_x"] and r1["metric"] == "views_range", r1["metric"]
+got = [(x["sid"], x["views_range"]) for x in r1["rows"] if x["sid"] in ("yt:a", "yt:b")]
+assert all(v for _, v in got), got
+r2 = ranks.top_range("youtube", "views", "", "", day(40), day(35))          # not the month: live numbers only
+assert r2["metric"] == "peak_range" and not r2["month_x"]
+print("MONTH VIEWS OK")
