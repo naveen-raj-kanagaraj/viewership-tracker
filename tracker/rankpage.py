@@ -137,7 +137,7 @@ const RLAB=()=>{if(!C.from||!C.to)return 'DATES';const a=new Date(C.from+'T12:00
 // whole months, for the owner only (owner, 1 Dec: "give me an option to select monthly, only for me as admin"):
 // a month is the date view from its 1st to its last day (the current month up to today)
 let ADM=false;
-(async()=>{try{const A=window.LGE_AUTH;ADM=!A||!A.on?true:!!((await (window.LGE_ME||Promise.resolve({})))||{}).admin}catch(e){ADM=false}if(ADM&&MODE==='channels'&&window.goCh)goCh()})();
+(async()=>{try{const A=window.LGE_AUTH;ADM=!A||!A.on?true:!!((await (window.LGE_ME||Promise.resolve({})))||{}).admin}catch(e){ADM=false}if(ADM)setTimeout(()=>{if(MODE==='channels'&&CR)goCh()},0)})();
 const MONS=()=>{const out=[],t=ISTD(),[ty,tm]=t.split('-').map(Number);for(let k=0;k<12;k++){const d=new Date(Date.UTC(ty,tm-1-k,1)),y=d.getUTCFullYear(),m=d.getUTCMonth()+1,mm=String(m).padStart(2,'0'),
   last=new Date(Date.UTC(y,m,0)).getUTCDate(),f=`${y}-${mm}-01`,e=`${y}-${mm}-${String(last).padStart(2,'0')}`;if(e<(CR&&CR.history_from||'2026-09-01'))break;
   out.push({v:'mon:'+y+'-'+mm,from:f,to:e>t?t:e,label:d.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'})+(e>t?' (so far)':'')})}return out};
