@@ -61,3 +61,19 @@ ranks.compute()
 assert ranks._R["rows"]["twitch:aff"]["country"] == "IN"
 assert "twitch:aff" in profiles.due(), profiles.due()        # no follower count yet: due again, flag or not
 print("PROFILES DUE OK")
+
+# 1 Dec: one build per range, however many ask at once; one pass serves every game filter
+import threading as _th
+ranks._RNG.clear()
+calls = []
+_orig = scene._db
+def _counting():
+    calls.append(1)
+    return _orig()
+scene._db = _counting
+res = []
+ths = [_th.Thread(target=lambda: res.append(ranks._range_vals("2026-11-01", "2026-11-30"))) for _ in range(5)]
+[t.start() for t in ths]; [t.join() for t in ths]
+scene._db = _orig
+assert len(calls) == 1 and len(res) == 5 and all(r == res[0] for r in res), (len(calls), len(res))
+print("RANGE SINGLE BUILD OK")

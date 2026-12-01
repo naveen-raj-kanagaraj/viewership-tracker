@@ -717,28 +717,77 @@ def top(platform: str = "youtube", metric: str = "size", country: str = "", cate
 # ---- any dates (owner, 29 Nov: "give an option to choose the dates") -------------------------------------------------
 
 RANGE_BASES = ("peak", "avg", "live")
-_RNG = {}          # (d0, d1, game) -> (built at, {sid: (hours watched, peak, minutes)})
+_RNG = {}          # (d0, d1) -> (built at, {sid: {game: (hours watched, peak, minutes)}})
+_RNG_LOCK = threading.Lock()
+_RNG_BUSY = {}     # (d0, d1) -> Event: one build per range, everyone else waits for it
+
+
+def _range_base(d0: str, d1: str) -> dict:
+    """Each channel's hours watched, peak and minutes live per game from d0 to d1 (IST days, both included), with the
+    same peak rule as the rankings (10+ minutes live, not 8x the day's average). One pass serves every game filter.
+    One build per range at a time (1 Dec: three people opening November at once ran the same 2-minute query three
+    times and all of them timed out). Cached 5 min while the range includes today, 6 hours for finished ranges."""
+    from tracker import scene
+    today = datetime.now(events.REPORT_TZ).strftime("%Y-%m-%d")
+    k, ttl = (d0, d1), (300 if d1 >= today else 6 * 3600)
+    while True:
+        hit = _RNG.get(k)
+        if hit and time.time() - hit[0] < ttl:
+            return hit[1]
+        with _RNG_LOCK:
+            ev = _RNG_BUSY.get(k)
+            mine = ev is None
+            if mine:
+                ev = _RNG_BUSY[k] = threading.Event()
+        if not mine:
+            ev.wait(600)
+            if _RNG.get(k):
+                return _RNG[k][1]
+            continue
+        try:
+            ok = "COALESCE(mins,0)>=10 AND NOT (mins>=30 AND hw>0 AND peak > 8*hw*60/mins)"
+            q = (f"SELECT sid, game, SUM(hw), MAX(CASE WHEN {ok} THEN peak END), SUM(mins) FROM sc_daily "
+                 f"WHERE day BETWEEN ? AND ? AND peak >= 10 GROUP BY sid, game")
+            out = {}
+            with store.reading():
+                for sid, g, h, pk, mn in scene._db().execute(q, (d0, d1)):
+                    out.setdefault(sid, {})[g] = (h, pk, mn)
+            now = time.time()
+            for kk in [kk for kk, v in list(_RNG.items()) if now - v[0] > 6 * 3600]:
+                _RNG.pop(kk, None)
+            _RNG[k] = (now, out)
+            return out
+        finally:
+            with _RNG_LOCK:
+                _RNG_BUSY.pop(k, None)
+            ev.set()
 
 
 def _range_vals(d0: str, d1: str, game: str = "") -> dict:
-    """Each channel's hours watched, peak and minutes live from d0 to d1 (IST days, both included), with the same
-    peak rule as the rankings (10+ minutes live, not 8x the day's average). Cached: 5 min while the range includes
-    today, an hour otherwise."""
-    from tracker import scene
-    today = datetime.now(events.REPORT_TZ).strftime("%Y-%m-%d")
-    k, now = (d0, d1, game), time.time()
-    hit = _RNG.get(k)
-    if hit and now - hit[0] < (300 if d1 >= today else 3600):
-        return hit[1]
-    ok = "COALESCE(mins,0)>=10 AND NOT (mins>=30 AND hw>0 AND peak > 8*hw*60/mins)"
-    q = (f"SELECT sid, SUM(hw), MAX(CASE WHEN {ok} THEN peak END), SUM(mins) FROM sc_daily "
-         f"WHERE day BETWEEN ? AND ? AND peak >= 10{' AND game=?' if game else ''} GROUP BY sid")
-    with store.reading():
-        out = {sid: (h, pk, mn) for sid, h, pk, mn in scene._db().execute(q, (d0, d1, game) if game else (d0, d1))}
-    for kk in [kk for kk, v in list(_RNG.items()) if now - v[0] > 3600]:
-        _RNG.pop(kk, None)
-    _RNG[k] = (now, out)
+    """{sid: (hours watched, peak, minutes)} from d0 to d1, all games or one."""
+    base = _range_base(d0, d1)
+    out = {}
+    for sid, per in base.items():
+        rows = [per[game]] if game and game in per else ([] if game else list(per.values()))
+        if not rows:
+            continue
+        h = sum(r[0] or 0 for r in rows)
+        pk = max((r[1] for r in rows if r[1]), default=None)
+        mn = sum(r[2] or 0 for r in rows)
+        out[sid] = (h, pk, mn)
     return out
+
+
+def warm_last_month():
+    """The last calendar month (the monthly recap) and the last 7 / 30 finished days, built ahead in the background
+    after each set of rankings, so the date view answers at once."""
+    d = datetime.now(events.REPORT_TZ).date()
+    first = d.replace(day=1)
+    prev_end = first - timedelta(days=1)
+    for a, b in ((prev_end.replace(day=1), prev_end), (d - timedelta(days=7), d - timedelta(days=1)),
+                 (d - timedelta(days=30), d - timedelta(days=1))):
+        with store.protected():
+            _range_base(a.strftime("%Y-%m-%d"), b.strftime("%Y-%m-%d"))
 
 
 def _range_row(r, v):

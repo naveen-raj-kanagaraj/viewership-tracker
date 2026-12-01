@@ -1425,6 +1425,10 @@ def _warm_rankings():
                         ranks.live_ranks_build(at)
                     except Exception as e:
                         print(f"Live ranks: {str(e)[:120]}")
+                    try:                              # last month for the date view (monthly recaps)
+                        ranks.warm_last_month()
+                    except Exception as e:
+                        print(f"Range warm: {str(e)[:120]}")
                     if n:
                         print(f"Rankings warm: {n} views built in {time.time() - t0:.0f}s")
         except Exception as e:
