@@ -334,6 +334,7 @@ def run_once():
     """From the minutely loop."""
     _fill_ids()
     _fill_titles()
+    events.sync_scene()
     if not store.kv_get(CEGC_FLAG):
         store.kv_set(CEGC_FLAG, cegc_cap())
     for key, day, tour in JOBS:

@@ -10,11 +10,12 @@ scene._db(); ytextra._db(); events._db()
 c = store.main()
 assert events._who({"vid": "kick:snaxgaming"}) == "kick:snaxgaming" and events._who({"vid": "HRab8doJNDQ", "channel_id": "UCQf"}) == "yt:UCQf"
 assert events._who({"vid": "x", "channel_id": ""}) == ""
-# live: a channel's streams at the same moment are added up and become the scan's peak
+# live: a channel's biggest stream at that moment becomes the scan's peak (1 Dec: adding them up gave Snax 943,115 on
+# 27 Nov, his one stream peaked at 287,238; the scan's own reading still covers two real streams at once)
 scene._FPEAK.clear()
 events._feed_scene([{"vid": "a1", "channel_id": "UCsnax", "viewers": 240000}, {"vid": "a2", "channel_id": "UCsnax", "viewers": 47000},
                     {"vid": "kick:k", "viewers": 10}, {"vid": "b", "channel_id": "", "viewers": 5}])
-assert scene._FPEAK == {"yt:UCsnax": 287000, "kick:k": 10}, scene._FPEAK
+assert scene._FPEAK == {"yt:UCsnax": 240000, "kick:k": 10}, scene._FPEAK
 # past days: the tracker's peak raises the day's biggest row, once
 now = time.time()
 day = datetime.fromtimestamp(now, events.REPORT_TZ).strftime("%Y-%m-%d")
