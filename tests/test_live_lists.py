@@ -48,6 +48,12 @@ autoupdate.os.execv = lambda *a: execs.append(a)
 g(dev, "commit", "-qam", "add ghatak"); g(dev, "push", "-q", "origin", "main")
 r = autoupdate.check_once()
 assert r.startswith("live lists updated") and not execs and "ghatak" in (srv / "tracker" / "live" / "pmgc.json").read_text(), r
+(dev / "docs").mkdir(); (dev / "docs" / "HANDOFF.md").write_text("note\n"); (dev / "NOTES.md").write_text("n\n")
+g(dev, "add", "-A"); g(dev, "commit", "-qm", "notes"); g(dev, "push", "-q", "origin", "main")
+r = autoupdate.check_once()
+assert r.startswith("notes updated") and not execs and (srv / "docs" / "HANDOFF.md").exists(), r   # notes: no restart
+assert not autoupdate._not_running("tracker/web.py") and not autoupdate._not_running("tracker/x.md") \
+    and autoupdate._not_running("README.md") and autoupdate._not_running("tests/test_x.py")
 (dev / "tracker" / "a.py").write_text("x = 2\n")
 g(dev, "commit", "-qam", "code change"); g(dev, "push", "-q", "origin", "main")
 assert autoupdate.check_once() == "skipped: a tournament broadcast is live" and not execs
