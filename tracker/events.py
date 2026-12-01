@@ -2669,7 +2669,7 @@ def _day_series(day: str, detail: dict = None) -> dict:
            FROM (SELECT vid, ts, viewers, LEAD(ts) OVER (PARTITION BY vid ORDER BY ts) AS nx,
                         FIRST_VALUE(ts) OVER (PARTITION BY vid ORDER BY viewers DESC, ts) AS pat
                  FROM ev_samples WHERE event=? AND ts>=? AND ts<? AND viewers>0) GROUP BY vid"""
-    per_vid = {}
+    per_vid, smax = {}, {}                         # smax: each stream's biggest 30-second reading that day, any event
     for key, ev in events().items():
         g = preset(key).get("game") or ev.get("game") or ""
         with store.reading():
@@ -2678,17 +2678,18 @@ def _day_series(day: str, detail: dict = None) -> dict:
             got = c.execute(q, (SAMPLE_EVERY, SYNC_GAP, SAMPLE_EVERY, SYNC_GAP, key, d0, d1)).fetchall()
         for vid, hw, mins, pk, pat, f, l in got:
             sid = _who({"vid": vid, "channel_id": cid.get(vid) or ""})
+            smax[vid] = max(smax.get(vid, 0), pk or 0)
             if detail is not None and sid == detail.get("sid"):
                 detail.setdefault("streams", []).append({"event": key, "vid": vid, "hw": round(hw or 0), "mins": round(mins or 0),
                                                          "peak": pk, "peak_at": pat, "first": f, "last": l})
             if sid and hw and hw > per_vid.get(vid, {}).get("hw", 0):
                 per_vid[vid] = {"sid": sid, "hw": hw, "mins": mins, "peak": pk, "peak_at": pat, "first": f, "last": l, "game": g}
         time.sleep(0.05)
-    with store.reading():                         # each stream's own 2-second peak, where it fell on this day
-        for vid, pk, pat in _db().execute("SELECT vid, MAX(peak), peak_at FROM ev_streams WHERE peak_at>=? AND peak_at<? "
-                                          "GROUP BY vid", (d0, d1)).fetchall():
-            v = per_vid.get(vid)
-            if v and (pk or 0) > v["peak"]:
+    with store.reading():                         # each stream's own 2-second peak, where it fell on this day, when its
+        for vid, pk, pat in _db().execute("SELECT vid, peak, peak_at FROM ev_streams WHERE peak_at>=? AND peak_at<?",
+                                          (d0, d1)).fetchall():                   # 30-second readings agree (1 Dec: one
+            v = per_vid.get(vid)                  # event had 943,115 for Snax's 27 Nov stream at 17:01, its readings 287,238)
+            if v and (pk or 0) > v["peak"] and pk <= 1.5 * smax.get(vid, 0):
                 v["peak"], v["peak_at"] = int(pk), int(pat)
     out = {}
     for vid, v in sorted(per_vid.items(), key=lambda kv: -kv[1]["hw"]):
@@ -2716,6 +2717,7 @@ def sync_scene_day(day: str) -> dict:
     from tracker import scene
     tr = _day_series(day)
     n = {"raised_hw": 0, "raised_peak": 0, "capped_peak": 0, "added": 0}
+    flags = []
     items = list(tr.items())
     for i in range(0, len(items), 100):
         with store._lock:
@@ -2740,6 +2742,8 @@ def sync_scene_day(day: str) -> dict:
                         c.execute("UPDATE sc_daily SET peak=?, peak_at=? WHERE day=? AND sid=? AND game=?",
                                   (int(t["peak"]), int(t["peak_at"]), day, sid, g))
                         n["capped_peak"] += 1
+                    elif t["peak"] and pk > 1.25 * t["peak"] and len(flags) < 60:   # kept: listed for a look
+                        flags.append([sid, g, pk, pat, int(t["peak"]), t["first"], t["last"], round(t["mins"])])
                 main = next((r for r in rows if r[0] == t["game"]), rows[0])
                 thw, tmn = sum(r[4] or 0 for r in rows), sum(r[3] or 0 for r in rows)
                 if t["hw"] > thw * 1.02:
@@ -2753,6 +2757,8 @@ def sync_scene_day(day: str) -> dict:
                     n["raised_peak"] += 1
             c.commit()
         time.sleep(0.2)
+    if flags:
+        n["kept"] = flags
     return n
 
 
@@ -2760,12 +2766,12 @@ _SYNC = {"busy": False}
 
 
 def sync_scene(days: int = 40):
-    """Every finished IST day once (kv ev_scene_sync2:<day>), the last `days` days on the first run; in its own thread."""
+    """Every finished IST day once (kv ev_scene_sync3:<day>), the last `days` days on the first run; in its own thread."""
     if _SYNC["busy"]:
         return
     today = datetime.now(REPORT_TZ).date()
     todo = [(today - timedelta(days=k)).strftime("%Y-%m-%d") for k in range(1, days + 1)]
-    todo = [d for d in todo if not store.kv_get(f"ev_scene_sync2:{d}")]
+    todo = [d for d in todo if not store.kv_get(f"ev_scene_sync3:{d}")]
     if not todo:
         return
     _SYNC["busy"] = True
@@ -2775,9 +2781,10 @@ def sync_scene(days: int = 40):
             tot = {}
             for d in todo:
                 r = sync_scene_day(d)
-                store.kv_set(f"ev_scene_sync2:{d}", dict(r, ts=int(time.time())))
+                store.kv_set(f"ev_scene_sync3:{d}", dict(r, ts=int(time.time())))
                 for k, v in r.items():
-                    tot[k] = tot.get(k, 0) + v
+                    if k != "kept":
+                        tot[k] = tot.get(k, 0) + v
                 time.sleep(1)
             print(f"Tracker to rankings: {len(todo)} days, {tot}", flush=True)
             store.kv_set("ev_scene_sync_last", {"days": len(todo), "from": todo[-1], "to": todo[0], **tot, "ts": int(time.time())})
