@@ -445,15 +445,23 @@ def audit_day(key: str, day: str, tour: str) -> dict:
                 if v > 0:
                     fill.append((t, v))
                 t += 30
-    # readings below the scan's total at the same moment
+    # readings below the scan's total at the same moment, only when the scan filed a stream under the tournament that
+    # the tracker didn't follow (otherwise it's two counts of the same streams a few seconds apart: no raise), above
+    # 3% + 50, and at most those streams' own peaks
+    have = {}
+    for vid, ch, cid, pk in mine:
+        sid = events._who({"vid": vid, "channel_id": cid or ""}) or vid
+        have[sid] = max(have.get(sid, 0), pk or 0)
+    missing = [(sid_, n_, p_, ti_) for sid_, n_, p_, m_, h_, ti_ in tch if not have.get(sid_) and (p_ or 0) >= 50]
+    capr = sum(m[2] for m in missing)
     raise_ = []
-    for t in inw:
+    for t in (inw if missing else []):
         i = bisect.bisect_left(xs, t[0])
         near = [reg[j] for j in (i - 1, i) if 0 <= j < len(reg) and abs(reg[j][0] - t[0]) <= NEAR]
         if near:
             sv = max(r[1] for r in near)
-            if sv > t[1]:
-                raise_.append((t[0], sv - t[1]))
+            if sv > t[1] * 1.03 + 50:
+                raise_.append((t[0], min(sv - t[1], capr)))
     cap = events.POLL_SEC * 3
 
     def hours(rows):
@@ -462,11 +470,7 @@ def audit_day(key: str, day: str, tour: str) -> dict:
     before = [(t[0], t[1]) for t in inw]
     rd = dict(raise_)
     after = sorted([(t, v + rd.get(t, 0)) for t, v in before] + fill)
-    have = {}
-    for vid, ch, cid, pk in mine:
-        sid = events._who({"vid": vid, "channel_id": cid or ""}) or vid
-        have[sid] = max(have.get(sid, 0), pk or 0)
-    return {"day": day, "window": [w0, w1], "window_min": round((w1 - w0) / 60),
+    return {"_missing": missing, "day": day, "window": [w0, w1], "window_min": round((w1 - w0) / 60),
             "tracked_min": round(sum(min(b - a, cap) for a, b in zip([t[0] for t in inw], [t[0] for t in inw][1:])) / 60),
             "official_videos": [{"vid": v[0], "title": v[5][:60], "min": round((v[2] - v[1]) / 60), "peak": v[3]} for v in offv],
             "scan_readings": len(reg), "fill": len(fill), "raise": len(raise_), "off_share": round(off_share, 3),
@@ -488,6 +492,35 @@ def apply_fill(key: str, day: str, tour: str) -> dict:
                       [(key, int(t), int(v), 1, int(round(v * sh)), int(v - round(v * sh))) for t, v in a["_fill"]])
         c.executemany("UPDATE ev_ticks SET total=total+?, watch=watch+? WHERE event=? AND ts=?",
                       [(int(d), int(d), key, int(t)) for t, d in a["_raise"]])
+        tot = sum(m[2] for m in a["_missing"]) or 1
+        ev = events.get(key)
+        for sid, name, pk, title in a["_missing"]:
+            if sid.startswith("yt:"):
+                r = c.execute("SELECT vid FROM sc_vstreams WHERE sid=? AND last_ts>=? AND first_ts<=? ORDER BY peak DESC LIMIT 1",
+                              (sid, a["window"][0], a["window"][1])).fetchone()
+                vid, cid = (r[0] if r else None), sid[3:]
+            else:
+                vid = cid = sid
+            if not vid:
+                continue
+            last, rows = 0, []
+            for t, d in a["_raise"]:
+                if t - last >= 30:
+                    last = t
+                    v = int(round(d * pk / tot))
+                    if v > 0:
+                        rows.append((key, int(t), vid, v))
+            if not rows:
+                continue
+            c.executemany("INSERT INTO ev_samples (event, ts, vid, viewers) VALUES (?,?,?,?)", rows)
+            top = max(rows, key=lambda z: z[3])
+            kind = events.kind_of(ev, {"vid": vid, "channel": name, "channel_id": cid, "title": title or ""}) if ev else "watch party"
+            c.execute("""INSERT INTO ev_streams (event, vid, channel, channel_id, title, kind, first_seen, last_seen, peak, peak_at)
+                         VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(event, vid) DO UPDATE SET
+                         first_seen=MIN(ev_streams.first_seen, excluded.first_seen), last_seen=MAX(ev_streams.last_seen, excluded.last_seen),
+                         peak=MAX(ev_streams.peak, excluded.peak),
+                         peak_at=CASE WHEN excluded.peak > ev_streams.peak THEN excluded.peak_at ELSE ev_streams.peak_at END""",
+                      (key, vid, name, cid, title or "", kind if kind != "official" else "watch party", rows[0][1], rows[-1][1], top[3], top[1]))
         c.commit()
     out = {k: v for k, v in a.items() if not k.startswith("_")}
     out["applied"] = int(time.time())
