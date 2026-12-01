@@ -1017,6 +1017,31 @@ def api_deep():
     return _gate(f"/api/deep:{sid}", 600, build, lambda d: {"locked": _auth.lock_info("history", _auth.FREE_DAYS)})
 
 
+@app.route("/api/chdays")
+def scene_chdays():
+    """A channel's stored daily rows as the rankings read them (sc_daily: day, game, peak, minutes, hours watched) and
+    whether each peak counts (the rankings drop a peak from under 10 minutes live, or 8x+ the row's average). Cheap:
+    /api/channel builds the whole page and took over 100 s for Snax (1 Dec). Visitors: the last 7 days."""
+    sid = (request.args.get("sid") or "").strip()
+    if not sid or ":" not in sid:
+        return Response('{"error":"sid"}', status=400, mimetype="application/json")
+    from tracker import events as _ev
+    from datetime import datetime as _dt, timedelta as _td
+    n = 60 if (request.args.get("auth") == "1" and _auth.full()) else 7
+    since = (_dt.now(_ev.REPORT_TZ) - _td(days=n)).strftime("%Y-%m-%d")
+    with store.reading():
+        rows = store.conn().execute("SELECT day, game, peak, peak_at, mins, hw FROM sc_daily WHERE sid=? AND day>=? "
+                                    "ORDER BY day DESC, hw DESC", (sid, since)).fetchall()
+    out = []
+    for day, game, pk, pa, mn, hw in rows:
+        avg = round(hw * 60 / mn) if hw and mn else None
+        why = "under 10 minutes" if (mn is not None and mn < 10) else \
+              "over 8x the row's average" if (hw and mn and mn >= 30 and pk and pk > 8 * hw * 60 / mn) else ""
+        out.append({"day": day, "game": game, "peak": pk, "peak_at": pa, "mins": round(mn or 0), "hw": round(hw or 0),
+                    "avg": avg, "counts": not why, "why": why})
+    return _json({"sid": sid, "days": n, "rows": out})
+
+
 @app.route("/api/channel")
 def scene_channel():
     """One channel's analytics: /api/channel?sid=yt:UC..."""
