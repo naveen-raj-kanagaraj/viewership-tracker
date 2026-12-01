@@ -1335,7 +1335,7 @@ def api_topch():
     d0, d1 = g("from") or "", g("to") or ""
     q = (g("q") or "").strip().lower()[:60]
     if q:                                     # a channel by name, at its place in this ranking (owner, 1 Dec)
-        return _topch_search(plat, metric, country, category, game, d0, d1, q)
+        return _topch_search(plat, (g("metric") or "peak") if d0 or d1 else metric, country, category, game, d0, d1, q)
     if d0 or d1:                              # any dates (owner, 29 Nov): peak / average / hours watched only
         return _topch_range(plat, (g("metric") or "peak").split("_")[0], country, category, game, limit, d0, d1)
     if not _auth.full() and not _auth.default_ranking(plat, metric, country, category, game):
