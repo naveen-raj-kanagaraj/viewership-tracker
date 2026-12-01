@@ -1,5 +1,5 @@
 {
- "_about": "PIC 2026 watch parties the tracker missed (owner, 30 Nov). Checked by hand: mrzgoku streamed PUBG PC on Kick during Grand Finals Day 1 (28 Nov) and titled Day 2 'PIC 2026 - GRAND FINALS WATCH PARTY'; Psy Hub 'PIC Grand Finals Day 2 - S8UL PUBG PC Watchparty' (29 Nov). Add \"apply-2026-11-28\" / \"apply-2026-11-29\" to fix once the plan on /api/health (fixes.jobs) looks right.",
+ "_about": "PIC 2026 watch parties the tracker missed (owner, 30 Nov). Checked by hand: mrzgoku streamed PUBG PC on Kick during Grand Finals Day 1 (28 Nov) and titled Day 2 'PIC 2026 - GRAND FINALS WATCH PARTY'; Psy Hub 'PIC Grand Finals Day 2 - S8UL PUBG PC Watchparty' (29 Nov). Add \"apply-2026-11-28\" / \"apply-2026-11-29\" to fix once the plan on /api/health (fixes.jobs) looks right. 1 Dec audit against the site's scan: fill-2026-11-21 / fill-2026-11-20 add the parts of the broadcast the tracker missed (from the scan's PIC total); fill-2026-11-14 adds s8ul_sid's watch party the tracker missed. 19 Nov can't be filled: the scan has no readings for most of it either.",
  "count": [
   "kick:mrzgoku",
   "UC6G2k8Zf90laHyHKl1l8W3g",
@@ -7,6 +7,9 @@
  ],
  "fix": [
   "apply-2026-11-28",
-  "apply-2026-11-29"
+  "apply-2026-11-29",
+  "fill-2026-11-14",
+  "fill-2026-11-20",
+  "fill-2026-11-21"
  ]
 }
