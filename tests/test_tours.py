@@ -157,3 +157,24 @@ assert next(t for t in scene.tours_overview("in")["tournaments"] if scene.tour_t
 assert any(t.get("tracked") and scene.tour_tag(t["name"]) == "cegc" for t in scene.tours_overview("global")["tournaments"])
 events.PRESETS["cegc"].pop("scene_world")
 print("TOURS OK")
+
+# a finished tracker keeps its own numbers on the tournament page and the esports list (owner, 1 Dec: PIC fell back
+# to the scan's peak and hours once it ended)
+events.PRESETS["cegc"]["ended"] = True
+with store._lock:
+    c_ = events._db()
+    c_.execute("INSERT OR REPLACE INTO ev_ticks VALUES ('cegc',?,128000,1,100000,28000,0)", (int(now - 86400) + 7,))
+    c_.commit()
+from tracker import eventpage
+eventpage._cache["cegc"] = (time.time(), {"summary": {"hours": 524900, "channels": [{"sid": "kick:skyesports", "channel": "SkyEsports",
+    "platform": "kick", "peak": 100000, "hours": 400000, "logo": "", "url": "", "title": "CEGC"}]}})
+scene._TRK["ts"] = 0
+o = scene.tours_overview("in")
+row = next(t for t in o["tournaments"] if scene.tour_tag(t["name"]) == "cegc")
+mx = events._db().execute("SELECT MAX(total) FROM ev_ticks WHERE event='cegc'").fetchone()[0]
+assert row["done"] and row["url"] == "/e/cegc/" and row["peak"] == mx and row["hw"] == 524900, row
+td = scene.tour_data("CEGC 2026", "in")
+assert td["peak"] == mx and td["hw"] == 524900 and td["channels"][0]["name"] == "SkyEsports" and td["tracker"]["url"] == "/e/cegc/", \
+    {k: td[k] for k in ("peak", "hw", "tracker")}
+events.PRESETS["cegc"]["ended"] = False
+print("ENDED TRACKER NUMBERS OK")
