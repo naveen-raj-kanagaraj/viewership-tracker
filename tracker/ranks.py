@@ -86,10 +86,21 @@ def _rows():
         keys = sorted(set(starts.values()) | {d30, d7})
         lo = keys[0]
         latest, firstd = {}, {k: {} for k in keys}
+        pme = today.replace(day=1) - timedelta(days=1)                 # last calendar month (the date view's month)
+        pm0, pm1 = pme.replace(day=1).strftime("%Y-%m-%d"), pme.strftime("%Y-%m-%d")
+        pa0, pa1 = pm0, (pme.replace(day=1) + timedelta(days=3)).strftime("%Y-%m-%d")       # its first reading: 1st-4th
+        pb0, pb1 = (pme + timedelta(days=1)).strftime("%Y-%m-%d"), (pme + timedelta(days=4)).strftime("%Y-%m-%d")
+        mA, mB, mL = {}, {}, {}                 # first reading in the month, first after it, last inside it
         for sid, day, subs, views in _tuples(c, "SELECT sid, day, subs, views FROM sc_chstats NOT INDEXED"):
             L = latest.get(sid)
             if L is None or day > L[2]:
                 latest[sid] = (subs, views, day)
+            if pa0 <= day <= pa1 and (sid not in mA or day < mA[sid][2]):
+                mA[sid] = (subs, views, day)
+            elif pb0 <= day <= pb1 and (sid not in mB or day < mB[sid][2]):
+                mB[sid] = (subs, views, day)
+            if pm0 <= day <= pm1 and (sid not in mL or day > mL[sid][2]):
+                mL[sid] = (subs, views, day)
             if day < lo:
                 continue
             for k in keys:
@@ -107,9 +118,7 @@ def _rows():
         # on the first one for 20+ minutes on every run and the rankings stayed 57 hours old.
         hw, top_game, acc = {}, {}, {}
         tg = {}
-        pm1 = today.replace(day=1) - timedelta(days=1)      # last calendar month, for the date view (monthly recaps):
-        pm0, pm1 = pm1.replace(day=1).strftime("%Y-%m-%d"), pm1.strftime("%Y-%m-%d")   # summed in this same pass
-        pmo = {}
+        pmo = {}                              # last calendar month, for the date view (monthly recaps): same pass
         for sid, day, game, h, pk, mn in _tuples(c, "SELECT sid, day, game, hw, peak, mins FROM sc_daily WHERE peak >= 10"):
             # A peak only counts from a real stream: 10+ minutes live, and not 8x+ the day's own average (24 Nov:
             # sazof36 '17,184' on a day it averaged 1,924; biggbosstelugulives one 6-minute reading). A long stream
@@ -180,6 +189,7 @@ def _rows():
                     eng[sid] = (e, lk, mv)
     except Exception as ex:
         print(f"Ranks engagement: {str(ex)[:80]}")
+    mvod, meng = {}, {}                      # the month: Kick / Twitch VOD views; YouTube posts' medians
     vod = {}                                 # Kick / Twitch: total views of past broadcasts per period (their VOD lists)
     try:
         with store.reading():
@@ -192,6 +202,24 @@ def _rows():
                                            WHERE c.platform IN ('kick','twitch') AND v.ts>=? AND v.views IS NOT NULL
                                            GROUP BY v.sid""", (t0,)):
                     vod.setdefault(sid, {})[p] = v
+            m0 = datetime.strptime(pm0, "%Y-%m-%d").replace(tzinfo=events.REPORT_TZ).timestamp()
+            m1 = datetime.strptime(pb0, "%Y-%m-%d").replace(tzinfo=events.REPORT_TZ).timestamp()
+            for sid, v in c.execute("""SELECT v.sid, SUM(v.views) FROM yt_videos v JOIN sc_channels c ON c.sid=v.sid
+                                       WHERE c.platform IN ('kick','twitch') AND v.ts>=? AND v.ts<? AND v.views IS NOT NULL
+                                       GROUP BY v.sid""", (m0, m1)):
+                mvod[sid] = v
+            byv = {}                          # the month's posts: engagement, like rate, typical views (as deep.py)
+            for r in c.execute("""SELECT sid, views, likes, comments, COALESCE(short,0), COALESCE(live,0) FROM yt_videos
+                                  WHERE ts>=? AND ts<? AND views>0 AND sid LIKE 'yt:%'""", (m0, m1)):
+                byv.setdefault(r[0], []).append(r)
+            md = lambda xs: (sorted(xs)[len(xs) // 2] if len(xs) % 2 else sum(sorted(xs)[len(xs) // 2 - 1:len(xs) // 2 + 1]) / 2) if xs else None
+            for sid, L_ in byv.items():
+                use = [r for r in L_ if not r[4] and not r[5]]
+                if len(use) < 3:
+                    use = [r for r in L_ if r[4]]
+                if len(use) >= 3:
+                    meng[sid] = (md([((r[2] or 0) + (r[3] or 0)) / r[1] for r in use if r[2] is not None]),
+                                 md([r[2] / r[1] for r in use if r[2] is not None]), md([r[1] for r in use]))
     except Exception as ex:
         print(f"Ranks VOD views: {str(ex)[:80]}")
     rows = []
@@ -270,6 +298,26 @@ def _rows():
                      "size": size, "views": views, "vday": vday, "v7": v7, "growth": growth, "live": round(live),
                      "eng": (eng.get(sid) or (None,))[0], "likes": (eng.get(sid) or (None, None))[1],
                      "medv": (eng.get(sid) or (None, None, None))[2]})
+    # the month's other numbers (owner, 1 Dec: "in the month view why is there no views, avg views ..."): views and
+    # subscribers / followers gained (the readings at the month's start and end, same checks as the periods), Kick /
+    # Twitch past stream views, and the month's posts' engagement, like rate and typical views
+    mx = {}
+    for sid, A in mA.items():
+        B = mB.get(sid) or mL.get(sid)
+        if not B or B[2] <= A[2]:
+            continue
+        o = {}
+        if A[0] is not None and B[0] is not None and abs(B[0] - A[0]) <= .25 * max(B[0], 1000):
+            o["subs"] = B[0] - A[0]
+        if A[1] and B[1] is not None and 0 <= B[1] - A[1] <= .6 * B[1]:
+            o["views"] = B[1] - A[1]
+        if o:
+            mx[sid] = o
+    for sid, v in mvod.items():
+        mx.setdefault(sid, {})["views"] = v
+    for sid, (e, lk, mv) in meng.items():
+        mx.setdefault(sid, {}).update(eng=e, likes=lk, medv=mv)
+    _PM["x"] = ((pm0, pm1), mx)
     _R["first_day"] = first_day
     return rows
 
@@ -343,7 +391,7 @@ def _compute():
                     rank[(r["sid"], m, gk[1])] = i + 1
     with _lock:
         _R.update(at=time.time(), rank=rank, tot=tot, rows={r["sid"]: r for r in rows}, first_day=_R.get("first_day"),
-                  month=_PM.get("v"))     # last calendar month for the date view (the job runs in its own process)
+                  month=_PM.get("v"), month_x=_PM.get("x"))   # last calendar month for the date view (own process)
     try:                                   # kept on disk so a restart (every update) serves rankings instantly
         tmp = CACHE + ".tmp"
         with open(tmp, "wb") as f:
@@ -737,6 +785,13 @@ def top(platform: str = "youtube", metric: str = "size", country: str = "", cate
 # ---- any dates (owner, 29 Nov: "give an option to choose the dates") -------------------------------------------------
 
 RANGE_BASES = ("peak", "avg", "live")
+MONTH_BASES = ("views", "subs", "eng", "likes", "medv")      # whole months only (the rankings job's pass)
+
+
+def month_x(d0: str, d1: str) -> dict:
+    """{sid: {views, subs, eng, likes, medv}} when d0..d1 is the month the rankings job summed, else {}."""
+    m = _R.get("month_x")
+    return m[1] if m and tuple(m[0]) == (d0, d1) else {}
 _RNG = {}          # (d0, d1) -> (built at, {sid: {game: (hours watched, peak, minutes)}})
 _PM = {}           # "v": ((d0, d1), built at, {sid: {game: ...}}) the last month, summed by the rankings job
 _RNG_LOCK = threading.Lock()
@@ -827,10 +882,13 @@ def warm_last_month():
             _range_base(a.strftime("%Y-%m-%d"), b.strftime("%Y-%m-%d"))
 
 
-def _range_row(r, v):
-    h, pk, mn = v
-    return {**r, "live_range": round(h) if h else None, "peak_range": pk or None,
-            "avg_range": round(h * 60 / mn) if h and mn else None}
+def _range_row(r, v, x=None):
+    h, pk, mn = v or (0, None, 0)
+    out = {**r, "live_range": round(h) if h else None, "peak_range": pk or None,
+           "avg_range": round(h * 60 / mn) if h and mn else None}
+    for b in MONTH_BASES:
+        out[b + "_range"] = (x or {}).get(b)
+    return out
 
 
 def top_range(platform: str, base: str, country: str, category: str, d0: str, d1: str, limit: int = 100,
@@ -839,7 +897,8 @@ def top_range(platform: str, base: str, country: str, category: str, d0: str, d1
     not streamers), ranked by peak / average viewers / hours watched between d0 and d1. Rows carry peak_range,
     avg_range, live_range; world_rank is the place in the same list worldwide (top 50)."""
     from tracker import scene, ytextra
-    base = base if base in RANGE_BASES else "peak"
+    mxx = month_x(d0, d1) if not game else {}
+    base = base if base in RANGE_BASES or (base in MONTH_BASES and mxx) else "peak"
     metric = base + "_range"
     at = _R["at"]
     vals = _range_vals(d0, d1, game)
@@ -848,10 +907,10 @@ def top_range(platform: str, base: str, country: str, category: str, d0: str, d1
     def ranked(ctry, cap=None, cat=category):
         rows = []
         for r in _subset(platform, ctry, at):
-            v = vals.get(r["sid"])
-            if not v or (cat and r["category"] != cat) or r["sid"] in nb:
+            v, xm = vals.get(r["sid"]), mxx.get(r["sid"])
+            if not (v or (xm and base in MONTH_BASES)) or (cat and r["category"] != cat) or r["sid"] in nb:
                 continue
-            x = _range_row(r, v)
+            x = _range_row(r, v, xm)
             if not x[metric] or (game and scene.not_in_game(r.get("name"), game, r["sid"])):
                 continue
             rows.append({**x, "game": game or r["game"]} if game else x)
@@ -872,7 +931,7 @@ def top_range(platform: str, base: str, country: str, category: str, d0: str, d1
     games = _game_list(platform, category, country, at)
     if category and category != "Gaming" and platform == "youtube":
         games = []
-    return {"platform": platform, "metric": metric, "from": d0, "to": d1, "total": len(rows), "updated": at,
+    return {"platform": platform, "metric": metric, "from": d0, "to": d1, "total": len(rows), "updated": at, "month_x": bool(mxx),
             "games": games, "history_from": _R.get("first_day"),
             "rows": [{**r, "rank": i + 1, "now": _now_live(r["sid"])} for i, r in enumerate(rows[:limit])],
             "categories": cats, "countries": [{"code": a, "name": b} for a, b in ctrs]}
