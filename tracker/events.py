@@ -2657,7 +2657,7 @@ def backfill_scene_peaks(days: int = 14) -> int:
 SYNC_GAP = 120          # a stream's reading counts for the time to its next one, at most this many seconds
 
 
-def _day_series(day: str) -> dict:
+def _day_series(day: str, detail: dict = None) -> dict:
     """The tracker's own readings of one IST day, per channel: hours watched, minutes live, peak and when, the span it
     read the channel. Summed in SQLite per stream (a day of a big tournament is millions of 30-second readings: never
     loaded into Python); a stream two events both follow counts once, and a channel's streams that overlap in time
@@ -2678,6 +2678,9 @@ def _day_series(day: str) -> dict:
             got = c.execute(q, (SAMPLE_EVERY, SYNC_GAP, SAMPLE_EVERY, SYNC_GAP, key, d0, d1)).fetchall()
         for vid, hw, mins, pk, pat, f, l in got:
             sid = _who({"vid": vid, "channel_id": cid.get(vid) or ""})
+            if detail is not None and sid == detail.get("sid"):
+                detail.setdefault("streams", []).append({"event": key, "vid": vid, "hw": round(hw or 0), "mins": round(mins or 0),
+                                                         "peak": pk, "peak_at": pat, "first": f, "last": l})
             if sid and hw and hw > per_vid.get(vid, {}).get("hw", 0):
                 per_vid[vid] = {"sid": sid, "hw": hw, "mins": mins, "peak": pk, "peak_at": pat, "first": f, "last": l, "game": g}
         time.sleep(0.05)
@@ -2777,8 +2780,10 @@ def sync_scene(days: int = 40):
                     tot[k] = tot.get(k, 0) + v
                 time.sleep(1)
             print(f"Tracker to rankings: {len(todo)} days, {tot}", flush=True)
+            store.kv_set("ev_scene_sync_last", {"days": len(todo), "from": todo[-1], "to": todo[0], **tot, "ts": int(time.time())})
         except Exception as e:
             print(f"Tracker to rankings: {str(e)[:150]}", flush=True)
+            store.kv_set("ev_scene_sync_err", {"error": f"{type(e).__name__}: {str(e)[:300]}", "ts": int(time.time())})
         finally:
             _SYNC["busy"] = False
     threading.Thread(target=run, daemon=True, name="scene-sync").start()
