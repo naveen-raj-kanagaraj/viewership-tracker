@@ -356,6 +356,11 @@ def run_once():
     """From the minutely loop."""
     _cut_after_last_day()
     run_audit()
+    for a in AGG:
+        try:
+            add_day_stream(*a)
+        except Exception as e:
+            print(f"Add day stream {a}: {str(e)[:150]}")
     _fill_ids()
     _fill_titles()
     events.sync_scene()
@@ -603,3 +608,74 @@ def run_audit():
                     store.kv_set(f"fill_plan:{key}:{d}", {**{k: v for k, v in a.items() if not k.startswith("_")}, "made": int(time.time())})
             except Exception as e:
                 store.kv_set(f"fill_plan:{key}:{d}", {"day": d, "error": str(e)[:200], "made": int(time.time())})
+
+
+# ---------- a stream the owner confirmed, from the scan's day totals only (owner, 1 Dec: s8ul_sid's PUBG:
+# Battlegrounds stream on 12 Nov, PIC Day 1, was a watch party) ----------
+# Day 1 was recorded from the scan's 2-minute readings of KRAFTON INDIA ESPORTS only, and the scan's readings of
+# the other channels are gone (kept 3 days). What's kept is the channel's day total: peak and when, minutes live,
+# hours watched (sc_daily). The peak goes on the event's reading at that moment (the scan read both in the same
+# round); the rest of its hours go evenly over its minutes, centred on the peak and inside the broadcast, never
+# above the day's real highest (so no made-up peak). The stream gets the same readings, so it is on the lists.
+AGG = [("pic", "2026-11-12", "kick:s8ul_sid", "PUBG: Battlegrounds")]
+
+
+def add_day_stream(key: str, day: str, sid: str, game: str) -> dict:
+    flag = f"agg_done:{key}:{day}:{sid}"
+    if store.kv_get(flag) or not events.get(key):
+        return {}
+    from tracker import scene
+    d0, d1 = _day_bounds(day)
+    with store.reading():
+        r = scene._db().execute("SELECT peak, peak_at, mins, hw FROM sc_daily WHERE day=? AND sid=? AND game=?", (day, sid, game)).fetchone()
+        nm = scene._db().execute("SELECT name FROM sc_channels WHERE sid=?", (sid,)).fetchone()
+        ticks = [list(t) for t in events._db().execute("SELECT ts, total, watch FROM ev_ticks WHERE event=? AND ts>=? AND ts<? ORDER BY ts",
+                                                       (key, d0, d1)).fetchall()]
+    if not r or not ticks or not r[0]:
+        out = {"note": "no day total or no readings", "ts": int(time.time())}
+        store.kv_set(flag, out)
+        return out
+    peak, pat, mins, hw = int(r[0]), int(r[1] or 0), float(r[2] or 0), float(r[3] or 0)
+    cap_dt = events.POLL_SEC * 3
+    near = min(ticks, key=lambda t: abs(t[0] - pat))
+    real = near[1] + peak if abs(near[0] - pat) <= 180 else 0
+    top = max(max(t[1] for t in ticks), real)
+    half = mins * 30
+    s0 = max(ticks[0][0], pat - half)
+    s1 = min(ticks[-1][0], s0 + mins * 60)
+    s0 = max(ticks[0][0], s1 - mins * 60)
+    inside = [i for i, t in enumerate(ticks) if s0 <= t[0] <= s1]
+    dt = {i: min((ticks[i + 1][0] - ticks[i][0]) if i + 1 < len(ticks) else 30, cap_dt) for i in inside}
+    pk_i = ticks.index(near) if real else None
+    rest_h = sum(d for i, d in dt.items() if i != pk_i) / 3600
+    avg = max(0.0, (hw - (peak * dt.get(pk_i, 0) / 3600 if pk_i is not None else 0)) / rest_h) if rest_h else 0
+    vid = sid if not sid.startswith("yt:") else None
+    upd, smp = [], []
+    for i in inside:
+        add = peak if i == pk_i else min(avg, peak)
+        new = min(ticks[i][1] + add, top)
+        a2 = int(round(new - ticks[i][1]))
+        if a2 > 0:
+            upd.append((a2, a2, key, ticks[i][0]))
+            if vid:
+                smp.append((key, ticks[i][0], vid, a2))
+    with store._lock:
+        c = events._db()
+        c.executemany("UPDATE ev_ticks SET total=total+?, watch=watch+? WHERE event=? AND ts=?", upd)
+        if smp:
+            c.executemany("INSERT INTO ev_samples (event, ts, vid, viewers) VALUES (?,?,?,?)", smp)
+            b = max(smp, key=lambda z: z[3])
+            c.execute("""INSERT INTO ev_streams (event, vid, channel, channel_id, title, kind, first_seen, last_seen, peak, peak_at)
+                         VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(event, vid) DO UPDATE SET
+                         first_seen=MIN(ev_streams.first_seen, excluded.first_seen), last_seen=MAX(ev_streams.last_seen, excluded.last_seen),
+                         peak=MAX(ev_streams.peak, excluded.peak),
+                         peak_at=CASE WHEN excluded.peak > ev_streams.peak THEN excluded.peak_at ELSE ev_streams.peak_at END""",
+                      (key, vid, (nm[0] if nm else sid.split(":", 1)[1]), sid, "", "watch party", smp[0][1], smp[-1][1], b[3], b[1]))
+        c.commit()
+    out = {"sid": sid, "day": day, "scan_peak": peak, "scan_hw": round(hw), "scan_min": round(mins), "readings": len(upd),
+           "day_peak_before": max(t[1] for t in ticks), "day_peak_after": top, "ts": int(time.time())}
+    store.kv_set(flag, out)
+    _forget(key)
+    store.kv_set(f"export_tick:{key}", 0)
+    print(f"{key} {day}: {sid} added from the scan's day total, peak {peak}, {round(hw)} h", flush=True)
+    return out

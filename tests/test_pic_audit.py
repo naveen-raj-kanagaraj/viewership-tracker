@@ -61,3 +61,22 @@ assert scanfix.spread_added(K, D2) == 0                      # once
 hw = [ch for ch in events.stats(K)["channels"] if ch["channel"] == "s8ul_sid"][0]["hw"]
 assert 4300 < hw < 4700, hw                                   # 28 Nov ~4,000 h + 19 Nov's 30 min at 1,000
 print("PIC AUDIT OK")
+
+# a stream the owner confirmed, from the scan's day total (Sid, PIC Day 1): peak on its moment, hours spread, no new peak
+D3 = "2026-11-12"
+c.execute("DELETE FROM ev_ticks WHERE event=?", (K,)); c.execute("DELETE FROM ev_samples WHERE event=?", (K,))
+c.execute("DELETE FROM ev_streams WHERE event=?", (K,))
+p0 = int(datetime(2026, 11, 12, 18, 30, tzinfo=events.REPORT_TZ).timestamp())
+for i in range(0, 3 * 3600 + 1, 120):                           # KRAFTON every 2 minutes, 10,000, 17,000 at 21:00
+    c.execute("INSERT INTO ev_ticks VALUES (?,?,?,?,?,?,?)", (K, p0 + i, 17000 if i == 9000 else 10000, 3, 17000 if i == 9000 else 10000, 0, 0))
+c.execute("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", (D3, "kick:s8ul_sid", "PUBG: Battlegrounds", 5340, p0 + 5400 + 30, 130, 7591))
+c.commit()
+o = scanfix.add_day_stream(K, D3, "kick:s8ul_sid", "PUBG: Battlegrounds")
+assert o["day_peak_after"] == 17000, o                          # 10,000 + 5,340 at his peak is below the day's 17,000
+st = events.stats(K)
+ch = [x for x in st["channels"] if x["channel"] == "s8ul_sid"][0]
+assert ch["peak"] == 5340 and 7300 < ch["hw"] < 7700, (ch["peak"], ch["hw"])
+assert c.execute("SELECT MAX(total) FROM ev_ticks WHERE event=?", (K,)).fetchone()[0] == 17000
+assert c.execute("SELECT total FROM ev_ticks WHERE event=? AND ts=?", (K, p0 + 5400)).fetchone()[0] == 15340
+assert scanfix.add_day_stream(K, D3, "kick:s8ul_sid", "PUBG: Battlegrounds") == {}     # once
+print("DAY STREAM OK")
