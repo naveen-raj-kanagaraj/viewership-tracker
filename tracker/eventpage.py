@@ -938,7 +938,8 @@ function fillDays(){const dEl=document.getElementById('days');if(!dEl)return;con
  dEl.querySelectorAll('.dayr').forEach(r=>r.onclick=()=>toggleDay(r.dataset.d))}}
 function render(){
  const app=document.getElementById('app');
- if(ENDED){   // tournament over: history + the day-by-day breakdown only
+ if(ENDED&&!(D.ticks&&D.summary)){   // tournament over with nothing recorded: history + the day-by-day breakdown only
+  // (owner, 1 Dec: a finished tracker keeps its whole page, stats card on top, like before it ended)
   if(mode!=='ended'){mode='ended';app.innerHTML=`${tsHTML()}
    <div class="card" id="wpAllCard" style="display:none;margin-top:12px"><div class="head"><div><h2>Watch party streamers, all days</h2><div class="muted" style="font-size:12px">Every watch party of the event, on its best day.</div></div><button class="btn sm" id="shareBoard">Share</button></div>
     <div class="scroll"><table><thead><tr><th>#</th><th>Streamer</th><th class="num">Peak</th><th class="hide-m">Day</th><th class="num hide-m">Average</th></tr></thead><tbody id="wpallrows"></tbody></table></div><button class="more" id="wpallmore"></button></div>
@@ -972,7 +973,7 @@ function render(){
     <div class="card kpi"><div class="lbl">Average concurrent</div><div class="v" id="ka"></div><div class="s" id="kas">this broadcast</div></div>
     <div class="card kpi"><div class="lbl">Official peak</div><div class="v" id="ko"></div><div class="s">official streams combined</div></div>
     <div class="card kpi"><div class="lbl">Watch parties peak</div><div class="v" id="kw"></div><div class="s">all watch parties combined</div></div></div></div>
-  ${tsHTML()}
+  ${tsHTML()}${ENDED?historyHTML():''}
   <div class="card"><div class="tabs" id="tabs"><button data-v="total">Total viewers</button><button data-v="wp">Watch party battle</button><button data-v="split">Official vs watch parties</button></div>
    <div class="head"><div><div class="lbl" id="chh"></div><div class="cv" id="cv"></div></div>
     <div class="seg" id="rg" hidden></div>
@@ -1022,7 +1023,7 @@ function render(){
  {const e=document.getElementById('ktp');if(e){e.textContent=fmt(D.peak);document.getElementById('ktpw').textContent=(D.peak_when||'')+' // all days so far'}}
  const bc=LB.peak!=null;document.getElementById('kp').textContent=fmt(bc?LB.peak:D.peak);document.getElementById('kpw').textContent=bc?LB.peak_when:D.peak_when;
  document.getElementById('ka').textContent=fmt(bc&&LB.avg!=null?LB.avg:D.avg);document.getElementById('ko').textContent=fmt(bc&&LB.peak_official!=null?LB.peak_official:D.peak_official);document.getElementById('kw').textContent=fmt(bc&&LB.peak_watch!=null?LB.peak_watch:D.peak_watch);
- fillDays();fillStats();
+ fillDays();fillStats();if(ENDED&&window.drawHistCanvas){try{drawHistCanvas()}catch(e){}}
  document.getElementById('foot').innerHTML=`Concurrent viewers = people watching at the same moment, summed across every live ${esc(PLATS())} stream (official, watch parties, community).${NEEDOFF?' Recorded only while the official broadcast is live.':''} Counted from: ${esc(D.method)}.
   <div class="follow"><span>FOLLOW __BRAND__</span>__SOCIAL__</div>
   <div class="disc">Unofficial viewership tracker by __BRAND__. ${DISC()} Platforms counted: ${esc(PLATS())}; others are not included.</div>`;
