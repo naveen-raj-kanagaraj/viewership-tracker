@@ -355,6 +355,7 @@ def _cut_after_last_day():
 def run_once():
     """From the minutely loop."""
     _cut_after_last_day()
+    run_audit()
     _fill_ids()
     _fill_titles()
     events.sync_scene()
@@ -378,3 +379,194 @@ def run_once():
     elif not store.kv_get(PLAN):
         p = plan()
         store.kv_set(PLAN, p.get("summary") or p)
+
+
+# ---------- every broadcast day of a tournament against the site's own scan (owner, 1 Dec: "for pubg india cup did
+# you check all the streams views and hours watched? did you add all the air days? all streamers?") ----------
+# The tracker missed parts of some days (PIC 19 Nov: 47 minutes of a 3 h 39 broadcast; 21 Nov: 1 h 39 of 3 h 44) and
+# streams on others (14 Nov: the scan saw 9,715 at once on PIC streams, the tracker 6,221). The scan keeps each
+# tournament's total every few minutes for 400 days (sc_reg 'tour:global'). For each day, inside the official
+# broadcast (its videos' first / last scan reading), this plans:
+#   fill  - 30-second readings where the tracker has none for 5+ minutes, from the scan's total (in a straight line
+#           between its readings, up to 25 minutes apart), official / watch parties split as in the day's tracked part
+#   raise - readings where the scan's total at that moment (a reading within 2.5 minutes) is above the tracker's:
+#           the difference is streams the tracker didn't follow, counted as watch parties
+# and lists the channels the scan filed under the tournament that day with what the tracker has for them. Applied
+# per day when the live list's "fix" has "fill-<day>" (kv fill_done:<key>:<day>, once).
+AUDIT = {"pic": ("PIC 2026", ["2026-11-12", "2026-11-13", "2026-11-14", "2026-11-15", "2026-11-19", "2026-11-20",
+                              "2026-11-21", "2026-11-22", "2026-11-26", "2026-11-28", "2026-11-29"])}
+GAP = 300
+NEAR = 150
+
+
+def _day_bounds(day: str):
+    d0 = int(datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=events.REPORT_TZ).timestamp())
+    return d0, d0 + 86400
+
+
+def audit_day(key: str, day: str, tour: str) -> dict:
+    from tracker import scene
+    ev = events.get(key)
+    d0, d1 = _day_bounds(day)
+    offs = ["yt:" + c for c in events.PRESETS.get(key, {}).get("official_channels", [])]
+    with store.reading():
+        ec, sc = events._db(), scene._db()
+        ticks = ec.execute("SELECT ts, total, official, watch, community FROM ev_ticks WHERE event=? AND ts>=? AND ts<? "
+                           "ORDER BY ts", (key, d0, d1)).fetchall()
+        reg = sc.execute("SELECT ts, MAX(viewers) FROM sc_reg WHERE region='tour:global' AND game=? AND ts>=? AND ts<? "
+                         "GROUP BY ts ORDER BY ts", (tour, d0, d1)).fetchall()
+        vs = sc.execute(f"SELECT v.vid, v.first_ts, v.last_ts, v.peak, v.hw, COALESCE(y.title, '') FROM sc_vstreams v "
+                        f"LEFT JOIN yt_videos y ON y.vid=v.vid WHERE v.sid IN ({','.join('?' * len(offs)) or 'NULL'}) "
+                        f"AND v.last_ts>=? AND v.first_ts<?", (*offs, d0, d1)).fetchall()
+        tch = sc.execute("SELECT t.sid, COALESCE(c.name, t.sid), t.peak, t.mins, t.hw, t.title FROM sc_tour_ch t "
+                         "LEFT JOIN sc_channels c ON c.sid=t.sid WHERE t.tour=? AND t.day=? ORDER BY t.peak DESC", (tour, day)).fetchall()
+        mine = ec.execute("SELECT e.vid, e.channel, e.channel_id, MAX(s.viewers) FROM ev_samples s JOIN ev_streams e ON "
+                          "e.event=s.event AND e.vid=s.vid WHERE s.event=? AND s.ts>=? AND s.ts<? GROUP BY e.vid", (key, d0, d1)).fetchall()
+    offv = [v for v in vs if ev and events.relevant(ev, {"vid": v[0], "channel": "", "title": v[5]})] or vs
+    if offv:
+        w0, w1 = min(v[1] for v in offv), max(v[2] for v in offv)
+    elif ticks:
+        w0, w1 = ticks[0][0], ticks[-1][0]
+    else:
+        return {"day": day, "note": "no broadcast found"}
+    xs = [r[0] for r in reg]
+    inw = [t for t in ticks if w0 - 60 <= t[0] <= w1 + 60]
+    tr_off = sum(t[2] for t in inw) or 0
+    tr_tot = sum(t[1] for t in inw) or 0
+    off_share = (tr_off / tr_tot) if tr_tot else 1.0
+    # gaps inside the window
+    edges = [w0] + [t[0] for t in inw] + [w1]
+    fill = []
+    for a, b in zip(edges, edges[1:]):
+        if b - a > GAP:
+            t = a + 30
+            while t < b - 15:
+                v = _value(reg, xs, t)
+                if v > 0:
+                    fill.append((t, v))
+                t += 30
+    # readings below the scan's total at the same moment
+    raise_ = []
+    for t in inw:
+        i = bisect.bisect_left(xs, t[0])
+        near = [reg[j] for j in (i - 1, i) if 0 <= j < len(reg) and abs(reg[j][0] - t[0]) <= NEAR]
+        if near:
+            sv = max(r[1] for r in near)
+            if sv > t[1]:
+                raise_.append((t[0], sv - t[1]))
+    cap = events.POLL_SEC * 3
+
+    def hours(rows):
+        rows = sorted(rows)
+        return sum(r[1] * min((rows[i + 1][0] - r[0]) if i + 1 < len(rows) else 30, cap) for i, r in enumerate(rows)) / 3600
+    before = [(t[0], t[1]) for t in inw]
+    rd = dict(raise_)
+    after = sorted([(t, v + rd.get(t, 0)) for t, v in before] + fill)
+    have = {}
+    for vid, ch, cid, pk in mine:
+        sid = events._who({"vid": vid, "channel_id": cid or ""}) or vid
+        have[sid] = max(have.get(sid, 0), pk or 0)
+    return {"day": day, "window": [w0, w1], "window_min": round((w1 - w0) / 60),
+            "tracked_min": round(sum(min(b - a, cap) for a, b in zip([t[0] for t in inw], [t[0] for t in inw][1:])) / 60),
+            "official_videos": [{"vid": v[0], "title": v[5][:60], "min": round((v[2] - v[1]) / 60), "peak": v[3]} for v in offv],
+            "scan_readings": len(reg), "fill": len(fill), "raise": len(raise_), "off_share": round(off_share, 3),
+            "peak_before": max((v for _, v in before), default=0), "peak_after": max((v for _, v in after), default=0),
+            "hours_before": round(hours(before)), "hours_after": round(hours(after)),
+            "channels": [{"sid": s, "name": n, "scan_peak": p, "scan_min": round(m or 0), "scan_hw": round(h or 0),
+                          "tracker_peak": have.get(s, 0), "title": (ti or "")[:60]} for s, n, p, m, h, ti in tch[:40]],
+            "_fill": fill, "_raise": raise_, "made": int(time.time())}
+
+
+def apply_fill(key: str, day: str, tour: str) -> dict:
+    a = audit_day(key, day, tour)
+    if "_fill" not in a:
+        return a
+    sh = a["off_share"]
+    with store._lock:
+        c = events._db()
+        c.executemany("INSERT OR IGNORE INTO ev_ticks (event, ts, total, live, official, watch, community) VALUES (?,?,?,?,?,?,0)",
+                      [(key, int(t), int(v), 1, int(round(v * sh)), int(v - round(v * sh))) for t, v in a["_fill"]])
+        c.executemany("UPDATE ev_ticks SET total=total+?, watch=watch+? WHERE event=? AND ts=?",
+                      [(int(d), int(d), key, int(t)) for t, d in a["_raise"]])
+        c.commit()
+    out = {k: v for k, v in a.items() if not k.startswith("_")}
+    out["applied"] = int(time.time())
+    store.kv_set(f"fill_done:{key}:{day}", out)
+    _forget(key)
+    store.kv_set(f"export_tick:{key}", 0)
+    print(f"{key} {day} filled: {a['fill']} readings added, {a['raise']} raised, hours {a['hours_before']} -> "
+          f"{a['hours_after']}, peak {a['peak_before']} -> {a['peak_after']}", flush=True)
+    return out
+
+
+def spread_added(key: str, day: str) -> int:
+    """Streams added from the scan's readings (every few minutes) get a reading at every 30-second step between them,
+    in a straight line, so their own hours watched add up the way the totals do (s8ul_sid showed 128 hours)."""
+    done = store.kv_get(_done_flag(key, day)) or {}
+    flag = f"spread_done:{key}:{day}"
+    if not done or store.kv_get(flag):
+        return 0
+    w0, w1 = done.get("window") or [0, 0]
+    sids = [x["sid"] for x in done.get("added") or []]
+    n = 0
+    with store._lock:
+        c = events._db()
+        grid = [r[0] for r in c.execute("SELECT DISTINCT ts FROM ev_samples WHERE event=? AND ts BETWEEN ? AND ? ORDER BY ts",
+                                        (key, w0 - 300, w1 + 300))]
+        for sid in sids:
+            vid = sid if not sid.startswith("yt:") else None
+            if vid is None:
+                r = c.execute("SELECT vid FROM ev_streams WHERE event=? AND channel_id=? ORDER BY peak DESC LIMIT 1",
+                              (key, sid[3:])).fetchone()
+                vid = r[0] if r else None
+            if not vid:
+                continue
+            pts = c.execute("SELECT ts, viewers FROM ev_samples WHERE event=? AND vid=? AND ts BETWEEN ? AND ? AND viewers>0 "
+                            "ORDER BY ts", (key, vid, w0 - 600, w1 + 600)).fetchall()
+            if len(pts) < 2:
+                continue
+            xs = [p[0] for p in pts]
+            have = set(xs)
+            add = []
+            for t in grid:
+                if t in have or t < xs[0] or t > xs[-1]:
+                    continue
+                v = _value(pts, xs, t)
+                if v > 0:
+                    add.append((key, t, vid, v))
+            c.executemany("INSERT INTO ev_samples (event, ts, vid, viewers) VALUES (?,?,?,?)", add)
+            n += len(add)
+        c.commit()
+    store.kv_set(flag, {"added": n, "ts": int(time.time())})
+    _forget(key)
+    return n
+
+
+def audit_status() -> dict:
+    out = {}
+    for key, (tour, days) in AUDIT.items():
+        out[key] = [store.kv_get(f"fill_done:{key}:{d}") or store.kv_get(f"fill_plan:{key}:{d}") for d in days]
+    return out
+
+
+def run_audit():
+    for key, (tour, days) in AUDIT.items():
+        if not events.get(key):
+            continue
+        for d in [d for k, d, _ in JOBS if k == key]:
+            try:
+                spread_added(key, d)
+            except Exception as e:
+                print(f"Spread {key} {d}: {str(e)[:150]}")
+        fixes = events.live_list(key).get("fix") or []
+        for d in days:
+            if store.kv_get(f"fill_done:{key}:{d}"):
+                continue
+            try:
+                if f"fill-{d}" in fixes:
+                    apply_fill(key, d, tour)
+                elif time.time() - ((store.kv_get(f"fill_plan:{key}:{d}") or {}).get("made") or 0) > REPLAN:
+                    a = audit_day(key, d, tour)
+                    store.kv_set(f"fill_plan:{key}:{d}", {**{k: v for k, v in a.items() if not k.startswith("_")}, "made": int(time.time())})
+            except Exception as e:
+                store.kv_set(f"fill_plan:{key}:{d}", {"day": d, "error": str(e)[:200], "made": int(time.time())})

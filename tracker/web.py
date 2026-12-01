@@ -1035,6 +1035,15 @@ def api_deep():
     return _gate(f"/api/deep:{sid}", 600, build, lambda d: {"locked": _auth.lock_info("history", _auth.FREE_DAYS)})
 
 
+@app.route("/api/audit")
+def scene_audit():
+    """Every broadcast day of an audited tournament against the site's own scan (scanfix.AUDIT). Full access only."""
+    if not _auth.full():
+        return Response('{"error":"locked"}', status=403, mimetype="application/json")
+    from tracker import scanfix
+    return _json(scanfix.audit_status())
+
+
 @app.route("/api/syncdays")
 def scene_syncdays():
     """What the tracker-to-rankings sync did each day (raised / capped / added) and the scan peaks above the tracker's it
