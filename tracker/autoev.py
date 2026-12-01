@@ -162,8 +162,16 @@ def _india_peaks() -> dict:
         return {}
 
 
+# another country's own league (owner, 1 Dec: PGC 2026 ran untracked while 'PMCB PK 2026' held one of the four
+# slots): skipped unless Indian channels watched it (IN_PEAK). India's own events and world finals go first.
+FOREIGN_RX = re.compile(r"\b(PK|PAK|Pakistan|NP|Nepal|BD|Bangladesh|SL|Sri ?Lanka|ID|Indonesia|MY|Malaysia|SG|VN|Vietnam|TH|"
+                        r"Thailand|PH|Philippines|KR|Korea|JP|Japan|CN|China|TW|Taiwan|MN|Mongolia|BR|Brazil|Brasil|LATAM|"
+                        r"LAFF|NA|SA|EU|EMEA|MENA|ME|Arab|TR|Turkey|T[uü]rkiye|CIS|RU|Russia|KZ|UZ|Uzbekistan|IQ|Iraq|EG|Egypt)\b", re.I)
+INDIA_RX = re.compile(r"\b(India|Indian|IN|BGMI|BGIS|BMPS|BMIC|BMSD|Skyesports|Upthrust|Jio|Krafton India)\b", re.I)
+
+
 def candidates(tours: list, today: date, peaks: dict) -> list:
-    """Tournaments that should have a tracker now, biggest first."""
+    """Tournaments that should have a tracker now: India's own first, then world events, then the rest by India peak."""
     from tracker import scene
     taken = {scene.tour_tag(p.get("name") or k) for k, p in BASE.items()}
     out = []
@@ -180,11 +188,15 @@ def candidates(tours: list, today: date, peaks: dict) -> list:
         pk = peaks.get(t["name"], 0)
         if t["game"] not in GAMES and pk < IN_PEAK:
             continue
+        nm = f"{t.get('name', '')} {t.get('full', '')}"
+        india = t["game"] == "BGMI" or bool(INDIA_RX.search(nm))
+        if not india and FOREIGN_RX.search(nm) and pk < IN_PEAK:
+            continue                          # another country's league nobody in India watched
         if scene.tour_tag(t["name"]) in taken:
             continue                          # a hand-made tracker already follows it
-        out.append((pk, t["game"] in GAMES, t))
-    out.sort(key=lambda x: (-x[0], not x[1]))
-    return [t for _, _, t in out]
+        out.append((not india, -pk, t["game"] not in GAMES, t))
+    out.sort(key=lambda x: x[:3])
+    return [x[3] for x in out]
 
 
 def sync(force: bool = False) -> dict:
@@ -208,6 +220,14 @@ def sync(force: bool = False) -> dict:
             p["ended"] = True
             changed = True
             done.append(p["name"])
+    pk_in = _india_peaks()
+    for k, p in auto.items():                 # another country's league holding a slot (PMCB PK, 1 Dec): stopped
+        nm = p.get("name") or ""
+        if not p.get("ended") and FOREIGN_RX.search(nm) and not INDIA_RX.search(nm) and p.get("game") != "BGMI" \
+                and pk_in.get(nm, 0) < IN_PEAK:
+            p["ended"] = True
+            changed = True
+            done.append(nm)
     running = [k for k, p in auto.items() if not p.get("ended")]
     lp = {t["id"]: t for t in liquipedia.tours()}
     for k in running:                         # made by an older build (v3, 28 Nov: official by name, world queries)
@@ -215,7 +235,7 @@ def sync(force: bool = False) -> dict:
         if p.get("v") != 3 and p.get("lp") in lp:
             auto[k] = {**build(lp[p["lp"]], _page(lp[p["lp"]])), "start": p.get("start"), "end": p.get("end")}
             changed = True
-    for t in candidates(liquipedia.tours(), today, _india_peaks()):
+    for t in candidates(liquipedia.tours(), today, pk_in):
         if len(running) >= AUTO_MAX:
             break
         k = key_of(t)
