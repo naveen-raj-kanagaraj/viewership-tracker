@@ -639,7 +639,8 @@ def _health() -> dict:
         "report_zip": store.kv_get("report_zip_last"),
         "minutely": dict(__import__("tracker.events", fromlist=["x"]).MINUTE),
         "autoupdate": dict(__import__("tracker.autoupdate", fromlist=["x"]).LAST),
-        "fixes": {"ffws_plan": store.kv_get(__import__("tracker.scanfix", fromlist=["x"]).PLAN),
+        "fixes": {"scene_sync": store.kv_get("ev_scene_sync_last"), "scene_sync_err": store.kv_get("ev_scene_sync_err"),
+                  "ffws_plan": store.kv_get(__import__("tracker.scanfix", fromlist=["x"]).PLAN),
                   "ffws_done": store.kv_get(__import__("tracker.scanfix", fromlist=["x"]).DONE),
                   "cegc": store.kv_get("fix_cegc_3nov_v1"), "error": store.kv_get("fix_err"),
                   "jobs": __import__("tracker.scanfix", fromlist=["x"]).jobs_status()},
@@ -1039,7 +1040,14 @@ def scene_chdays():
               "over 8x the row's average" if (hw and mn and mn >= 30 and pk and pk > 8 * hw * 60 / mn) else ""
         out.append({"day": day, "game": game, "peak": pk, "peak_at": pa, "mins": round(mn or 0), "hw": round(hw or 0),
                     "avg": avg, "counts": not why, "why": why})
-    return _json({"sid": sid, "days": n, "rows": out})
+    res = {"sid": sid, "days": n, "rows": out}
+    td = (request.args.get("tday") or "")[:10]
+    if td and n == 60:                         # the tournament tracker's own readings of this channel that day
+        det = {"sid": sid}
+        t = _ev._day_series(td, det).get(sid)
+        res["tracker"] = {"day": td, "merged": {k: v for k, v in (t or {}).items() if k != "spans"} if t else None,
+                          "streams": det.get("streams", []), "sync": store.kv_get(f"ev_scene_sync2:{td}")}
+    return _json(res)
 
 
 @app.route("/api/channel")
