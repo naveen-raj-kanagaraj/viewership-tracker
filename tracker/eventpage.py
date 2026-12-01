@@ -232,6 +232,7 @@ def _build(ev: dict) -> dict:
                                    "at": datetime.fromtimestamp(c["peak_at"], events.REPORT_TZ).strftime("%a %d %b, %I:%M %p") if c.get("peak_at") else "",
                                    "logo": events.avatar(c.get("channel_id") or (c.get("vid", "") if events.platforms.is_other(c.get("vid", "")) else ""))}
                                   for c in sorted(st.get("channels") or [], key=lambda c: -c["peak"]) if c["peak"] > 0][:100]
+        out["summary"] = _summary(ev, st)
         lb = st.get("last_broadcast")
         if lb:
             tf = lambda ts: datetime.fromtimestamp(ts, events.REPORT_TZ)
@@ -282,6 +283,58 @@ def _build(ev: dict) -> dict:
         _cache[ev["key"]] = (time.time(), out)
     _disk_save(ev["key"], out)
     return out
+
+
+def _summary(ev: dict, st: dict) -> dict:
+    """The whole tournament at a glance, final or still on air (owner, 1 Dec: "if i select a tournament i want the
+    complete stats like streamed hours, peak, watch party, who was peak in watch party, viewership share official vs
+    watch party ... see how esports charts shows"): peak and when, hours watched, average viewers, airtime, broadcast
+    days; official vs watch parties (share of hours watched, each one's own peak); platforms; the top co-streamers by
+    peak and by hours watched; the official channels."""
+    key = ev["key"]
+    ser = st.get("series") or []
+    cap = events.POLL_SEC * 3
+    kh = {"official": 0.0, "watch": 0.0, "community": 0.0}
+    for i, t in enumerate(ser):
+        dt = min((ser[i + 1][0] - t[0]) if i + 1 < len(ser) else events.POLL_SEC, cap)
+        kh["official"] += (t[2] or 0) * dt / 3600
+        kh["watch"] += (t[3] or 0) * dt / 3600
+        kh["community"] += (t[4] or 0) * dt / 3600
+    hours = st.get("hours_watched") or sum(kh.values())
+    ksum = sum(kh.values()) or 1
+    tf = lambda ts: datetime.fromtimestamp(ts, events.REPORT_TZ)
+    logo = lambda c: events.avatar(c.get("channel_id") or (c.get("vid", "") if events.platforms.is_other(c.get("vid", "")) else ""))
+    chans = [c for c in (st.get("channels") or []) if c.get("peak", 0) > 0 and not events.taken_off(key, c)]
+    co = [c for c in chans if c["kind"] != "official"]
+    wps = [c for c in co if c["kind"] == "watch party"]          # the co-streamer lists: watch parties (not players' POVs)
+
+    def row(c):
+        return {"channel": c["channel"], "platform": c["platform"], "kind": c["kind"], "logo": logo(c), "url": c.get("url", ""),
+                "peak": c["peak"], "hours": round(c.get("hw") or 0), "avg": round(c.get("avg") or 0),
+                "day": tf(c["peak_at"]).strftime("%a %d %b") if c.get("peak_at") else ""}
+    days = st.get("days") or []
+    best = max(days, key=lambda d: d["peak"]) if days else None
+    plat_h = sum(p["hw"] for p in st.get("platforms") or []) or 1
+    pr = events.PRESETS.get(key, {})
+    return {
+        "status": "final" if pr.get("ended") else "live" if st.get("official_live") else "ongoing",
+        "first": days[0]["day"] if days else "", "last": days[-1]["day"] if days else "", "days": len(days),
+        "peak": st.get("peak", 0), "peak_when": tf(st["peak_at"]).strftime("%a %d %b, %I:%M %p IST") if st.get("peak_at") else "",
+        "hours": round(hours), "avg": round(st.get("avg") or 0), "airtime_h": round(st.get("airtime_h") or 0, 1),
+        "official": {"peak": st.get("peak_official", 0), "hours": round(hours * kh["official"] / ksum),
+                     "pct": round(100 * kh["official"] / ksum, 1), "channels": sum(1 for c in chans if c["kind"] == "official")},
+        "watch": {"peak": st.get("peak_watch", 0), "hours": round(hours * kh["watch"] / ksum),
+                  "pct": round(100 * kh["watch"] / ksum, 1), "channels": sum(1 for c in co if c["kind"] == "watch party")},
+        "community": {"hours": round(hours * kh["community"] / ksum), "pct": round(100 * kh["community"] / ksum, 1),
+                      "channels": sum(1 for c in co if c["kind"] == "community")},
+        "platforms": [{"platform": p["platform"], "name": p["name"], "peak": p["peak"], "hours": round(p["hw"]),
+                       "pct": round(100 * p["hw"] / plat_h, 1)} for p in st.get("platforms") or [] if p["hw"] > 0],
+        "top_peak": [row(c) for c in sorted(wps, key=lambda c: -c["peak"])[:10]],
+        "top_hours": [row(c) for c in sorted(wps, key=lambda c: -(c.get("hw") or 0))[:10]],
+        "officials": [row(c) for c in sorted((c for c in chans if c["kind"] == "official"), key=lambda c: -(c.get("hw") or 0))[:8]],
+        "best_day": {"day": best["day"], "peak": best["peak"]} if best else None,
+        "day_rows": [{"day": d["day"], "peak": d["peak"], "hours": round(d.get("hw") or 0), "avg": round(d.get("avg_broadcast") or d.get("avg") or 0)}
+                     for d in days]}
 
 
 def _roster(out: dict) -> list:
@@ -761,6 +814,17 @@ tr.fu td.num{animation:fu 1.2s}tr.fd td.num{animation:fd 1.2s}@keyframes fu{0%{c
 .rr .rv{width:84px;text-align:right;font:700 16px "Barlow",sans-serif;font-variant-numeric:tabular-nums}.rr .rv.bump{animation:bump .5s}@keyframes bump{30%{color:var(--lime)}}
 @media(max-width:600px){.rr .rv{width:64px;font-size:13px}.rr .lg{width:22px;height:22px}.rr .rnm{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.rr,.rr .rbf{transition:none}}
+.ts .tst{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:6px 0 14px}@media(max-width:780px){.ts .tst{grid-template-columns:1fr 1fr}}
+.ts .tt{border:1px solid var(--line);background:var(--card2);padding:12px 14px}.ts .tt .k{font:12px "Barlow Condensed",sans-serif;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.ts .tt .v{font:700 28px "Barlow",sans-serif;font-variant-numeric:tabular-nums;margin-top:2px}.ts .tt .w{font-size:11px;color:var(--muted)}.ts .tt.pk .v{color:var(--lime)}
+.tsst{font:700 11px "Barlow Condensed",sans-serif;letter-spacing:.06em;padding:2px 7px;margin-right:6px;border:1px solid var(--line)}.tsst.on{color:var(--red);border-color:var(--red)}.tsst.fin{color:#0a0a14;background:var(--lime);border-color:var(--lime)}.tsst.og{color:var(--orange);border-color:var(--orange)}
+.ts .sh{margin:4px 0 14px}.ts .sh .bar{display:flex;height:12px;overflow:hidden;background:var(--line)}.ts .sh .bar div{height:100%}
+.ts .sh .lg2{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:7px;font-size:12px;color:var(--muted)}.ts .sh .lg2 b{color:var(--ink)}.ts .sh .lg2 i{display:inline-block;width:9px;height:9px;margin-right:5px;vertical-align:0}
+.ts .g2{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:780px){.ts .g2{grid-template-columns:1fr}}
+.ts h3{font:700 15px "Barlow",sans-serif;margin:6px 0 8px}.ts .tl{display:flex;align-items:center;gap:8px;position:relative;padding:6px 8px;margin-bottom:4px;font-size:13px}
+.ts .tl .bg{position:absolute;left:0;top:0;bottom:0;background:rgba(182,242,58,.10);border-left:2px solid var(--lime);z-index:0}.ts .tl.h .bg{background:rgba(76,201,240,.10);border-left-color:var(--cyan)}
+.ts .tl>*{position:relative;z-index:1}.ts .tl .r{width:18px;color:var(--muted);font:700 12px "Barlow",sans-serif}.ts .tl .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ts .tl .n small{color:var(--muted);margin-left:6px}.ts .tl .x{font:700 14px "Barlow",sans-serif;font-variant-numeric:tabular-nums}.ts .tl .lg{margin-right:0}
 .foot{font-size:12px;color:var(--muted);margin-top:14px}.disc{font-size:11px;border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
 @media(max-width:600px){.hide-m{display:none}.st{max-width:52vw;font-size:11px}td{padding:6px 5px}th{padding:5px}.title h1{font-size:15px}
  .bar .in{gap:5px;padding:7px 12px}.title{width:100%}.pill{font-size:11px;padding:3px 7px}#nx{display:none!important}
@@ -872,11 +936,14 @@ function fillDays(){const dEl=document.getElementById('days');if(!dEl)return;con
 function render(){
  const app=document.getElementById('app');
  if(ENDED){   // tournament over: history + the day-by-day breakdown only
-  if(mode!=='ended'){mode='ended';app.innerHTML=`${historyHTML()}
+  if(mode!=='ended'){mode='ended';app.innerHTML=`${tsHTML()}
+   <div class="card" id="wpAllCard" style="display:none;margin-top:12px"><div class="head"><div><h2>Watch party streamers, all days</h2><div class="muted" style="font-size:12px">Every watch party of the event, on its best day.</div></div><button class="btn sm" id="shareBoard">Share</button></div>
+    <div class="scroll"><table><thead><tr><th>#</th><th>Streamer</th><th class="num">Peak</th><th class="hide-m">Day</th><th class="num hide-m">Average</th></tr></thead><tbody id="wpallrows"></tbody></table></div><button class="more" id="wpallmore"></button></div>
+   ${historyHTML()}
    <div class="card" style="margin-top:12px"><div class="head"><div><h2>${TITLE}, day by day</h2><div class="muted" style="font-size:12px">Peak and average concurrent viewers each broadcast day. Tap a day for every live stream and watch party.</div></div></div><div class="scroll"><table><thead><tr><th>Day (IST)</th><th class="num">Peak</th><th>At</th><th class="num">Average</th></tr></thead><tbody id="days"></tbody></table></div></div>
    <div class="foot" id="foot"><div class="follow"><span>FOLLOW __BRAND__</span>__SOCIAL__</div><div class="disc">Unofficial viewership tracker by __BRAND__. ${DISC()} ${esc(PLATS())} only.</div></div>`;
    {const sh=document.getElementById('shareHist');if(sh)sh.onclick=()=>openShare('history')}window.addEventListener('resize',drawHistCanvas)}
-  fillDays();drawHistCanvas();return}
+  fillStats();wpAllRows();{const sb=document.getElementById('shareBoard');if(sb)sb.onclick=()=>openShare('board')}fillDays();drawHistCanvas();return}
  if(cdMode()&&!(D.ticks&&D.last_broadcast)){   // no broadcast yet: countdown page. After a broadcast the countdown sits on top of its numbers
   if(mode!=='cd'){mode='cd';app.innerHTML=`<div class="card cd" id="cd" style="margin-top:12px"><div class="lbl">// ${TITLE} goes live in</div><div class="cdv mono" id="cdv"></div><div class="muted" id="cdw"></div></div>${historyHTML()}
    <div class="card" id="wpCard" style="margin-top:12px"><div class="head"><div><h2 id="wph">Watch party streamers</h2><div class="muted" style="font-size:12px">Official watch parties for ${TITLE}.</div></div><button class="btn sm" id="shareBoard">Share</button></div>
@@ -902,6 +969,7 @@ function render(){
     <div class="card kpi"><div class="lbl">Average concurrent</div><div class="v" id="ka"></div><div class="s" id="kas">this broadcast</div></div>
     <div class="card kpi"><div class="lbl">Official peak</div><div class="v" id="ko"></div><div class="s">official streams combined</div></div>
     <div class="card kpi"><div class="lbl">Watch parties peak</div><div class="v" id="kw"></div><div class="s">all watch parties combined</div></div></div></div>
+  ${tsHTML()}
   <div class="card"><div class="tabs" id="tabs"><button data-v="total">Total viewers</button><button data-v="wp">Watch party battle</button><button data-v="split">Official vs watch parties</button></div>
    <div class="head"><div><div class="lbl" id="chh"></div><div class="cv" id="cv"></div></div>
     <div class="seg" id="rg" hidden></div>
@@ -951,7 +1019,7 @@ function render(){
  {const e=document.getElementById('ktp');if(e){e.textContent=fmt(D.peak);document.getElementById('ktpw').textContent=(D.peak_when||'')+' // all days so far'}}
  const bc=LB.peak!=null;document.getElementById('kp').textContent=fmt(bc?LB.peak:D.peak);document.getElementById('kpw').textContent=bc?LB.peak_when:D.peak_when;
  document.getElementById('ka').textContent=fmt(bc&&LB.avg!=null?LB.avg:D.avg);document.getElementById('ko').textContent=fmt(bc&&LB.peak_official!=null?LB.peak_official:D.peak_official);document.getElementById('kw').textContent=fmt(bc&&LB.peak_watch!=null?LB.peak_watch:D.peak_watch);
- fillDays();
+ fillDays();fillStats();
  document.getElementById('foot').innerHTML=`Concurrent viewers = people watching at the same moment, summed across every live ${esc(PLATS())} stream (official, watch parties, community).${NEEDOFF?' Recorded only while the official broadcast is live.':''} Counted from: ${esc(D.method)}.
   <div class="follow"><span>FOLLOW __BRAND__</span>__SOCIAL__</div>
   <div class="disc">Unofficial viewership tracker by __BRAND__. ${DISC()} Platforms counted: ${esc(PLATS())}; others are not included.</div>`;
@@ -976,6 +1044,26 @@ function wpBoard(){   // the leaderboard's streamers: the hand-made roster, or (
    return {...top,name:m.name,logo:m.logo||top.logo,in:m.in,alts:Object.entries(alt)}}).sort((a,b)=>val(b)-val(a))}
  return R.filter(inReg)}
 let wpAllOpen=false;
+function tsHTML(){return `<div class="card ts" id="tsCard" style="margin-top:12px;display:none"><div class="head"><div><div class="lbl">// Tournament statistics</div><h2>${TITLE}, the whole tournament</h2><div class="muted" id="tsSub" style="font-size:12px;margin-top:4px"></div></div><button class="btn sm" id="shareTs">Share</button></div><div id="tsBody"></div></div>`}
+function tsLogo(w){return w.logo?`<img class="lg" src="${esc(w.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="lg" style="display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700">${esc((w.channel||'?').slice(0,2).toUpperCase())}</span>`}
+function fillStats(){const b=document.getElementById('tsBody'),card=document.getElementById('tsCard'),S=D.summary;if(!b||!card)return;
+ if(!S||!S.peak){card.style.display='none';return}card.style.display='';
+ const sig=JSON.stringify([S.peak,S.hours,S.status,S.days,S.top_peak.map(x=>x.peak)]);if(b.dataset.sig===sig)return;b.dataset.sig=sig;
+ {const sh=document.getElementById('shareTs');if(sh)sh.onclick=()=>openShare('summary')}
+ const st=S.status==='final'?'<span class="tsst fin">FINAL</span>':S.status==='live'?'<span class="tsst on">\u25CF ON AIR</span>':'<span class="tsst og">ONGOING</span>';
+ document.getElementById('tsSub').innerHTML=`${st}${esc(S.first)}${S.last&&S.last!==S.first?' to '+esc(S.last):''} \u00B7 ${S.days} broadcast day${S.days===1?'':'s'}${S.status==='final'?'':' so far'}`;
+ const PN={youtube:'YouTube',kick:'Kick',twitch:'Twitch',tiktok:'TikTok'},PC={youtube:'#ff3d3d',kick:'#53fc18',twitch:'#a970ff',tiktok:'#25f4ee'};
+ const tile=(k,v,w,c)=>`<div class="tt${c?' '+c:''}"><div class="k">${k}</div><div class="v">${v}</div><div class="w">${w||''}</div></div>`;
+ const kinds=[['Official',S.official,'#ff8a3d'],['Watch parties',S.watch,'#4cc9f0'],['Community',S.community,'#7c5cff']].filter(k=>k[1]&&k[1].hours>0);
+ const lst=(A,f,cls)=>{const mx=Math.max(1,...A.map(f));return A.map((w,i)=>`<div class="tl${cls}"><span class="bg" style="width:${(100*f(w)/mx).toFixed(1)}%"></span><span class="r">${i+1}</span>${tsLogo(w)}<span class="n">${w.url?`<a href="${esc(w.url)}" target="_blank" rel="noopener" style="color:var(--ink)">${esc(w.channel)}</a>`:esc(w.channel)}<small>${PN[w.platform]||''}${w.day&&!cls?' \u00B7 '+esc(w.day):''}</small></span><span class="x">${cls?fmt(f(w))+' h':full(f(w))}</span></div>`).join('')||'<div class="muted">No watch parties recorded.</div>'};
+ b.innerHTML=`<div class="tst">${tile('Peak viewers',full(S.peak),esc(S.peak_when),'pk')}${tile('Hours watched',fmt(S.hours),'all streams combined')}${tile('Average viewers',full(S.avg),'while on air')}${tile('Airtime',(S.airtime_h||0).toLocaleString('en-IN')+' h',S.best_day?'best day: '+esc(S.best_day.day)+', '+fmt(S.best_day.peak)+' peak':'')}</div>
+ <div class="sh"><div class="k muted mono" style="font-size:12px;margin-bottom:5px">OFFICIAL VS WATCH PARTIES, SHARE OF HOURS WATCHED</div><div class="bar">${kinds.map(k=>`<div style="width:${k[1].pct}%;background:${k[2]}"></div>`).join('')}</div>
+  <div class="lg2">${kinds.map(k=>`<span><i style="background:${k[2]}"></i>${k[0]} <b>${k[1].pct}%</b> \u00B7 ${fmt(k[1].hours)} h${k[1].peak?' \u00B7 peak '+fmt(k[1].peak):''} \u00B7 ${k[1].channels} channel${k[1].channels===1?'':'s'}</span>`).join('')}</div></div>
+ ${(S.platforms||[]).length>1?`<div class="sh"><div class="k muted mono" style="font-size:12px;margin-bottom:5px">PLATFORMS, SHARE OF HOURS WATCHED</div><div class="bar">${S.platforms.map(p=>`<div style="width:${p.pct}%;background:${PC[p.platform]||'#888'}"></div>`).join('')}</div>
+  <div class="lg2">${S.platforms.map(p=>`<span><i style="background:${PC[p.platform]||'#888'}"></i>${esc(p.name)} <b>${p.pct}%</b> \u00B7 ${fmt(p.hours)} h \u00B7 peak ${fmt(p.peak)}</span>`).join('')}</div></div>`:''}
+ <div class="g2"><div><h3>Top watch parties by peak viewers</h3>${lst(S.top_peak,w=>w.peak,'')}</div><div><h3>Top watch parties by hours watched</h3>${lst(S.top_hours,w=>w.hours,' h')}</div></div>
+ ${(S.officials||[]).length?`<h3 style="margin-top:12px">Official broadcasts</h3>${lst(S.officials,w=>w.peak,'')}`:''}`;
+}
 function wpAllRows(){const card=document.getElementById('wpAllCard');if(!card)return;
  const A=(D.wp_all||[]).filter(w=>w.in===undefined||inReg(w)),show=!D.official_live&&A.length>0;card.style.display=show?'':'none';if(!show)return;
  const lim=10,L=wpAllOpen?A:A.slice(0,lim),mb=document.getElementById('wpallmore');
@@ -1294,6 +1382,20 @@ let cur=null;
 // the viewer line, watch party bars and leaderboard, the official / watch party split, number tiles, a report, and a
 // watch party's rank as an achievement card (owner, 29 Nov)
 let SKSER=null;
+function tsStudio(){   // the whole tournament (stats card's Share): numbers, official vs watch parties, top co-streamers
+ const S=D.summary||{},big=u=>String(u||'').replace(/=s\d+-/,'=s800-'),loc=/india|bgmi/i.test(TITLE+' '+GAME)?'en-IN':'en-US';
+ const it=(S.top_peak||[]).map(w=>({name:w.channel,value:w.peak,img:big(w.logo),plat:w.platform,sub:w.day,alt:{value:w.hours,f:'short',label:'hours watched'}}));
+ const st=S.status==='final'?'Final stats':S.status==='live'?'Live now':'Ongoing';
+ const data={kicker:st,date:(S.first||'')+(S.last&&S.last!==S.first?' to '+S.last:''),title:TITLE,itemsTitle:'Top watch parties',itemsSub:TITLE+' \u00B7 '+S.days+' broadcast days',
+  sub:[PLATS(),S.days+' broadcast day'+(S.days===1?'':'s')].join(' \u00B7 '),loc,tz:{tz:'Asia/Kolkata',lb:'IST'},path:location.pathname,
+  hero:{value:S.peak,label:'Peak viewers',note:'official + watch parties',at:S.peak_when},
+  stats:[{label:'Hours watched',value:S.hours,f:'short'},{label:'Average viewers',value:S.avg,f:'short'},{label:'Watch party peak',value:(S.watch||{}).peak,f:'short'},{label:'Airtime',value:(S.airtime_h||0)+' h'}],
+  items:it,metric:'peak viewers',days:(S.day_rows||[]).map(z=>({label:z.day.replace(/^\w+ /,''),value:z.peak})),
+  split:[{name:'Official',value:(S.official||{}).hours||0,c:'#ff8a3d'},{name:'Watch parties',value:(S.watch||{}).hours||0,c:'#b6f23a'},{name:'Community',value:(S.community||{}).hours||0,c:'#4cc9f0'}].filter(z=>z.value>0),
+  splitTitle:'Share of hours watched',splitLabel:'hours watched',splitF:'short'};
+ const text=`${TITLE}${S.status==='final'?' final stats':' so far'}: peak ${full(S.peak)} viewers (${S.peak_when}), ${fmt(S.hours)} hours watched. Top watch party: ${it[0]?it[0].name+' '+full(it[0].value):'-'}.`;
+ return {data,designs:['recap','podium','duo','bars','board','grid','split','tiles','peak','curve'],file:TITLE+'-tournament',title:TITLE,text};
+}
 async function trkStudio(type,vid){
  const LB=D.last_broadcast||{},off=isOff(),wpp=wpByPeak(),RG=RGN(),loc=TITLE&&/india|bgmi/i.test(TITLE+' '+(D.platform_names||[]).join(''))?'en-IN':'en-US';
  if(!SKSER||Date.now()-SKSER.t>120000)try{const x2=await fetch('series?t='+Math.floor(Date.now()/60000),{cache:'no-store'}).then(r=>r.json());SKSER={t:Date.now(),s:x2.series_all||[]}}catch(e){SKSER={t:Date.now(),s:[]}}
@@ -1315,10 +1417,11 @@ async function trkStudio(type,vid){
   split:(sp.official||sp.watch)?[{name:'Official streams',value:sp.official||0,c:'#ff8a3d'},{name:'Watch parties',value:sp.watch||0,c:'#b6f23a'},sp.community?{name:'Community',value:sp.community,c:'#4cc9f0'}:null].filter(z=>z&&z.value>0)
    :hwP.map(p=>({name:p.name,key:p.platform,value:p.hw})),splitTitle:(sp.official||sp.watch)?'Who people watched':'Hours watched by platform',splitLabel:(sp.official||sp.watch)?'at the peak':'hours watched',splitF:(sp.official||sp.watch)?'full':'short',
   badge:w?{rank:j+1,line:'Watch party',name:w.channel,scope:TITLE+(LB.date?' · '+LB.date:''),value:w.peak,metric:'peak viewers',avatar:big(w.logo),plat:w.platform}:null};
- const designs=type==='streamer'?['badge','peak','bars','board']:type==='board'||type==='battle'?['bars','board','badge','peak']:type==='split'?['split','peak','tiles','curve']:['peak','curve','bars','board','split','tiles','badge'];
+ const designs=type==='streamer'?['badge','peak','bars','board']:type==='board'||type==='battle'?['bars','board','podium','grid','badge','peak']:type==='split'?['split','peak','tiles','curve']:['peak','curve','bars','board','split','tiles','badge'];
  return {data,designs,file:TITLE+'-'+type,title:TITLE};
 }
 async function openShare(type,vid,Q){
+ if(type==='summary'){if(window.SK){const st=tsStudio();SK.open({...st,text:st.text+' '+URLX+' @letsgrowesports'})}return}
  if(!Q&&window.SK&&type!=='history'){LAST=[type,vid];try{const st=await trkStudio(type,vid);let first=null;
    const cl=async f=>{if(f!=='story'&&first)return first;const r=await openShare(type,vid,{fmt:f==='story'?'story':'post'});if(f!=='story')first=r.blob;return r.blob};
    const r0=await openShare(type,vid,{fmt:'post'});first=r0.blob;
