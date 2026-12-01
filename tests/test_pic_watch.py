@@ -111,4 +111,6 @@ assert {"RakaZone Gaming", "s8ul_sid", "mrzgoku"} <= set(wa), list(wa)
 assert wa["s8ul_sid"]["day"] == "Sat 28 Nov" and wa["s8ul_sid"]["logo"] == "https://files.kick.com/s8ul.webp", wa["s8ul_sid"]
 assert wa["s8ul_sid"]["peak"] == 4000 and wa["RakaZone Gaming"]["logo"] == "https://yt3.ggpht.com/raka"
 assert all(w["channel"] != "KRAFTON" for w in pg["wp_all"])
+sa = {x["channel"]: x for x in pg["streams_all"]}
+assert sa["s8ul_sid"]["viewers"] == 4000 and sa["s8ul_sid"]["at"].startswith("Sat 28 Nov") and sa["s8ul_sid"]["logo"], sa["s8ul_sid"]
 print("PIC WATCH OK")
