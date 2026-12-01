@@ -69,6 +69,13 @@ def check_once() -> str:
             return "skipped: edited by hand on this machine: " + ", ".join(clash[:5])
         _git("merge", "--ff-only", "-q", "origin/main")
         return "live lists updated (no restart): " + ", ".join(changed)
+    if changed and all(_not_running(f) for f in changed):
+        # notes and tests only (docs/, tests/, *.md): nothing the running site uses, so no restart (1 Dec: a handoff
+        # note restarted the site and its rankings had to rebuild)
+        if clash:
+            return "skipped: edited by hand on this machine: " + ", ".join(clash[:5])
+        _git("merge", "--ff-only", "-q", "origin/main")
+        return "notes updated (no restart): " + ", ".join(changed[:5])
     if _on_air() and "[live]" not in _git("log", "--format=%s", f"{head}..{remote}"):
         return "skipped: a tournament broadcast is live"     # code waits for the broadcast to end (owner: no restarts
                                                              # while people are on the site); [live] only with his OK
@@ -85,6 +92,10 @@ def check_once() -> str:
     msg = _git("log", "--oneline", "-1")
     _restart(f"auto-update, now on {msg}")
     return "restarted"
+
+
+def _not_running(f: str) -> bool:
+    return f.startswith(("docs/", "tests/")) or (f.endswith(".md") and "/" not in f.strip("/").replace("docs/", ""))
 
 
 def _restart(why: str):
