@@ -107,6 +107,9 @@ def _rows():
         # on the first one for 20+ minutes on every run and the rankings stayed 57 hours old.
         hw, top_game, acc = {}, {}, {}
         tg = {}
+        pm1 = today.replace(day=1) - timedelta(days=1)      # last calendar month, for the date view (monthly recaps):
+        pm0, pm1 = pm1.replace(day=1).strftime("%Y-%m-%d"), pm1.strftime("%Y-%m-%d")   # summed in this same pass
+        pmo = {}
         for sid, day, game, h, pk, mn in _tuples(c, "SELECT sid, day, game, hw, peak, mins FROM sc_daily WHERE peak >= 10"):
             # A peak only counts from a real stream: 10+ minutes live, and not 8x+ the day's own average (24 Nov:
             # sazof36 '17,184' on a day it averaged 1,924; biggbosstelugulives one 6-minute reading). A long stream
@@ -129,6 +132,9 @@ def _rows():
             if day >= d30 and h:
                 hw[sid] = hw.get(sid, 0) + h
                 tg[(sid, game)] = tg.get((sid, game), 0) + h
+            if pm0 <= day <= pm1:
+                _range_add(pmo, sid, game, h, pk, mn)
+        _RNG[(pm0, pm1)] = (time.time(), pmo)
         hwp, pkp, avp = {}, {}, {}           # per period: hours watched, peak live viewers, average live viewers
         for sid, a in acc.items():
             for i, p in enumerate(pcols + ["all"]):
@@ -722,6 +728,17 @@ _RNG_LOCK = threading.Lock()
 _RNG_BUSY = {}     # (d0, d1) -> Event: one build per range, everyone else waits for it
 
 
+def _range_add(out, sid, g, h, pk, mn):
+    per = out.get(sid)
+    if per is None:
+        per = out[sid] = {}
+    x = per.get(g)
+    if x is None:
+        per[g] = (h or 0, pk, mn or 0)
+    else:
+        per[g] = (x[0] + (h or 0), pk if pk is not None and (x[1] is None or pk > x[1]) else x[1], x[2] + (mn or 0))
+
+
 def _range_base(d0: str, d1: str) -> dict:
     """Each channel's hours watched, peak and minutes live per game from d0 to d1 (IST days, both included), with the
     same peak rule as the rankings (10+ minutes live, not 8x the day's average). One pass serves every game filter.
@@ -753,15 +770,7 @@ def _range_base(d0: str, d1: str) -> dict:
                                                  "WHERE day BETWEEN ? AND ? AND peak >= 10", (d0, d1)):
                     if (mn is None or mn < 10) or (h and mn >= 30 and pk > 8 * h * 60 / mn):
                         pk = None             # the rankings' peak rule: 10+ minutes live, not 8x the day's average
-                    per = out.get(sid)
-                    if per is None:
-                        per = out[sid] = {}
-                    x = per.get(g)
-                    if x is None:
-                        per[g] = (h or 0, pk, mn or 0)
-                    else:
-                        per[g] = (x[0] + (h or 0), pk if pk is not None and (x[1] is None or pk > x[1]) else x[1],
-                                  x[2] + (mn or 0))
+                    _range_add(out, sid, g, h, pk, mn)
             now = time.time()
             for kk in [kk for kk, v in list(_RNG.items()) if now - v[0] > 6 * 3600]:
                 _RNG.pop(kk, None)
@@ -789,13 +798,13 @@ def _range_vals(d0: str, d1: str, game: str = "") -> dict:
 
 
 def warm_last_month():
-    """The last calendar month (the monthly recap) and the last 7 / 30 finished days, built ahead in the background
-    after each set of rankings, so the date view answers at once."""
+    """The last calendar month (the monthly recap; the rankings job sums it in its own pass, so this is normally a
+    cache hit) and the last 7 finished days, built ahead after each set of rankings so the date view answers at once.
+    Other ranges read their days off the primary key: 30 days of a 7 GB table took minutes (1 Dec)."""
     d = datetime.now(events.REPORT_TZ).date()
     first = d.replace(day=1)
     prev_end = first - timedelta(days=1)
-    for a, b in ((prev_end.replace(day=1), prev_end), (d - timedelta(days=7), d - timedelta(days=1)),
-                 (d - timedelta(days=30), d - timedelta(days=1))):
+    for a, b in ((prev_end.replace(day=1), prev_end), (d - timedelta(days=7), d - timedelta(days=1))):
         with store.protected():
             _range_base(a.strftime("%Y-%m-%d"), b.strftime("%Y-%m-%d"))
 

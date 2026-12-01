@@ -77,3 +77,18 @@ ths = [_th.Thread(target=lambda: res.append(ranks._range_vals("2026-11-01", "202
 scene._db = _orig
 assert len(calls) == 1 and len(res) == 5 and all(r == res[0] for r in res), (len(calls), len(res))
 print("RANGE SINGLE BUILD OK")
+
+# the rankings job sums last calendar month in its own pass: the date view reads it without another scan, same numbers
+pe = T.replace(day=1) - timedelta(days=1)
+pm = (pe.replace(day=1).strftime("%Y-%m-%d"), pe.strftime("%Y-%m-%d"))
+c.execute("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", (pm[0], "kick:a", "GTA V", 7000, 0, 90, 4000))
+c.execute("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", (pm[1], "kick:a", "GTA V", 90000, 0, 40, 900))   # 8x+: not a peak
+c.commit()
+ranks._RNG.clear()
+ranks.compute()
+assert pm in ranks._RNG, list(ranks._RNG)
+from_job = ranks._RNG[pm][1]
+ranks._RNG.clear()
+assert ranks._range_base(*pm) == from_job, (ranks._range_base(*pm), from_job)
+assert from_job["kick:a"]["GTA V"] == (4900, 7000, 130), from_job["kick:a"]
+print("RANGE FROM RANKINGS OK")
