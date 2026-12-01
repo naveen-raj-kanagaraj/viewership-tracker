@@ -2389,7 +2389,7 @@ def stats(key: str, since: float = 0, until: float = None) -> dict:
         if p["hw"] >= ch.get("best_hw", -1):
             ch["best_hw"], ch["url"], ch["title"] = p["hw"], yt_link(p["vid"]), p["title"]
         if p["peak"] >= ch["peak"]:              # the stream of its best peak: logo and day for the all-days board
-            ch["vid"], ch["channel_id"], ch["peak_at"] = p["vid"], p["channel_id"], p["peak_at"]
+            ch["vid"], ch["channel_id"], ch["peak_at"], ch["ptitle"] = p["vid"], p["channel_id"], p["peak_at"], p["title"]
         ch["peak"] = max(ch["peak"], p["peak"])
         ch["hw"] += p["hw"]
         ch["streams"] += 1

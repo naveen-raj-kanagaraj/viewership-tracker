@@ -225,6 +225,13 @@ def _build(ev: dict) -> dict:
                               "logo": events.avatar(c.get("channel_id") or (c.get("vid", "") if events.platforms.is_other(c.get("vid", "")) else ""))}
                              for c in sorted(st.get("channels") or [], key=lambda c: -c["peak"])
                              if c["kind"] != "official" and c["peak"] > 0][:40]
+            # every stream of the whole event at its best (owner, 1 Dec: "i dont see sid in this": the streams table
+            # showed the last day only)
+            out["streams_all"] = [{"vid": c.get("vid", ""), "channel": c["channel"], "kind": c["kind"], "platform": c["platform"],
+                                   "viewers": c["peak"], "title": c.get("ptitle") or c.get("title") or "", "url": c.get("url", ""),
+                                   "at": datetime.fromtimestamp(c["peak_at"], events.REPORT_TZ).strftime("%a %d %b, %I:%M %p") if c.get("peak_at") else "",
+                                   "logo": events.avatar(c.get("channel_id") or (c.get("vid", "") if events.platforms.is_other(c.get("vid", "")) else ""))}
+                                  for c in sorted(st.get("channels") or [], key=lambda c: -c["peak"]) if c["peak"] > 0][:100]
         lb = st.get("last_broadcast")
         if lb:
             tf = lambda ts: datetime.fromtimestamp(ts, events.REPORT_TZ)
@@ -903,6 +910,7 @@ function render(){
   <div class="grid2">
       <div class="card" id="stCard"><div class="head"><div><h2 id="lh">Live streams</h2></div><button class="btn sm" id="shareStreams">Share</button>
     <div class="seg" id="kf">${[['all','ALL'],['official','OFFICIAL'],['watch party','WATCH PARTIES']].map(([k,l])=>`<button data-k="${k}">${l}</button>`).join('')}</div>${REGSEG('rf1')}
+    <div class="seg" id="dseg" hidden><button data-d="all">ALL DAYS</button><button data-d="last">LAST DAY</button></div>
     <input class="q" id="q" placeholder="Search channel or title"></div>
     <div class="scroll"><table><thead><tr><th>#</th><th>Channel / stream</th><th class="num" id="cth">Concurrent</th><th class="num hide-m" id="sth">Share</th></tr></thead><tbody id="rows"></tbody></table></div>
     <button class="more" id="more"></button></div>
@@ -1003,14 +1011,18 @@ function wpRows(){wpAllRows();const sb=document.getElementById('shareBoard');if(
 function platLeg(list,peaks){const m={};(list||[]).forEach(s=>{const p=s.platform||'youtube';m[p]=(m[p]||0)+s.viewers});
  const k=Object.keys(m);if(k.length<2)return '';const t=k.reduce((a,p)=>a+m[p],0)||1,N={youtube:'YOUTUBE',kick:'KICK',twitch:'TWITCH',tiktok:'TIKTOK'};
  return '<span class="muted">'+(peaks?'// PEAK BY PLATFORM':'//')+'</span>'+k.sort((a,b)=>m[b]-m[a]).map(p=>`<span>${N[p]||esc(p.toUpperCase())} <b>${fmt(m[p])}</b>${peaks?'':` (${(100*m[p]/t).toFixed(0)}%)`}</span>`).join('')}
+let dmode='all';
+function offStreams(){const LB=D.last_broadcast||{};return dmode==='all'&&(D.streams_all||[]).length&&(D.days||[]).length>1?D.streams_all:(LB.streams||[])}
 function rows(){
- const off=isOff(),src=off?D.last_broadcast.streams:(D.live||[]);
+ const off=isOff(),AD=off&&(D.streams_all||[]).length>0&&(D.days||[]).length>1,ds=document.getElementById('dseg');
+ if(ds){ds.hidden=!AD;ds.querySelectorAll('button').forEach(b=>{b.classList.toggle('on',b.dataset.d===dmode);b.onclick=()=>{dmode=b.dataset.d;showAll=false;rows()}})}
+ const ALLD=AD&&dmode==='all',src=off?(ALLD?D.streams_all:D.last_broadcast.streams):(D.live||[]);
  const all=src.filter(s=>(kind==='all'||s.kind===kind)&&inReg(s)&&(!q||(s.channel+' '+s.title).toLowerCase().includes(q)));
  const lim=window.innerWidth<600?8:15,list=showAll||q?all:all.slice(0,lim);
  const mb=document.getElementById('more');mb.style.display=all.length>lim&&!q?'block':'none';mb.textContent=showAll?'SHOW FEWER':`SHOW ALL ${all.length}`;
  const tot=src.reduce((a,s)=>a+s.viewers,0)||1,top=Math.max(1,...list.map(s=>s.viewers));
  const RL=reg==='in'?' in India':reg==='out'?' outside India':'';
- document.getElementById('lh').textContent=off?`Last broadcast streams${RL} (${all.length})`:`Live streams${RL} (${all.length})`;
+ document.getElementById('lh').textContent=off?`${ALLD?'All streams, every day':'Last broadcast streams'}${RL} (${all.length})`:`Live streams${RL} (${all.length})`;
  document.getElementById('rows').innerHTML=list.map((s,i)=>{const p=prev[s.vid];const cl=p===undefined&&Object.keys(prev).length?'':p<s.viewers?'fu':p>s.viewers?'fd':'';
   return `<tr class="${cl}"><td class="rk ${K[s.kind]}">${i+1}</td><td class="t">${s.logo?`<img class="lg" src="${esc(s.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<span class="ch">${esc(s.channel)}</span>${PB(s)}<span class="tag ${K[s.kind]}">${esc(s.kind)}</span>${off?'':'<span class="lv"><i></i>LIVE</span>'}
   <a class="st" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title.slice(0,100))}</a><div class="mini" style="width:${100*s.viewers/top}%"></div></td>
@@ -1189,7 +1201,7 @@ function card(type,vid,avatar){if(type==='history')return histCard();
   let ly=1015;T('// WATCH PARTY LEADERS (PEAK)',80,ly,M(26),'#ff4d5e');ly+=42;
   wp.slice(0,3).forEach((w,j)=>{T(`${j+1}. ${w.channel.toUpperCase().slice(0,26)}`,80,ly,B(34),j?'#eeeef5':'#b6f23a');T(full(w.peak),W-80,ly-2,N(38),j?'#eeeef5':'#b6f23a','right');ly+=46});
  }else if(type==='streams'){
-  const off=isOff(),SA=(off?LB.streams||[]:D.live||[]).filter(inReg),S=SA.slice(0,NR),tot=off?LB.peak:nowTot,top=Math.max(1,...S.map(s=>s.viewers)),KC={official:'#ff8a3d','watch party':'#4cc9f0'};
+  const off=isOff(),SA=(off?offStreams():D.live||[]).filter(inReg),S=SA.slice(0,NR),tot=off?LB.peak:nowTot,top=Math.max(1,...S.map(s=>s.viewers)),KC={official:'#ff8a3d','watch party':'#4cc9f0'};
   T(off?'// STREAMS, PEAK PER STREAM':'// LIVE STREAMS, RIGHT NOW',80,205,M(30),'#ff4d5e');
   T(RG?(off?`peak per stream // ${SA.length} streams ${RG}`:`${full(SA.reduce((a,s)=>a+s.viewers,0))} watching across ${SA.length} live streams ${RG}`)
    :off?`combined peak ${full(tot||0)} at ${LB.peak_when||''}`:`${full(tot)} watching across ${(D.live||[]).length} live streams`,80,248,M(24),'#8d8ca3');
@@ -1286,7 +1298,7 @@ async function trkStudio(type,vid){
  const LB=D.last_broadcast||{},off=isOff(),wpp=wpByPeak(),RG=RGN(),loc=TITLE&&/india|bgmi/i.test(TITLE+' '+(D.platform_names||[]).join(''))?'en-IN':'en-US';
  if(!SKSER||Date.now()-SKSER.t>120000)try{const x2=await fetch('series?t='+Math.floor(Date.now()/60000),{cache:'no-store'}).then(r=>r.json());SKSER={t:Date.now(),s:x2.series_all||[]}}catch(e){SKSER={t:Date.now(),s:[]}}
  const ser=(SKSER.s.length?SKSER.s:(D.tail||[])).filter(p=>!LB.start||p[0]>=LB.start-600).map(p=>[p[0],p[1]]);
- const S=(off?LB.streams||[]:D.live||[]).filter(inReg),nowT=S.reduce((a,z)=>a+(z.viewers||0),0),sp=LB.split||{};
+ const S=(off?offStreams():D.live||[]).filter(inReg),nowT=S.reduce((a,z)=>a+(z.viewers||0),0),sp=LB.split||{};
  const big=u=>String(u||'').replace(/=s\d+-/,'=s800-');
  const ALL=(type==='board'||type==='battle')&&shareAll();
  const useS=type==='streams'&&S.length,items=(useS?S.map(z=>({name:z.channel,value:z.viewers,img:big(z.logo),plat:z.platform,sub:z.kind}))
@@ -1316,7 +1328,7 @@ async function openShare(type,vid,Q){
  try{await Promise.all([document.fonts.ready,window.lgeReady?lgeReady():0])}catch(e){}
  if(!Q){const mi=document.getElementById('mimg');mi.removeAttribute('src');mi.alt='Making the image...';cur=null;document.getElementById('modal').classList.add('on')}
  const big=u=>String(u||'').replace(/=s\d+-/,'=s800-');let av=null;avs={};
- if(type==='streams'){const S=(isOff()?(D.last_broadcast||{}).streams||[]:D.live||[]).filter(inReg).slice(0,FMT==='story'?15:10);
+ if(type==='streams'){const S=(isOff()?offStreams():D.live||[]).filter(inReg).slice(0,FMT==='story'?15:10);
   const ims=await Promise.all(S.map(s=>loadImg(big(s.logo))));S.forEach((s,k)=>{if(ims[k])avs[s.vid]=ims[k]});
   if(LIVE&&(!D.spark||Date.now()-(window._spT||0)>120000))try{const x2=await fetch('series?t='+Math.floor(Date.now()/60000),{cache:'no-store'}).then(r=>r.json());D.spark=x2.spark;window._spT=Date.now()}catch(e){}}
  if(type==='battle'||type==='streamer'||type==='board'){
@@ -1334,7 +1346,7 @@ async function openShare(type,vid,Q){
  const dpk=wp.slice().sort((a,b)=>b.peak-a.peak),today=(D.days||[]).slice(-1)[0]||{},nowT=(D.live||[]).reduce((a,s)=>a+s.viewers,0);
  const LB=D.last_broadcast||{},wpp=wpByPeak(),RG=RGN(),RGS=RG?' '+RG:'';let text;
  if(type==='history'){const t=[...hist()].sort((a,b)=>b[2]-a[2])[0];text=`BGMI viewership till date: all-time high ${t[2]}K (${HNAME[t[0]]} 20${t[1]}). ${(()=>{const c=hist().find(ISCUR);return c?TITLE+' so far: '+c[2]+'K.':''})()}`}else
- if(type==='streams'){const S=(isOff()?LB.streams||[]:D.live||[]).filter(inReg),tt=RG?S.reduce((a,s)=>a+s.viewers,0):isOff()?LB.peak:nowT;
+ if(type==='streams'){const S=(isOff()?offStreams():D.live||[]).filter(inReg),tt=RG?S.reduce((a,s)=>a+s.viewers,0):isOff()?LB.peak:nowT;
   text=RG?`${TITLE}, streams${RGS}${isOff()?` (${LB.date||''})`:' live now'}. Top: ${S.slice(0,3).map(s=>`${s.channel} ${fmt(s.viewers)}`).join(' | ')}.`
    :isOff()?`${TITLE}: ${full(tt||0)} combined peak across ${S.length} streams. Top: ${S.slice(0,3).map(s=>`${s.channel} ${fmt(s.viewers)}`).join(' | ')}.`:`${TITLE} live now: ${full(tt)} watching across ${S.length} streams. Top: ${S.slice(0,3).map(s=>`${s.channel} ${fmt(s.viewers)}`).join(' | ')}.`}else
  if(type==='board'){const R0=boardRows(),lv=R0.some(r=>r.status==='live'),R=lv?R0.filter(r=>r.status==='live'):R0.filter(r=>r.peak).sort((a,b)=>b.peak-a.peak);

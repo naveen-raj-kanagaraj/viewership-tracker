@@ -179,16 +179,30 @@ def _export(key: str):
         _RUNNING.discard(key)
 
 
+def _last_tick(key: str) -> float:
+    try:
+        with store.reading():
+            return store.conn().execute("SELECT MAX(ts) FROM ev_ticks WHERE event=?", (key,)).fetchone()[0] or 0
+    except Exception:
+        return 0
+
+
 def tick(ev: dict, force: bool = False):
     """Called every minute from the tracker loop; regenerates the files every 10 minutes, in its own thread: PMGC's
     full-resolution readings (millions of rows) kept the minute loop in 'event checks' for hours (30 Nov), and the
-    corrections, imports and daily CSV behind it waited."""
+    corrections, imports and daily CSV behind it waited. Only when the event recorded something since its last export,
+    and one export at a time: run side by side for every event (finished ones too) they slowed the whole site (1 Dec)."""
     key = ev["key"]
-    if not force and (key in _RUNNING or time.time() - _last.get(key, 0) < EVERY):
+    if not force and (_RUNNING or time.time() - _last.get(key, 0) < EVERY):
         return
     _last[key] = time.time()
     if force:
         return _export(key)
+    lt = _last_tick(key)
+    done = store.kv_get(f"export_tick:{key}")
+    if done and lt and lt <= done:
+        return                                   # nothing new since the files were written
+    store.kv_set(f"export_tick:{key}", lt)
     _RUNNING.add(key)
     import threading
     threading.Thread(target=_export, args=(key,), daemon=True, name=f"export-{key}").start()
