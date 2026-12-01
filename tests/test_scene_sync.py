@@ -31,10 +31,11 @@ for vid, ch, pk, at in (("snaxA", "UCsnax", 287238, t0 + 7202), ("snaxOld", "UCs
                         ("nw", "UCnew", 900, t0)):
     c.execute("INSERT INTO ev_streams VALUES (?,?,?,?,?,?,?,?,?,?)", (K, vid, ch, ch, "PMGC watch party", "watch party", t0, t0 + 14400, pk, at))
 c.execute("INSERT INTO ev_samples VALUES (?,?,?,?)", (K, t0 + 60, "nw", 900))
-# the scan: Snax seen 44 minutes, a summed peak of 943,115 at the 2-hour mark; goku right; a twitch channel the tracker
+# the scan: Snax seen 44 minutes, a summed peak of 943,115 an hour before the tracker first read him (the rankings
+# dropped it as a spike; the hours added here would otherwise make it count); goku right; a twitch channel the tracker
 # didn't follow is left alone, even with a high peak
 c.executemany("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", [
-    (D, "yt:UCsnax", G, 943115, t0 + 7200, 44, 83329), (D, "yt:UCsnax", "Just Chatting", 20000, t0 - 7200, 30, 9000),
+    (D, "yt:UCsnax", G, 943115, t0 - 3600, 44, 83329), (D, "yt:UCsnax", "Just Chatting", 20000, t0 - 7200, 30, 9000),
     (D, "kick:goku", G, 5100, t0, 240, 20000), (D, "twitch:x", G, 900000, t0, 10, 1000)])
 c.commit()
 
@@ -43,7 +44,7 @@ rows = {(s, g): (pk, pat, mn, hw) for s, g, pk, pat, mn, hw in c.execute("SELECT
 pk, pat, mn, hw = rows[("yt:UCsnax", G)]
 assert pk == 287238 and pat == t0 + 7202, rows
 tot_hw = hw + rows[("yt:UCsnax", "Just Chatting")][3]
-assert abs(tot_hw - (120000 * 3 + 150000 + 160000 * 30 / 3600)) < 100, tot_hw   # the bigger stream each moment, not both
+assert abs(tot_hw - (120000 * 4 + 160000 * 30 / 3600)) < 100, tot_hw   # the ended stream still listed: not added
 assert 235 <= mn + 30 <= 245 + 30, mn
 assert rows[("kick:goku", G)] == (5100, t0, 240, 20000), rows[("kick:goku", G)]       # the scan already had more
 assert rows[("twitch:x", G)][0] == 900000                                              # not followed: untouched
@@ -54,6 +55,16 @@ c.execute("INSERT INTO ev_samples VALUES (?,?,?,?)", (K, t0 - 86400 + 60, "nw", 
 c.commit()
 events.sync_scene_day("2026-11-26")
 assert c.execute("SELECT peak FROM sc_daily WHERE day='2026-11-26' AND sid='yt:UCnew'").fetchone()[0] == 50000
+# a scan peak inside the tracker's span, 1.3x what it saw: set back; one the rankings counted, outside it and under 3x: kept
+c.executemany("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", [("2026-11-25", "kick:goku", G, 6600, t0 - 86400 * 2 + 600, 240, 20000),
+                                                               ("2026-11-24", "kick:goku", G, 9000, t0 - 86400 * 3 - 7200, 240, 20000)])
+for dd, base in (("2026-11-25", t0 - 86400 * 2), ("2026-11-24", t0 - 86400 * 3)):
+    for i in range(0, 3600, 30):
+        c.execute("INSERT INTO ev_samples VALUES (?,?,?,?)", (K, base + i, "kick:goku", 5000))
+c.commit()
+events.sync_scene_day("2026-11-25"); events.sync_scene_day("2026-11-24")
+assert c.execute("SELECT peak FROM sc_daily WHERE day='2026-11-25' AND sid='kick:goku'").fetchone()[0] == 5000
+assert c.execute("SELECT peak FROM sc_daily WHERE day='2026-11-24' AND sid='kick:goku'").fetchone()[0] == 9000
 assert r["capped_peak"] == 1 and r["raised_hw"] == 1 and r["added"] == 1, r
 r2 = events.sync_scene_day(D)                                                          # again: nothing changes
 assert r2 == {"raised_hw": 0, "raised_peak": 0, "capped_peak": 0, "added": 0}, r2

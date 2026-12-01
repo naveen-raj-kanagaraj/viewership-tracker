@@ -14,7 +14,6 @@ Each poll stores one sample per live stream and one total ("tick").
 import os
 import pathlib
 import re
-import bisect
 import threading
 import time
 from collections import deque
@@ -2659,46 +2658,47 @@ SYNC_GAP = 120          # a stream's reading counts for the time to its next one
 
 
 def _day_series(day: str) -> dict:
-    """The tracker's own readings of one IST day, per channel: hours watched, minutes live, peak and when, first and
-    last reading. At any moment a channel counts once: its biggest stream then (a stream two events both follow, or an
-    ended one still listed, is not added twice)."""
+    """The tracker's own readings of one IST day, per channel: hours watched, minutes live, peak and when, the span it
+    read the channel. Summed in SQLite per stream (a day of a big tournament is millions of 30-second readings: never
+    loaded into Python); a stream two events both follow counts once, and a channel's streams that overlap in time
+    (an ended one still listed with its last count) count once: the biggest."""
     d0 = int(datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=REPORT_TZ).timestamp())
     d1 = d0 + 86400
-    pts, game, vsid = {}, {}, {}                   # sid -> {ts: viewers}; sid -> the event's game; vid -> sid
+    q = """SELECT vid, SUM(viewers * MIN(COALESCE(nx - ts, ?), ?)) / 3600.0, SUM(MIN(COALESCE(nx - ts, ?), ?)) / 60.0,
+                  MAX(viewers), MAX(pat), MIN(ts), MAX(ts)
+           FROM (SELECT vid, ts, viewers, LEAD(ts) OVER (PARTITION BY vid ORDER BY ts) AS nx,
+                        FIRST_VALUE(ts) OVER (PARTITION BY vid ORDER BY viewers DESC, ts) AS pat
+                 FROM ev_samples WHERE event=? AND ts>=? AND ts<? AND viewers>0) GROUP BY vid"""
+    per_vid = {}
     for key, ev in events().items():
         g = preset(key).get("game") or ev.get("game") or ""
         with store.reading():
             c = _db()
             cid = dict(c.execute("SELECT vid, channel_id FROM ev_streams WHERE event=?", (key,)).fetchall())
-            rows = c.execute("SELECT vid, ts, viewers FROM ev_samples WHERE event=? AND ts>=? AND ts<? AND viewers>0",
-                             (key, d0, d1)).fetchall()
-        for vid, ts, v in rows:
-            sid = vsid.get(vid)
-            if sid is None:
-                sid = vsid[vid] = _who({"vid": vid, "channel_id": cid.get(vid) or ""})
-            if sid:
-                p = pts.setdefault(sid, {})
-                if v > p.get(ts, 0):
-                    p[ts] = v
-                game.setdefault(sid, g)
-    out = {}
-    for sid, p in pts.items():
-        ts = sorted(p)
-        hw = mins = 0.0
-        pk, pat = 0, 0
-        for i, t in enumerate(ts):
-            dt = min((ts[i + 1] - t) if i + 1 < len(ts) else SAMPLE_EVERY, SYNC_GAP)
-            hw += p[t] * dt / 3600
-            mins += dt / 60
-            if p[t] > pk:
-                pk, pat = p[t], t
-        out[sid] = {"hw": hw, "mins": mins, "peak": pk, "peak_at": pat, "ts": ts, "game": game[sid]}
+            got = c.execute(q, (SAMPLE_EVERY, SYNC_GAP, SAMPLE_EVERY, SYNC_GAP, key, d0, d1)).fetchall()
+        for vid, hw, mins, pk, pat, f, l in got:
+            sid = _who({"vid": vid, "channel_id": cid.get(vid) or ""})
+            if sid and hw and hw > per_vid.get(vid, {}).get("hw", 0):
+                per_vid[vid] = {"sid": sid, "hw": hw, "mins": mins, "peak": pk, "peak_at": pat, "first": f, "last": l, "game": g}
+        time.sleep(0.05)
     with store.reading():                         # each stream's own 2-second peak, where it fell on this day
         for vid, pk, pat in _db().execute("SELECT vid, MAX(peak), peak_at FROM ev_streams WHERE peak_at>=? AND peak_at<? "
                                           "GROUP BY vid", (d0, d1)).fetchall():
-            o = out.get(vsid.get(vid) or "")
-            if o and (pk or 0) > o["peak"]:
-                o["peak"], o["peak_at"] = int(pk), int(pat)
+            v = per_vid.get(vid)
+            if v and (pk or 0) > v["peak"]:
+                v["peak"], v["peak_at"] = int(pk), int(pat)
+    out = {}
+    for vid, v in sorted(per_vid.items(), key=lambda kv: -kv[1]["hw"]):
+        o = out.setdefault(v["sid"], {"hw": 0.0, "mins": 0.0, "peak": 0, "peak_at": 0, "first": v["first"],
+                                      "last": v["last"], "game": v["game"], "spans": []})
+        if v["peak"] > o["peak"]:
+            o["peak"], o["peak_at"] = v["peak"], v["peak_at"]
+        o["first"], o["last"] = min(o["first"], v["first"]), max(o["last"], v["last"])
+        if any(min(b, v["last"]) - max(a, v["first"]) > 600 for a, b in o["spans"]):
+            continue                              # overlaps a bigger stream of the same channel by 10+ minutes
+        o["spans"].append((v["first"], v["last"]))
+        o["hw"] += v["hw"]
+        o["mins"] += v["mins"]
     return out
 
 
@@ -2727,10 +2727,13 @@ def sync_scene_day(day: str) -> dict:
                                                                             int(t["peak_at"]), t["mins"], t["hw"]))
                     n["added"] += 1
                     continue
-                for g, pk, pat, mn, hw in rows:          # a scan peak the tracker watched happen, far above what it saw:
-                    k = bisect.bisect_left(t["ts"], (pat or 0) - SYNC_GAP)     # the tracker read this channel within
-                    seen = k < len(t["ts"]) and t["ts"][k] <= (pat or 0) + SYNC_GAP   # 2 minutes of it, 20+ min that day
-                    if t["peak"] and (pk or 0) > 1.25 * t["peak"] and pat and seen and t["mins"] >= 20:
+                for g, pk, pat, mn, hw in rows:          # a scan peak far above what the tracker saw (it followed the
+                    pk, mn, hw = pk or 0, mn or 0, hw or 0  # channel 20+ min that day): set back when the scan took it
+                    dropped = mn < 10 or (mn >= 30 and hw > 0 and pk > 8 * hw * 60 / mn)   # while the tracker was
+                    inside = bool(pat) and t["first"] - 600 <= pat <= t["last"] + 600   # reading, or the rankings
+                    if t["peak"] and t["mins"] >= 20 and pk > 1.25 * t["peak"] and (inside or dropped   # already
+                                                                                     or pk > 3 * t["peak"]):  # dropped it
+                        # as a spike (more hours below would make it count), or it's 3x+ the tracker's
                         c.execute("UPDATE sc_daily SET peak=?, peak_at=? WHERE day=? AND sid=? AND game=?",
                                   (int(t["peak"]), int(t["peak_at"]), day, sid, g))
                         n["capped_peak"] += 1
@@ -2754,12 +2757,12 @@ _SYNC = {"busy": False}
 
 
 def sync_scene(days: int = 40):
-    """Every finished IST day once (kv ev_scene_sync:<day>), the last `days` days on the first run; in its own thread."""
+    """Every finished IST day once (kv ev_scene_sync2:<day>), the last `days` days on the first run; in its own thread."""
     if _SYNC["busy"]:
         return
     today = datetime.now(REPORT_TZ).date()
     todo = [(today - timedelta(days=k)).strftime("%Y-%m-%d") for k in range(1, days + 1)]
-    todo = [d for d in todo if not store.kv_get(f"ev_scene_sync:{d}")]
+    todo = [d for d in todo if not store.kv_get(f"ev_scene_sync2:{d}")]
     if not todo:
         return
     _SYNC["busy"] = True
@@ -2769,7 +2772,7 @@ def sync_scene(days: int = 40):
             tot = {}
             for d in todo:
                 r = sync_scene_day(d)
-                store.kv_set(f"ev_scene_sync:{d}", dict(r, ts=int(time.time())))
+                store.kv_set(f"ev_scene_sync2:{d}", dict(r, ts=int(time.time())))
                 for k, v in r.items():
                     tot[k] = tot.get(k, 0) + v
                 time.sleep(1)
