@@ -3553,20 +3553,27 @@ def tour_show(name: str, region: str, game: str = None) -> bool:
 
 
 def _tracked_events(region: str) -> list:
-    """This site's own tournament trackers (/e/<key>/) that are running: CEGC, PIC, FFWS ... with their numbers (30 s).
-    India pages list India's games only. 'world': a worldwide tracker (its totals are not India's)."""
+    """This site's own tournament trackers (/e/<key>/): CEGC, PIC, FFWS ... with their numbers (30 s), finished ones
+    too (owner, 1 Dec: once PIC ended, its tournament page and the esports list fell back to the scan's 26,144 and
+    50.4K hours; the tracker has 35,406 and 1.89 lakh). India pages list India's games only. 'world': a worldwide
+    tracker (its totals are not India's)."""
     if time.time() - _TRK["ts"] >= 30:
         out = []
         try:
             for key, pr in list(events.PRESETS.items()):
-                if pr.get("ended") or not events.get(key):
+                if not events.get(key):
                     continue
                 with store.reading():
                     c = events._db()
                     pk = c.execute("SELECT ts, total, official, watch FROM ev_ticks WHERE event=? ORDER BY total DESC LIMIT 1", (key,)).fetchone()
                     nw = c.execute("SELECT ts, total FROM ev_ticks WHERE event=? ORDER BY ts DESC LIMIT 1", (key,)).fetchone()
-                live = bool(nw and time.time() - nw[0] < 300 and nw[1])
+                if not pk and pr.get("ended"):
+                    continue
+                live = bool(nw and time.time() - nw[0] < 300 and nw[1]) and not pr.get("ended")
+                sm = _trk_summary(key)
                 out.append({"name": pr.get("name") or key.upper(), "game": pr.get("game") or "", "url": f"/e/{key}/",
+                            "ended": bool(pr.get("ended")), "last_ts": nw[0] if nw else 0,
+                            "hw_trk": (sm or {}).get("hours") or 0, "summary": sm,
                             "key": key, "world": bool(pr.get("scene_world")),
                             "tracked": True, "viewers": nw[1] if live else 0, "live": live, "lp": bool(pr.get("lp")),
                             "tour": pr.get("tour"), "start": pr.get("start"), "end": pr.get("end"),
@@ -3577,6 +3584,17 @@ def _tracked_events(region: str) -> list:
     if region == "in":
         return [e for e in _TRK["v"] if (e.get("game") or "") in INDIA_GAMES | {""}]
     return list(_TRK["v"])
+
+
+def _trk_summary(key: str):
+    """A tracker's whole-tournament summary (hours watched, its channels) from its page's copy, or None."""
+    try:
+        from tracker import eventpage
+        hit = eventpage._cache.get(key)
+        d = hit[1] if hit else eventpage._disk_load(key)
+        return (d or {}).get("summary")
+    except Exception:
+        return None
 
 
 def _trk_history(key: str, d0: float):
@@ -3704,7 +3722,7 @@ def tours_overview(region: str = "global") -> dict:
                      "streams": 0, "live": False, "peak": r[1], "peak_at": r[2], "hw": round(r[5] or 0), "start": t.get("start"),
                      "end": t.get("end"), "done": False})
         have0.add(t["name"])
-    trk = [dict(e) for e in _tracked_events(region)]
+    trk = [dict(e) for e in _tracked_events(region) if not e.get("ended") or (e.get("last_ts") or 0) >= t3]
     for e in trk:                        # this site's own tracker is the same event: one row, best of both numbers
         same = [x for x in rows if x["name"] in (e["name"], e.get("tour")) or
                 (not e.get("lp") and tour_tag(x["name"]) == tour_tag(e["name"]))]
@@ -3729,9 +3747,12 @@ def tours_overview(region: str = "global") -> dict:
             if _lp_named(x["name"]) and len(x["name"]) > len(e["name"]):
                 e["name"] = x["name"]                 # 'CEGC' tracker shows as its edition, 'CEGC 2026' (26 Nov)
         e["art"] = tour_art(e["game"]) if e.get("game") else e.get("art")
+        if covers and e.get("hw_trk"):          # its own hours watched where it covers the region
+            e["hw"] = e["hw_trk"]
         e.setdefault("hw", 0)
         e.setdefault("streams", 0)
-        e["done"] = False
+        e["done"] = bool(e.get("ended"))
+        e.pop("summary", None)
     rows = trk + rows
     rows.sort(key=lambda x: (-(x["peak"] or 0), -(x["viewers"] or 0)))
     rows.sort(key=lambda x: (-(x["peak"] or 0), -(x["viewers"] or 0)))
@@ -3815,12 +3836,19 @@ def tour_data(name: str, region: str = "global") -> dict:
             # where it covers the region its peak is the peak (owner, 28 Nov: one peak on every page; the scan's
             # sum of readings taken minutes apart had FFWS at 885,028, the tracker 877,877)
             pk, tot = ev["peak"], (ev["peak"], ev.get("peak_at")) + tuple(tot[2:] if tot else (None, None, None))
+        sm = ev.get("summary") if covers else None
+        if sm and sm.get("hours"):               # hours watched and the channels as on the tracker's page
+            tot = tuple(tot[:4]) + (sm["hours"],) if tot else (pk, ev.get("peak_at"), None, None, sm["hours"])
+            trk_ch = sm.get("channels") or []
+            if trk_ch:
+                ch = [(x.get("sid") or x["channel"], x["peak"], x["hours"], 0, x.get("days") or 1, x["channel"], x.get("logo") or "",
+                       x["platform"], x.get("url") or "", "", "", x.get("title") or "") for x in trk_ch]
         if peak_ok:                              # peak by day and today's line as on the tracker's page
             tdays, tser = _trk_history(ev.get("key"), d0)
             if tdays:
-                dd = {d: v for d, v, _ in days}
-                for d, v in tdays.items():
-                    dd[d] = v if covers else max(dd.get(d, 0), v)
+                dd = {} if covers else {d: v for d, v, _ in days}     # where it covers: its broadcast days only (the
+                for d, v in tdays.items():                            # scan also filed a few viewers' streams on
+                    dd[d] = v if covers else max(dd.get(d, 0), v)     # days with no broadcast: PIC 16-18 Nov)
                 days = [(d, v, 0) for d, v in sorted(dd.items())]
             if tser and covers:
                 today, step = tser, max(1, len(tser) // 600)

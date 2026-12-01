@@ -332,6 +332,9 @@ def _summary(ev: dict, st: dict) -> dict:
         "top_peak": [row(c) for c in sorted(wps, key=lambda c: -c["peak"])[:10]],
         "top_hours": [row(c) for c in sorted(wps, key=lambda c: -(c.get("hw") or 0))[:10]],
         "officials": [row(c) for c in sorted((c for c in chans if c["kind"] == "official"), key=lambda c: -(c.get("hw") or 0))[:8]],
+        "channels": [dict(row(c), sid=events.stream_sid(c.get("vid", ""), c.get("channel_id", "")) or c.get("vid", ""),
+                          title=c.get("ptitle") or c.get("title") or "")
+                     for c in sorted(chans, key=lambda c: -c["peak"])[:200]],
         "best_day": {"day": best["day"], "peak": best["peak"]} if best else None,
         "day_rows": [{"day": d["day"], "peak": d["peak"], "hours": round(d.get("hw") or 0), "avg": round(d.get("avg_broadcast") or d.get("avg") or 0)}
                      for d in days]}
