@@ -1333,6 +1333,9 @@ def api_topch():
     except ValueError:
         limit = 100
     d0, d1 = g("from") or "", g("to") or ""
+    q = (g("q") or "").strip().lower()[:60]
+    if q:                                     # a channel by name, at its place in this ranking (owner, 1 Dec)
+        return _topch_search(plat, metric, country, category, game, d0, d1, q)
     if d0 or d1:                              # any dates (owner, 29 Nov): peak / average / hours watched only
         return _topch_range(plat, (g("metric") or "peak").split("_")[0], country, category, game, limit, d0, d1)
     if not _auth.full() and not _auth.default_ranking(plat, metric, country, category, game):
@@ -1354,6 +1357,47 @@ def api_topch():
         _MEMO.pop(key, None)                  # rankings not loaded yet: don't keep it here or at Cloudflare (22 Nov: 0 channels for hours)
         r.headers["X-Short-Cache"] = "1"
     return r
+
+
+def _topch_search(plat, metric, country, category, game, d0, d1, q):
+    """The whole ranking, then the channels whose name (or id) has q, with their real place. Members only."""
+    from tracker import ranks
+    if not _auth.full():
+        return _json({"platform": plat, "metric": metric, "rows": [], "total": 0, "updated": int(ranks._R.get("at") or 1),
+                      "categories": [], "countries": [], "locked": _auth.lock_info("filters")})
+    if d0 or d1:
+        from tracker import events
+        from datetime import datetime as _dt
+        b = min(d1, _dt.now(events.REPORT_TZ).strftime("%Y-%m-%d"))
+        base = (metric or "peak").split("_")[0]
+        base = base if base in ranks.RANGE_BASES + ranks.MONTH_BASES else "peak"
+        d = ranks.top_range(plat, base, country, category, d0, b, limit=10 ** 6, game=game)
+    else:
+        d = ranks.top(plat, metric, country, category, limit=10 ** 6, game=game)
+    hits = [r for r in d.get("rows") or [] if q in (r.get("name") or "").lower() or q in r["sid"].lower()]
+    other = []                                # the same name elsewhere, and why it isn't in this list
+    if len(hits) < 5:
+        from tracker import scene
+        seen = {r["sid"] for r in hits}
+        with store.reading():
+            known = scene._db().execute("SELECT sid, name, platform FROM sc_channels WHERE LOWER(name) LIKE ? LIMIT 8",
+                                        (f"%{q}%",)).fetchall()
+        for sid, name, pf in known:
+            if sid in seen:
+                continue
+            r = ranks._R["rows"].get(sid)
+            if not r:
+                why = "not in the rankings: no live stream to 10+ viewers on record (the rankings are streamers only)"
+            elif plat != "all" and r["platform"] != plat:
+                why = f"on {r['platform'].title()}"
+            elif country and r["country"] != country:
+                why = f"ranked under {r['country_name'] or 'no country'}"
+            elif category and r["category"] != category:
+                why = f"ranked under {r['category'] or 'no category'}"
+            else:
+                why = "no number for this metric in this period"
+            other.append({"sid": sid, "name": name, "platform": pf, "why": why})
+    return _json({**d, "rows": hits[:50], "matches": len(hits), "q": q, "elsewhere": other})
 
 
 def _topch_range(plat, base, country, category, game, limit, d0, d1):
