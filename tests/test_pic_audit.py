@@ -23,6 +23,8 @@ for m in range(0, 181, 5):                                   # the scan: 4,000 e
 ta = t0 + 150 * 60                                           # the tracker only from 21:00 to 21:30, at 3,000 (official 2,700)
 for i in range(0, 1800, 2):
     c.execute("INSERT INTO ev_ticks VALUES (?,?,?,?,?,?,?)", (K, ta + i, 3000, 1, 2700, 300, 0))
+c.execute("INSERT INTO sc_tour_ch VALUES (?,?,?,?,?,?,?,?,?)", (T, "kick:s8ul_sid", D, 5000, t0 + 7200, 60, 4000, 1, ""))
+c.execute("INSERT INTO sc_channels (sid, platform, name) VALUES ('kick:s8ul_sid', 'kick', 's8ul_sid')")
 c.commit()
 a = scanfix.audit_day(K, D, T)
 assert a["window_min"] == 180 and a["fill"] > 250, a
@@ -39,6 +41,8 @@ n, mx = c.execute("SELECT COUNT(*), MAX(total) FROM ev_ticks WHERE event=?", (K,
 assert n > 1100 and mx == 9000, (n, mx)
 o, w = c.execute("SELECT official, watch FROM ev_ticks WHERE event=? AND ts=?", (K, t0 + 1800)).fetchone()
 assert (o, w) == (3600, 400), (o, w)                         # split as in the tracked part (90% official)
+sid = c.execute("SELECT kind, peak FROM ev_streams WHERE event=? AND vid='kick:s8ul_sid'", (K,)).fetchone()
+assert tuple(sid) == ("watch party", 1000), tuple(sid)        # the stream the tracker missed is on the lists now (its share of the raise)
 scanfix.run_audit()                                          # once
 assert c.execute("SELECT COUNT(*) FROM ev_ticks WHERE event=?", (K,)).fetchone()[0] == n
 # a stream added from the scan (a reading every 5 minutes) gets one at every 30-second step, so its hours add up
@@ -48,12 +52,12 @@ for i in range(0, 3600, 30):
     c.execute("INSERT INTO ev_samples VALUES (?,?,?,?)", (K, b0 + i, "off28", 15000))
 for m in range(0, 61, 5):
     c.execute("INSERT INTO ev_samples VALUES (?,?,?,?)", (K, b0 + m * 60, "kick:s8ul_sid", 4000))
-c.execute("INSERT INTO ev_streams VALUES (?,?,?,?,?,?,?,?,?,?)", (K, "kick:s8ul_sid", "s8ul_sid", "kick:s8ul_sid", "PIC WP", "watch party", b0, b0 + 3600, 4000, b0))
+c.execute("INSERT OR IGNORE INTO ev_streams VALUES (?,?,?,?,?,?,?,?,?,?)", (K, "kick:s8ul_sid", "s8ul_sid", "kick:s8ul_sid", "PIC WP", "watch party", b0, b0 + 3600, 4000, b0))
 c.commit()
 store.kv_set(scanfix._done_flag(K, D2), {"window": [b0, b0 + 3600], "added": [{"sid": "kick:s8ul_sid"}]})
 n2 = scanfix.spread_added(K, D2); assert n2 == 108, n2
-assert c.execute("SELECT COUNT(*) FROM ev_samples WHERE vid='kick:s8ul_sid'").fetchone()[0] == 121
+assert c.execute("SELECT COUNT(*) FROM ev_samples WHERE vid='kick:s8ul_sid' AND ts>=?", (b0 - 600,)).fetchone()[0] == 121
 assert scanfix.spread_added(K, D2) == 0                      # once
 hw = [ch for ch in events.stats(K)["channels"] if ch["channel"] == "s8ul_sid"][0]["hw"]
-assert 3800 < hw < 4100, hw
+assert 4300 < hw < 4700, hw                                   # 28 Nov ~4,000 h + 19 Nov's 30 min at 1,000
 print("PIC AUDIT OK")
