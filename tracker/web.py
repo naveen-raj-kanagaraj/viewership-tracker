@@ -435,7 +435,8 @@ def ev_index(key):
 def ev_data(key):
     if not _ev(key):
         return Response(status=404)
-    return _json(eventpage.live_data(key))     # cheap: full stats cached and rebuilt in the background, live numbers from memory
+    return _json({**eventpage.live_data(key), "code": _code()})   # cheap: full stats cached and rebuilt in the background,
+                                                                   # live numbers from memory; code: open pages reload after a deploy
 
 
 @app.route("/e/<key>/series")
