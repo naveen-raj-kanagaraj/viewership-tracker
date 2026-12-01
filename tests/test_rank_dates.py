@@ -129,4 +129,10 @@ with _web.app.test_client() as cl:
         nm = full_["rows"][-1]["name"]
         hit = cl.get(f"/api/topch?platform=all&metric=peak_range&from={pm[0]}&to={pm[1]}&q={nm[:4].lower()}").get_json()
         assert hit["matches"] >= 1 and any(r["name"] == nm and r["rank"] == full_["rows"][-1]["rank"] for r in hit["rows"]), hit
+    ranks._R["month_x"] = (pm, {r["sid"]: {"views": 1000 + i} for i, r in enumerate(ranks._R["rows"].values())})
+    vv = cl.get(f"/api/topch?platform=all&metric=views_range&from={pm[0]}&to={pm[1]}&limit=1000").get_json()
+    if vv["rows"]:
+        x = vv["rows"][-1]
+        hv = cl.get(f"/api/topch?platform=all&metric=views_range&from={pm[0]}&to={pm[1]}&q={x['name'][:4].lower()}").get_json()
+        assert hv["metric"] == "views_range" and any(r["sid"] == x["sid"] and r["rank"] == x["rank"] for r in hv["rows"]), hv
 print("RANK SEARCH OK")
