@@ -315,6 +315,22 @@ def _is_warm() -> bool:
         return False
 
 
+_MV = {}
+
+
+def _memo_val(key, ttl, fn):
+    """A small value kept for ttl seconds (health page extras)."""
+    hit = _MV.get(key)
+    if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    try:
+        v = fn()
+    except Exception as e:
+        v = {"error": str(e)[:120]}
+    _MV[key] = (time.time(), v)
+    return v
+
+
 def _memo(key, ttl, build, mimetype):
     """Stale-while-revalidate: a fresh copy is served as is; an expired one is served immediately while one
     background thread rebuilds it, so nobody waits on a slow build except the very first visitor."""
@@ -640,6 +656,7 @@ def _health() -> dict:
         "minutely": dict(__import__("tracker.events", fromlist=["x"]).MINUTE),
         "autoupdate": dict(__import__("tracker.autoupdate", fromlist=["x"]).LAST),
         "fixes": {"scene_sync": store.kv_get("ev_scene_sync_last"), "scene_sync_err": store.kv_get("ev_scene_sync_err"),
+                  "lp_dates": _memo_val("lp_dates", 600, __import__("tracker.events", fromlist=["x"]).lp_dates_check),
                   "ffws_plan": store.kv_get(__import__("tracker.scanfix", fromlist=["x"]).PLAN),
                   "ffws_done": store.kv_get(__import__("tracker.scanfix", fromlist=["x"]).DONE),
                   "cegc": store.kv_get("fix_cegc_3nov_v1"), "error": store.kv_get("fix_err"),

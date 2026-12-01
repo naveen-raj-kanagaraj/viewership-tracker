@@ -143,7 +143,11 @@ PRESETS = {
         "official": ["krafton india esports", "battlegrounds mobile india"],
     },
     "pic": {
-        "name": "PIC 2026",                     # PUBG India Cup (PUBG: Battlegrounds, PC), KRAFTON India Esports
+        "name": "PIC 2026",                     # PUBG India Challenge (PUBG: Battlegrounds, PC), KRAFTON India Esports
+        "last_day": "2026-11-29",               # Liquipedia: 11-29 Nov (qualifiers 11, league 12-22, last chance 26,
+                                                # grand finals 28-29). After it nothing is recorded (owner, 1 Dec: the
+                                                # official channel's PGC 2026 stream showed here on 1 Dec)
+        "official_title": True,                 # KRAFTON INDIA ESPORTS also streams BGMI, PGC ...: only PIC titles count
         "game": "PUBG: Battlegrounds",
         "auto": True,                           # created on startup; tracking began Day 2 (13 Nov 2026)
         "official_channels": ["UCugG6-k5QGbq_iDEPAnG4NQ"],   # KRAFTON INDIA ESPORTS: Hindi, English and map streams
@@ -162,6 +166,8 @@ PRESETS = {
     },
     "cegc": {
         "name": "CEGC",
+        "lp_name": "CEGC 2026",                 # its name on Liquipedia (3 Nov - 13 Dec)
+        "last_day": "2026-12-13",
         "game": "BGMI",
         "hist": ["CEGC", "26"],                 # in the BGMI tournaments chart (owner, 20 Nov)
         "auto": True,                           # created on startup if missing (no command needed)
@@ -186,6 +192,7 @@ PRESETS = {
         "official": ["sky esports"],
     },
     "pmgc": {
+        "last_day": "2026-12-13",               # Liquipedia: 26 Nov - 13 Dec
         "name": "PMGC 2026",                    # PUBG MOBILE Global Championship, Istanbul. Gauntlet 26-27 Nov (Team SouL
         "game": "PUBG Mobile",                  # plays), groups 29-30 Nov + 2-3 Dec, Last Chance 5-6 Dec, finals 11-13 Dec
         "auto": True,                           # created on startup; shows in Esports > tournaments while it runs
@@ -1238,6 +1245,49 @@ FAST_BUDGET = int(os.getenv("EVENT_FAST_BUDGET", "160"))   # YouTube live-counte
 _BUDGET = {"left": FAST_BUDGET}
 
 
+LAST_DAY_GRACE = 6 * 3600     # a final day's broadcast can run past midnight IST
+
+
+def apply_last_day(now: float = None) -> list:
+    """A tracker whose tournament is over (its preset's 'last_day', taken from Liquipedia, plus 6 hours) is ended:
+    nothing more is recorded and every page shows it finished (owner, 1 Dec: PIC kept recording the official
+    channel's next show). Returns the keys ended now."""
+    now = now or time.time()
+    done = []
+    for k, pr in PRESETS.items():
+        ld = pr.get("last_day")
+        if ld and not pr.get("ended"):
+            end = datetime.strptime(ld, "%Y-%m-%d").replace(tzinfo=REPORT_TZ).timestamp() + 86400 + LAST_DAY_GRACE
+            if now >= end:
+                pr["ended"] = True
+                done.append(k)
+    return done
+
+
+def last_cut(key: str):
+    """Epoch after which this tracker's tournament was over (last_day + 6 h), or None."""
+    ld = PRESETS.get(key, {}).get("last_day")
+    if not ld:
+        return None
+    return int(datetime.strptime(ld, "%Y-%m-%d").replace(tzinfo=REPORT_TZ).timestamp() + 86400 + LAST_DAY_GRACE)
+
+
+def lp_dates_check() -> list:
+    """For me, not shown anywhere: hand-made trackers whose last day differs from Liquipedia's dates."""
+    out = []
+    try:
+        from tracker import scene
+        for k, pr in PRESETS.items():
+            if pr.get("lp") or not pr.get("last_day"):
+                continue
+            t = scene._lp_named(pr.get("lp_name") or pr.get("name") or "") or {}
+            if t.get("end") and t["end"] != pr["last_day"]:
+                out.append({"key": k, "last_day": pr["last_day"], "lp_start": t.get("start"), "lp_end": t.get("end")})
+    except Exception as e:
+        out.append({"error": str(e)[:120]})
+    return out
+
+
 def paused(key: str) -> bool:
     """Owner said the broadcast is over (kv event_stop:<key> = epoch): record nothing and show off-air until then,
     even if an official stream is still up (post-show, end screen)."""
@@ -1971,6 +2021,8 @@ def run_fast_forever():
     def minutely():   # alerts and the 10-minute data export run on their own thread so they never delay a count
         while True:
             MINUTE.update(ts=int(time.time()), step="start")
+            for k in apply_last_day():           # a tournament past its last day: stop it (and its leftovers go)
+                print(f"Tracker {k}: past its last day, ended", flush=True)
             try:
                 from tracker import eventlog, dataexport
                 try:
@@ -2996,3 +3048,6 @@ def summary(key: str = None, top: int = 10) -> str:
 def tool_event_stats(name: str = "") -> str:
     """For the agent: 'what's the peak so far?'"""
     return summary(name or None, top=15)
+
+
+apply_last_day()

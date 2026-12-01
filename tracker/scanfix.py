@@ -330,8 +330,31 @@ def _fill_titles():
     store.kv_set("fix_titles_v1", {"rows": n, "ts": int(time.time())})
 
 
+def _cut_after_last_day():
+    """A tracker that kept recording after its tournament's last day (PIC on 1 Dec: KRAFTON INDIA ESPORTS' PGC 2026
+    stream) loses those readings, once per last day (kv ev_cut:<key>:<day>)."""
+    for key, pr in events.PRESETS.items():
+        cut = events.last_cut(key)
+        flag = f"ev_cut:{key}:{pr.get('last_day')}"
+        if not cut or time.time() < cut or store.kv_get(flag):
+            continue
+        n = {}
+        with store._lock:
+            c = events._db()
+            for t in ("ev_ticks", "ev_samples", "ev_fine", "ev_anomalies"):
+                n[t] = c.execute(f"DELETE FROM {t} WHERE event=? AND ts>=?", (key, cut)).rowcount
+            n["ev_streams"] = c.execute("DELETE FROM ev_streams WHERE event=? AND first_seen>=?", (key, cut)).rowcount
+            c.commit()
+        store.kv_set(flag, dict(n, ts=int(time.time())))
+        store.kv_set(f"export_tick:{key}", 0)          # its data files are written again without them
+        for k in [k for k in events._DAYS if k[0] == key]:
+            events._DAYS.pop(k, None)
+        print(f"Tracker {key}: readings after its last day removed {n}", flush=True)
+
+
 def run_once():
     """From the minutely loop."""
+    _cut_after_last_day()
     _fill_ids()
     _fill_titles()
     events.sync_scene()

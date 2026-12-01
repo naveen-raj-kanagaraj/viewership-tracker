@@ -94,3 +94,15 @@ ranks._RNG.clear(); ranks._R["month"] = None
 assert ranks._range_base(*pm) == from_job, (ranks._range_base(*pm), from_job)
 assert from_job["kick:a"]["GTA V"] == (4900, 7000, 130), from_job["kick:a"]
 print("RANGE FROM RANKINGS OK")
+
+# Twitch India: only channels checked by hand (overrides 'india'); the chat-language guess is not enough
+import time
+from tracker import overrides as _ov
+_ov._O.update(d=_ov._norm({"india": ["twitch:goodone"]}), at=time.time() + 1e6)
+ranks._R["rows"].update({"twitch:goodone": dict(ranks._R["rows"].get("kick:a") or {}, sid="twitch:goodone", platform="twitch", country="IN"),
+                         "twitch:guessed": dict(ranks._R["rows"].get("kick:a") or {}, sid="twitch:guessed", platform="twitch", country="IN")})
+ranks._SUB.update(at=None, v={})
+tw = {r["sid"] for r in ranks._subset("twitch", "IN", ranks._R.get("at"))}
+assert tw == {"twitch:goodone"}, tw
+assert "twitch:guessed" in {r["sid"] for r in ranks._subset("twitch", "", ranks._R.get("at"))}     # worldwide: still there
+print("TWITCH INDIA CHECKED OK")
