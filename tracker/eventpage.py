@@ -939,6 +939,12 @@ function render(){
   <div class="disc">Unofficial viewership tracker by __BRAND__. ${DISC()} Platforms counted: ${esc(PLATS())}; others are not included.</div>`;
  rows();wpRows();chips();drawChart();mark();
 }
+// off air, the watch party share cards rank the whole event (owner, 30 Nov: "where the fuck is Sid?": s8ul_sid
+// streamed PIC's Day 1 only, and the cards ranked the last day)
+function shareAll(){return !D.official_live&&(D.wp_all||[]).length>0}
+function wpAllBoard(){return (D.wp_all||[]).filter(w=>w.in===undefined||inReg(w)).map(w=>({vid:w.vid,name:w.channel,url:w.url,logo:w.logo,
+ status:'ended',viewers:w.peak,peak:w.peak,platform:w.platform||'youtube',alts:[],who:w.vid,day:w.day,in:w.in}))}
+function boardRows(){return shareAll()?wpAllBoard():wpBoard()}
 function wpBoard(){   // the leaderboard's streamers: the hand-made roster, or (none) every watch party; India / outside India
  const off=isOff();let R=D.roster||[];
  if(!D.roster){const src=off?((D.last_broadcast||{}).streams||[]):(D.live||[]);
@@ -1153,7 +1159,7 @@ function card(type,vid,avatar){if(type==='history')return histCard();
  const T=(t,X,Y,font,col,al,mw)=>{x.font=font;if(mw){const w=x.measureText(t).width;if(w>mw){const m=font.match(/(\d+)px/);x.font=font.replace(/\d+px/,Math.max(10,Math.floor(+m[1]*mw/w))+'px')}}x.fillStyle=col;x.textAlign=al||'left';x.fillText(t,X,Y)};
  const M=s=>`600 ${s}px "Barlow Condensed",sans-serif`,B=s=>`700 ${s}px "Barlow",sans-serif`,N=s=>`700 ${s}px "Barlow Condensed",sans-serif`;
  x.textBaseline='top';
- T(`${TITLE} // ${LB.date||''}${RG&&type!=='total'&&type!=='split'?' // '+RG:''}`.toUpperCase(),80,92,N(64),'#ffffff','left',W-160);T('by letsgrowesports',80,162,M(24),'#a9a8be');
+ T(`${TITLE} // ${type==='board'&&shareAll()?'ALL DAYS':LB.date||''}${RG&&type!=='total'&&type!=='split'?' // '+RG:''}`.toUpperCase(),80,92,N(64),'#ffffff','left',W-160);T('by letsgrowesports',80,162,M(24),'#a9a8be');
  const box=(X,Y,w,h,lab,val,sub,col)=>{x.fillStyle='rgba(26,26,38,.9)';x.fillRect(X,Y,w,h);x.strokeStyle='#262636';x.lineWidth=2;x.strokeRect(X,Y,w,h);
   T(lab,X+22,Y+20,M(24),'#ff4d5e','left',w-44);T(val,X+22,Y+50,N(64),col||'#eeeef5','left',w-44);if(sub)T(sub,X+22,Y+h-44,M(22),'#8d8ca3','left',w-44)};
  let L,y0;
@@ -1191,9 +1197,9 @@ function card(type,vid,avatar){if(type==='history')return histCard();
    T(full(s.viewers),W-80,y-2,N(46),'#ffffff','right');
    if(avg||pat)T([avg?'avg '+full(avg):'',pat?'peak '+pat:''].filter(Boolean).join(' · '),W-80,y+44,M(20),'#8d8ca3','right')});
  }else if(type==='board'){
-  const R0=wpBoard(),lv=R0.some(r=>r.status==='live');let R=(lv?R0.filter(r=>r.status==='live'):R0.filter(r=>r.peak).sort((a,b)=>b.peak-a.peak)).slice(0,NR);
+  const R0=boardRows(),lv=R0.some(r=>r.status==='live');let R=(lv?R0.filter(r=>r.status==='live'):R0.filter(r=>r.peak).sort((a,b)=>b.peak-a.peak)).slice(0,NR);
   const RG=reg==='in'?' // streamers in India':reg==='out'?' // streamers outside India':'';
-  T(lv?'// WATCH PARTY LEADERBOARD, LIVE':'// WATCH PARTY LEADERBOARD',80,205,M(30),'#ff4d5e');
+  T(lv?'// WATCH PARTY LEADERBOARD, LIVE':shareAll()?'// WATCH PARTY LEADERBOARD, ALL DAYS':'// WATCH PARTY LEADERBOARD',80,205,M(30),'#ff4d5e');
   T((lv?'concurrent viewers right now':'peak concurrent viewers')+RG,80,248,M(24),'#8d8ca3');
   if(!R.length){T('WATCH PARTIES GO LIVE WITH THE BROADCAST',80,330,B(40),'#eeeef5');R0.slice(0,10).forEach((r,j)=>T(r.name.toUpperCase(),80+(j%2)*470,420+Math.floor(j/2)*60,B(30),'#8d8ca3'))}
   const val=r=>lv?r.viewers:r.peak,PN={youtube:'YOUTUBE',kick:'KICK',twitch:'TWITCH',tiktok:'TIKTOK'},PS={youtube:'YT',kick:'KICK',twitch:'TWITCH',tiktok:'TIKTOK'};
@@ -1272,10 +1278,13 @@ async function trkStudio(type,vid){
  const ser=(SKSER.s.length?SKSER.s:(D.tail||[])).filter(p=>!LB.start||p[0]>=LB.start-600).map(p=>[p[0],p[1]]);
  const S=(off?LB.streams||[]:D.live||[]).filter(inReg),nowT=S.reduce((a,z)=>a+(z.viewers||0),0),sp=LB.split||{};
  const big=u=>String(u||'').replace(/=s\d+-/,'=s800-');
- const useS=type==='streams'&&S.length,items=(useS?S.map(z=>({name:z.channel,value:z.viewers,img:big(z.logo),plat:z.platform,sub:z.kind})):wpp.map(w=>({name:w.channel,value:w.peak,img:big(w.logo),plat:w.platform,sub:'watch party'}))).filter(i=>i.value>0);
+ const ALL=(type==='board'||type==='battle')&&shareAll();
+ const useS=type==='streams'&&S.length,items=(useS?S.map(z=>({name:z.channel,value:z.viewers,img:big(z.logo),plat:z.platform,sub:z.kind}))
+  :ALL?wpAllBoard().map(w=>({name:w.name,value:w.peak,img:big(w.logo),plat:w.platform,sub:'watch party · '+(w.day||'')}))
+  :wpp.map(w=>({name:w.channel,value:w.peak,img:big(w.logo),plat:w.platform,sub:'watch party'}))).filter(i=>i.value>0);
  const j=type==='streamer'?Math.max(0,wpp.findIndex(w=>hasVid(w,vid))):0,w=wpp[j];
  const hwP=(D.platforms||[]).filter(p=>p.hw>0);
- const data={kicker:D.official_live?'Live now':'Tournament',date:LB.date||'',title:TITLE+(RG?' '+RG:''),sub:[PLATS(),LB.when].filter(Boolean).join(' · '),loc,tz:{tz:'Asia/Kolkata',lb:'IST'},path:location.pathname,
+ const data={kicker:D.official_live?'Live now':'Tournament',date:ALL?'ALL DAYS':LB.date||'',title:TITLE+(RG?' '+RG:''),sub:[PLATS(),ALL?(D.days||[]).length+' broadcast days':LB.when].filter(Boolean).join(' · '),loc,tz:{tz:'Asia/Kolkata',lb:'IST'},path:location.pathname,
   hero:{value:D.official_live&&type==='streams'?nowT:(LB.peak||D.peak),label:D.official_live&&type==='streams'?'Watching now':'Peak viewers',note:'official + watch parties',at:LB.peak_when?'at '+LB.peak_when+(LB.day?', '+LB.day:''):''},
   stats:[{label:'Average viewers',value:LB.avg||D.avg,f:'short'},D.peak_official?{label:'Official at peak',value:sp.official||D.peak_official,f:'short'}:null,D.peak_watch?{label:'Watch parties at peak',value:sp.watch||D.peak_watch,f:'short'}:null,
    hwP.length?{label:'Hours watched',value:hwP.reduce((a,p)=>a+p.hw,0),f:'short'}:null].filter(Boolean),
@@ -1301,7 +1310,7 @@ async function openShare(type,vid,Q){
   const ims=await Promise.all(S.map(s=>loadImg(big(s.logo))));S.forEach((s,k)=>{if(ims[k])avs[s.vid]=ims[k]});
   if(LIVE&&(!D.spark||Date.now()-(window._spT||0)>120000))try{const x2=await fetch('series?t='+Math.floor(Date.now()/60000),{cache:'no-store'}).then(r=>r.json());D.spark=x2.spark;window._spT=Date.now()}catch(e){}}
  if(type==='battle'||type==='streamer'||type==='board'){
-  const w=wpByPeak(),list=type==='board'?wpBoard().slice(0,FMT==='story'?15:10).map(r=>({vid:r.vid,name:r.name,logo:r.logo})):w.slice(0,5).map(x=>({vid:x.vid,logo:x.logo||logoOf(x.channel)}));
+  const w=wpByPeak(),list=type==='board'?boardRows().slice(0,FMT==='story'?15:10).map(r=>({vid:r.vid,name:r.name,logo:r.logo})):w.slice(0,5).map(x=>({vid:x.vid,logo:x.logo||logoOf(x.channel)}));
   const me=type==='streamer'?(w.find(x=>hasVid(x,vid))||(D.wp||[]).find(x=>x.vid===vid)):w[0];
   const ims=await Promise.all(list.slice(0,16).map(l=>loadImg(big(l.logo))));list.slice(0,16).forEach((l,k)=>{if(ims[k]){avs[l.vid]=ims[k];if(l.name)avs[l.name]=ims[k]}});
   if(me&&type!=='board')av=avs[me.vid]||await loadImg(big(me.logo||logoOf(me.channel)))}
@@ -1318,8 +1327,8 @@ async function openShare(type,vid,Q){
  if(type==='streams'){const S=(isOff()?LB.streams||[]:D.live||[]).filter(inReg),tt=RG?S.reduce((a,s)=>a+s.viewers,0):isOff()?LB.peak:nowT;
   text=RG?`${TITLE}, streams${RGS}${isOff()?` (${LB.date||''})`:' live now'}. Top: ${S.slice(0,3).map(s=>`${s.channel} ${fmt(s.viewers)}`).join(' | ')}.`
    :isOff()?`${TITLE}: ${full(tt||0)} combined peak across ${S.length} streams. Top: ${S.slice(0,3).map(s=>`${s.channel} ${fmt(s.viewers)}`).join(' | ')}.`:`${TITLE} live now: ${full(tt)} watching across ${S.length} streams. Top: ${S.slice(0,3).map(s=>`${s.channel} ${fmt(s.viewers)}`).join(' | ')}.`}else
- if(type==='board'){const R0=wpBoard(),lv=R0.some(r=>r.status==='live'),R=lv?R0.filter(r=>r.status==='live'):R0.filter(r=>r.peak).sort((a,b)=>b.peak-a.peak);
-  text=R.length?`${TITLE} watch party leaderboard${RGS}${lv?', live now':` (${LB.date||''}, peak)`}: ${R.slice(0,3).map((r,j)=>`${j+1}. ${r.name} ${fmt(lv?r.viewers:r.peak)}`).join(' | ')}.`
+ if(type==='board'){const R0=boardRows(),lv=R0.some(r=>r.status==='live'),R=lv?R0.filter(r=>r.status==='live'):R0.filter(r=>r.peak).sort((a,b)=>b.peak-a.peak);
+  text=R.length?`${TITLE} watch party leaderboard${RGS}${lv?', live now':shareAll()?' (all days, peak)':` (${LB.date||''}, peak)`}: ${R.slice(0,3).map((r,j)=>`${j+1}. ${r.name} ${fmt(lv?r.viewers:r.peak)}`).join(' | ')}.`
    :`${TITLE} watch parties${RGS}: ${R0.length} streamers.`}
  else if(type==='streamer'){const j=wpp.findIndex(w=>hasVid(w,vid)),w=wpp[j]||{};text=`${w.channel} was the #${j+1} watch party${RGS} of ${TITLE} on ${LB.date||'the day'}, peaking at ${full(w.peak)} concurrent viewers${w.avg?` (average ${full(w.avg)})`:''}.`}
  else if(type==='split')text=`${TITLE} ${LB.date||''}: official streams peaked at ${full(D.peak_official)}, watch parties at ${full(D.peak_watch)} concurrent viewers on ${PLATS()}.`;
