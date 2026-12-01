@@ -745,13 +745,23 @@ def _range_base(d0: str, d1: str) -> dict:
                 return _RNG[k][1]
             continue
         try:
-            ok = "COALESCE(mins,0)>=10 AND NOT (mins>=30 AND hw>0 AND peak > 8*hw*60/mins)"
-            q = (f"SELECT sid, game, SUM(hw), MAX(CASE WHEN {ok} THEN peak END), SUM(mins) FROM sc_daily "
-                 f"WHERE day BETWEEN ? AND ? AND peak >= 10 GROUP BY sid, game")
+            # a straight read of the days' rows, summed here: GROUP BY made SQLite walk the (sid, day) index through
+            # every day of every channel (1 Dec: November took 4+ minutes; the rankings job learned this 22 Nov)
             out = {}
             with store.reading():
-                for sid, g, h, pk, mn in scene._db().execute(q, (d0, d1)):
-                    out.setdefault(sid, {})[g] = (h, pk, mn)
+                for sid, g, h, pk, mn in _tuples(scene._db(), "SELECT sid, game, hw, peak, mins FROM sc_daily "
+                                                 "WHERE day BETWEEN ? AND ? AND peak >= 10", (d0, d1)):
+                    if (mn is None or mn < 10) or (h and mn >= 30 and pk > 8 * h * 60 / mn):
+                        pk = None             # the rankings' peak rule: 10+ minutes live, not 8x the day's average
+                    per = out.get(sid)
+                    if per is None:
+                        per = out[sid] = {}
+                    x = per.get(g)
+                    if x is None:
+                        per[g] = (h or 0, pk, mn or 0)
+                    else:
+                        per[g] = (x[0] + (h or 0), pk if pk is not None and (x[1] is None or pk > x[1]) else x[1],
+                                  x[2] + (mn or 0))
             now = time.time()
             for kk in [kk for kk, v in list(_RNG.items()) if now - v[0] > 6 * 3600]:
                 _RNG.pop(kk, None)
