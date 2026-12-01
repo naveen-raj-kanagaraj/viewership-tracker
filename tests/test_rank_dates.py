@@ -119,3 +119,14 @@ assert all(v for _, v in got), got
 r2 = ranks.top_range("youtube", "views", "", "", day(40), day(35))          # not the month: live numbers only
 assert r2["metric"] == "peak_range" and not r2["month_x"]
 print("MONTH VIEWS OK")
+
+# search a channel by name: its real place in the ranking (owner, 1 Dec)
+from tracker import web as _web, auth as _auth
+_auth.ENABLED = False
+with _web.app.test_client() as cl:
+    full_ = cl.get(f"/api/topch?platform=all&metric=peak_range&from={pm[0]}&to={pm[1]}&limit=1000").get_json()
+    if full_["rows"]:
+        nm = full_["rows"][-1]["name"]
+        hit = cl.get(f"/api/topch?platform=all&metric=peak_range&from={pm[0]}&to={pm[1]}&q={nm[:4].lower()}").get_json()
+        assert hit["matches"] >= 1 and any(r["name"] == nm and r["rank"] == full_["rows"][-1]["rank"] for r in hit["rows"]), hit
+print("RANK SEARCH OK")
