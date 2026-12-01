@@ -72,7 +72,7 @@ def _counting():
     return _orig()
 scene._db = _counting
 res = []
-ths = [_th.Thread(target=lambda: res.append(ranks._range_vals("2026-11-01", "2026-11-30"))) for _ in range(5)]
+ths = [_th.Thread(target=lambda: res.append(ranks._range_vals(day(40), day(35)))) for _ in range(5)]
 [t.start() for t in ths]; [t.join() for t in ths]
 scene._db = _orig
 assert len(calls) == 1 and len(res) == 5 and all(r == res[0] for r in res), (len(calls), len(res))
@@ -86,9 +86,11 @@ c.execute("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", (pm[1], "kick:a", "GTA 
 c.commit()
 ranks._RNG.clear()
 ranks.compute()
-assert pm in ranks._RNG, list(ranks._RNG)
-from_job = ranks._RNG[pm][1]
-ranks._RNG.clear()
+assert ranks._R["month"][0] == pm, ranks._R.get("month")
+ranks._R.clear(); assert ranks.load_cache() and ranks._R["month"][0] == pm      # it travels in the cache file
+from_job = ranks._range_base(*pm)
+assert ranks._RNG[pm][1] is ranks._R["month"][2]                                 # served from it, no scan
+ranks._RNG.clear(); ranks._R["month"] = None
 assert ranks._range_base(*pm) == from_job, (ranks._range_base(*pm), from_job)
 assert from_job["kick:a"]["GTA V"] == (4900, 7000, 130), from_job["kick:a"]
 print("RANGE FROM RANKINGS OK")

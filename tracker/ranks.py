@@ -134,7 +134,7 @@ def _rows():
                 tg[(sid, game)] = tg.get((sid, game), 0) + h
             if pm0 <= day <= pm1:
                 _range_add(pmo, sid, game, h, pk, mn)
-        _RNG[(pm0, pm1)] = (time.time(), pmo)
+        _PM["v"] = ((pm0, pm1), time.time(), pmo)
         hwp, pkp, avp = {}, {}, {}           # per period: hours watched, peak live viewers, average live viewers
         for sid, a in acc.items():
             for i, p in enumerate(pcols + ["all"]):
@@ -342,7 +342,8 @@ def _compute():
                 for i, r in enumerate(L):
                     rank[(r["sid"], m, gk[1])] = i + 1
     with _lock:
-        _R.update(at=time.time(), rank=rank, tot=tot, rows={r["sid"]: r for r in rows}, first_day=_R.get("first_day"))
+        _R.update(at=time.time(), rank=rank, tot=tot, rows={r["sid"]: r for r in rows}, first_day=_R.get("first_day"),
+                  month=_PM.get("v"))     # last calendar month for the date view (the job runs in its own process)
     try:                                   # kept on disk so a restart (every update) serves rankings instantly
         tmp = CACHE + ".tmp"
         with open(tmp, "wb") as f:
@@ -724,6 +725,7 @@ def top(platform: str = "youtube", metric: str = "size", country: str = "", cate
 
 RANGE_BASES = ("peak", "avg", "live")
 _RNG = {}          # (d0, d1) -> (built at, {sid: {game: (hours watched, peak, minutes)}})
+_PM = {}           # "v": ((d0, d1), built at, {sid: {game: ...}}) the last month, summed by the rankings job
 _RNG_LOCK = threading.Lock()
 _RNG_BUSY = {}     # (d0, d1) -> Event: one build per range, everyone else waits for it
 
@@ -747,6 +749,9 @@ def _range_base(d0: str, d1: str) -> dict:
     from tracker import scene
     today = datetime.now(events.REPORT_TZ).strftime("%Y-%m-%d")
     k, ttl = (d0, d1), (300 if d1 >= today else 6 * 3600)
+    m = _R.get("month")
+    if m and m[0] == k and (not _RNG.get(k) or _RNG[k][0] < m[1]):
+        _RNG[k] = (time.time(), m[2])        # from the rankings job: refreshed with every set of rankings
     while True:
         hit = _RNG.get(k)
         if hit and time.time() - hit[0] < ttl:
