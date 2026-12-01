@@ -134,7 +134,15 @@ const YT=()=>C.platform==='youtube';
 const ISTD=(o=0)=>new Date(Date.now()+o*864e5).toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
 const RLAB=()=>{if(!C.from||!C.to)return 'DATES';const a=new Date(C.from+'T12:00:00'),b=new Date(C.to+'T12:00:00'),m=d=>d.toLocaleDateString('en-GB',{month:'short'}).toUpperCase();
  return C.from===C.to?`${b.getDate()} ${m(b)} ${b.getFullYear()}`:(a.getMonth()===b.getMonth()&&a.getFullYear()===b.getFullYear()?`${a.getDate()}\u2013${b.getDate()} ${m(b)}`:`${a.getDate()} ${m(a)} \u2013 ${b.getDate()} ${m(b)}`)+' '+b.getFullYear()};
-const PLAB=p=>p==='range'?RLAB():(PERS.find(x=>x[0]===p)||[])[2]||'';
+// whole months, for the owner only (owner, 1 Dec: "give me an option to select monthly, only for me as admin"):
+// a month is the date view from its 1st to its last day (the current month up to today)
+let ADM=false;
+(async()=>{try{const A=window.LGE_AUTH;ADM=!A||!A.on?true:!!((await (window.LGE_ME||Promise.resolve({})))||{}).admin}catch(e){ADM=false}if(ADM&&MODE==='channels'&&window.goCh)goCh()})();
+const MONS=()=>{const out=[],t=ISTD(),[ty,tm]=t.split('-').map(Number);for(let k=0;k<12;k++){const d=new Date(Date.UTC(ty,tm-1-k,1)),y=d.getUTCFullYear(),m=d.getUTCMonth()+1,mm=String(m).padStart(2,'0'),
+  last=new Date(Date.UTC(y,m,0)).getUTCDate(),f=`${y}-${mm}-01`,e=`${y}-${mm}-${String(last).padStart(2,'0')}`;if(e<(CR&&CR.history_from||'2026-09-01'))break;
+  out.push({v:'mon:'+y+'-'+mm,from:f,to:e>t?t:e,label:d.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'})+(e>t?' (so far)':'')})}return out};
+const MONOF=()=>C.per==='range'&&MONS().find(m=>m.from===C.from&&m.to===C.to)||null;
+const PLAB=p=>p==='range'?(MONOF()?MONOF().label.toUpperCase():RLAB()):(PERS.find(x=>x[0]===p)||[])[2]||'';
 const CML=m=>{const [b,p]=m.split('_'),L=PLAB(p);if(b==='views')return YT()?(p==='all'?'TOTAL VIEWS':'VIEWS, '+L):(p==='all'?'PAST STREAM VIEWS':'PAST STREAM VIEWS, '+L);if(b==='subs')return p==='all'?(YT()?'SUBSCRIBERS':'FOLLOWERS'):(YT()?'SUBS GAINED, ':'FOLLOWERS GAINED, ')+L;
  if(b==='live')return 'HOURS WATCHED, '+L;if(b==='peak')return 'PEAK LIVE VIEWERS, '+L;if(b==='avg')return 'AVG LIVE VIEWERS, '+L;return ({eng:'ENGAGEMENT',likes:'LIKE RATE',medv:'TYPICAL VIEWS'})[b]+', '+L};
 const CMS=()=>C.per==='range'?[['peak','PEAK LIVE'],['avg','AVG LIVE'],['live','HOURS WATCHED']]:C.platform==='all'?[['peak','PEAK LIVE'],['avg','AVG LIVE'],['live','HOURS WATCHED']]:YT()?[['views','VIEWS'],['subs','SUBSCRIBERS'],['peak','PEAK LIVE'],['avg','AVG LIVE'],['live','HOURS WATCHED'],['eng','ENGAGEMENT'],['likes','LIKE RATE'],['medv','TYPICAL VIEWS']]:[['peak','PEAK LIVE'],['avg','AVG LIVE'],['live','HOURS WATCHED'],['views','VIEWS'],['subs','FOLLOWERS']];
@@ -152,9 +160,11 @@ async function goCh(){if(!CMS().some(x=>x[0]===C.base))C.base=CMS()[0][0];C.metr
  setTimeout(()=>CMS().forEach(([b])=>{if(b!==C.base){const q=new URLSearchParams(p);q.set('metric',b+'_'+C.per);pre('/api/topch?'+q,60000)}}),600);
  seg('cplat',[['all','ALL PLATFORMS'],['youtube','YOUTUBE'],['twitch','TWITCH'],['kick','KICK']],C.platform,v=>{if(v!==C.platform)C.base=v==='youtube'?'views':'peak';C.platform=v;C.category=v==='youtube'?'Gaming':'';C.game='';goCh()});
  seg('cmetric',CMS(),C.base,v=>{C.base=v;goCh()});
- const cpe=document.getElementById('cper');cpe.innerHTML=PERS.map(([v,l])=>`<option value="${v}"${v===C.per?' selected':''}>${l}</option>`).join('');
- cpe.onchange=e=>{C.per=e.target.value;if(C.per==='range'&&!(C.from&&C.to)){C.to=ISTD();C.from=ISTD(-6)}goCh()};
- {const cr=document.getElementById('crng'),cf=document.getElementById('cfrom'),ctt=document.getElementById('cto');cr.style.display=C.per==='range'?'':'none';
+ const cpe=document.getElementById('cper'),MO=MONOF();cpe.innerHTML=PERS.map(([v,l])=>`<option value="${v}"${v===C.per&&!MO?' selected':''}>${l}</option>`).join('')
+  +(ADM?'<optgroup label="Months">'+MONS().map(m=>`<option value="${m.v}"${MO&&MO.v===m.v?' selected':''}>${esc(m.label)}</option>`).join('')+'</optgroup>':'');
+ cpe.onchange=e=>{const v=e.target.value,mo=MONS().find(m=>m.v===v);if(mo){C.per='range';C.from=mo.from;C.to=mo.to;if(!['peak','avg','live'].includes(C.base))C.base='peak';goCh();return}
+  C.per=v;if(C.per==='range'&&!(C.from&&C.to)){C.to=ISTD();C.from=ISTD(-6)}goCh()};
+ {const cr=document.getElementById('crng'),cf=document.getElementById('cfrom'),ctt=document.getElementById('cto');cr.style.display=C.per==='range'&&!MO?'':'none';
   if(C.per==='range'){const mx=ISTD(),mn=CR.history_from||'';[cf,ctt].forEach(i=>{i.max=mx;i.min=mn});cf.value=C.from;ctt.value=C.to;
    const set=()=>{let a=cf.value,b=ctt.value;if(!a||!b)return;if(a>b)[a,b]=[b,a];if(a===C.from&&b===C.to)return;C.from=a;C.to=b;goCh()};cf.onchange=set;ctt.onchange=set}}
  const cc=document.getElementById('ccat');cc.innerHTML=`<option value="">${YT()?'All YouTube categories':'All sections'}</option>`+(CR.categories||[]).map(x=>`<option${x===C.category?' selected':''}>${esc(x)}</option>`).join('');
@@ -288,12 +298,16 @@ function rkStudio(){const CH=MODE==='channels',L=((CH?CR&&CR.rows:R&&R.rows)||[]
  const pl=document.getElementById('period'),pt=!CH&&pl&&pl.selectedOptions&&pl.selectedOptions[0]?pl.selectedOptions[0].text:'';
  const title=CH?(C.game?`Top ${C.game} channels${C.platform!=='all'?' on '+NAMES[C.platform]:''}`:`Top ${NAMES[C.platform]||''} ${C.category&&C.category!=='Gaming'?C.category+' ':C.category?'gaming ':''}channels`):`Top ${S.platform?(NAMES[S.platform]||'')+' ':''}${cat?cat+' ':({gaming:'gaming ',esports:'esports '})[S.sec]||''}streamers`;
  const scope=[title,cat&&CH?cat:'',where,pt].filter(Boolean).join(' · ');
- const items=L.slice(0,15).map(s=>({name:s.name,value:raw(s),label:txt(s),img:s.logo,plat:s.platform,wr:CH&&C.country?s.world_rank||null:null,tag:s.game||s.category||NAMES[s.platform],sub:[NAMES[s.platform],s.game||s.category,s.country_name].filter(Boolean).join(' · ')}));
+ const per=CH?C.metric.split('_')[1]:'',MO=CH?MONOF():null,ab=CH&&C.base==='live'?'peak':'live';
+ const alt=s=>CH&&s[ab+'_'+per]!=null?{value:+s[ab+'_'+per]||0,f:'short',label:ab==='live'?'hours watched':'peak viewers'}:null;
+ const items=L.slice(0,15).map(s=>({name:s.name,value:raw(s),label:txt(s),img:s.logo,plat:s.platform,wr:CH&&C.country?s.world_rank||null:null,tag:s.game||s.category||NAMES[s.platform],sub:[NAMES[s.platform],s.game||s.category,s.country_name].filter(Boolean).join(' · '),alt:alt(s)}));
  const bd=(s,i)=>({rank:i+1,line:'Ranked',name:s.name,scope,value:txt(s),metric:lab,avatar:s.logo,plat:s.platform,wr:CH&&C.country?s.world_rank||null:null});
- const data={kicker:'Rankings',date:pt||(CH?PLAB(C.metric.split('_')[1]):''),title:title+' '+where,sub:where+' · by '+lab.toLowerCase(),loc:REGION==='in'?'en-IN':'en-US',tz:CZ,path:location.pathname,
+ const hw10=CH?L.slice(0,10).reduce((a,s)=>a+(+s['live_'+per]||0),0):0;
+ const data={kicker:MO?'Monthly recap':'Rankings',date:pt||(CH?PLAB(C.metric.split('_')[1]):''),
+  stats:CH?[{label:'#1 '+lab.split(',')[0].toLowerCase(),value:raw(L[0]),f:'short'},hw10?{label:'Hours watched, top 10',value:hw10,f:'short'}:null,{label:'Channels ranked',value:CR.total||L.length,f:'full'}].filter(Boolean):[],title:title+' '+where,sub:where+' · by '+lab.toLowerCase(),loc:REGION==='in'?'en-IN':'en-US',tz:CZ,path:location.pathname,
   items,itemsTitle:title,itemsSub:[where,pt].filter(Boolean).join(' · '),metric:lab,badge:bd(L[0],0),
   takeaways:L.slice(0,4).map((s,i)=>({head:`#${i+1} ${s.name}`,body:`${txt(s)} ${lab.toLowerCase()}${s.game?' · '+s.game:''}`}))};
- SK.open({data,designs:['board','bars','badge'],variants:L.slice(1,3).map((s,i)=>({id:'rank'+(i+2),name:'#'+(i+2)+' '+s.name,design:'badge',data:{badge:bd(s,i+1)}})),
+ SK.open({data,designs:MO?['recap','podium','bars','duo','board','grid','badge']:['board','bars','podium','duo','grid','recap','badge'],variants:L.slice(1,3).map((s,i)=>({id:'rank'+(i+2),name:'#'+(i+2)+' '+s.name,design:'badge',data:{badge:bd(s,i+1)}})),
   extra:[{id:'podium',name:'Podium',blob:async f=>{const keep=FMT;FMT=f==='story'?'story':'post';try{return await makeCard(true)||await makeCard(false)}finally{FMT=keep}}}],
   file:'rankings',title:title+' '+where,text:`${title} ${where}: `+L.slice(0,3).map((s,i)=>`${i+1}. ${s.name}`).join(' | ')+' '+location.href+' @letsgrowesports'});return true}
 document.getElementById('share').onclick=async()=>{if(rkStudio())return;const L0=MODE==='channels'?(CR&&CR.rows):(R&&R.rows);if(!L0||!L0.length)return;try{await document.fonts.ready}catch(e){}blob=await makeCard(true)||await makeCard(false);

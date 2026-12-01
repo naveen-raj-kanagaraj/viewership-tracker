@@ -329,6 +329,133 @@
     footer(x, L, d);
   }};
 
+  // ---------- monthly / tournament recap designs (owner, 1 Dec: "the share cards should look more good as it's for the
+  // entire month ... many options and different graphs with streamers names and logos") ----------
+  const valT = s => s.label || val(s.value, s.f || 'short');
+  D.podium = {name: 'Podium', ok: d => items(d).length >= 3, async draw(x, L, d) {
+    await bgDark(x, L, d, {noArt: true});
+    const {M, W, H} = L; let y = header(x, L, {...d, title: d.itemsTitle || d.title, sub: listSub(d)}, {size: L.sq ? 70 : 82});
+    if (d.metric) { y += 48; metricLine(x, L, d, y); }
+    const all = items(d), nMax = Math.min(all.length, L.st ? 10 : L.sq ? 3 : 7), it = all.slice(0, nMax);
+    const ims = await Promise.all(it.map(i => SK.img(i.img)));
+    const rest = it.slice(3), rh = L.st ? 78 : 66, listH = rest.length ? rest.length * rh + 24 : 0;
+    const base = (L.st ? H - 250 : H - 116) - listH, cw = (W - 2 * M) / 3;
+    const P = Math.max(110, Math.min(L.st ? 330 : 230, (base - y - 330) * .6)), hs = [1, .7, .52];
+    const r1 = Math.min(cw * .3, L.st ? 104 : 86);
+    [[1, 0], [0, 1], [2, 2]].forEach(([k, pos]) => {
+      const s = it[k]; if (!s) return;
+      const bh = P * hs[k], bx = M + pos * cw + 10, bw = cw - 20, by = base - bh, c = RANKC[k], r = k ? r1 * .8 : r1;
+      const g = x.createLinearGradient(0, by, 0, base); g.addColorStop(0, c); g.addColorStop(1, 'rgba(255,255,255,.04)');
+      x.save(); x.globalAlpha = .9; rr(x, bx, by, bw, bh, [10, 10, 0, 0]); x.fillStyle = g; x.fill(); x.restore();
+      T(x, String(k + 1), bx + bw / 2, by + Math.min(bh - 16, 96), F(700, Math.min(110, bh * .7)), 'rgba(11,11,18,.62)', 'center');
+      const v = fit(x, valT(s), bw, 700, k ? 46 : 56, 26); T(x, v.t, bx + bw / 2, by - 18, v.font, k ? C.ink : C.lime, 'center');
+      x.font = B(700, k ? 26 : 30); const nl = nameLines(x, s.name, bw - 6, 2, true).slice(0, 2);
+      const ny = by - 18 - v.s - 12 - (nl.length - 1) * 30;
+      nl.forEach((l, j) => T(x, l, bx + bw / 2, ny + j * 30, B(700, k ? 26 : 30), C.ink, 'center'));
+      const cy = ny - 30 - r - 8;
+      if (!k) { x.save(); x.shadowColor = 'rgba(182,242,58,.45)'; x.shadowBlur = 46; }
+      pic(x, ims[k], bx + bw / 2, cy, r, {c, w: k ? 4 : 6, gap: 4}, s.name, s.sq); if (!k) x.restore();
+      if (s.plat) platDot(x, s.plat, bx + bw / 2 + r * .72, cy + r * .72, 10);
+      const tg = s.tag || (s.sub ? String(s.sub).split(' · ')[0] : '');
+      if (tg) { const t2 = fit(x, String(tg).toUpperCase(), bw, 600, 19, 13); T(x, t2.t, bx + bw / 2, base + 26, t2.font, C.mute, 'center'); }
+    });
+    x.fillStyle = C.line; x.fillRect(M, base, W - 2 * M, 2);
+    let ly = base + 44;
+    rest.forEach((s, i) => {
+      const cy = ly + i * rh + rh / 2 - 10, r = Math.min(24, rh * .32);
+      T(x, String(i + 4), M + 6, cy + 11, F(700, 32), C.dim);
+      pic(x, ims[i + 3], M + 76, cy, r, null, s.name, s.sq); if (s.plat) platDot(x, s.plat, M + 76 + r * .75, cy + r * .75, 6);
+      const nm = fit(x, s.name, W - 2 * M - 360, 700, 30, 18, false); T(x, nm.t, M + 76 + r + 20, cy + 10, nm.font, C.ink);
+      const v = fit(x, valT(s), 240, 700, 34, 22); T(x, v.t, W - M, cy + 12, v.font, C.ink, 'right');
+      x.fillStyle = 'rgba(255,255,255,.06)'; x.fillRect(M, ly + (i + 1) * rh - 12, W - 2 * M, 2);
+    });
+    footer(x, L, d);
+  }};
+
+  // two numbers per channel side by side (peak viewers and hours watched): who drew the biggest crowd vs who held it
+  D.duo = {name: 'Peak vs hours', ok: d => items(d).filter(i => i.alt && +i.alt.value > 0).length >= 3, async draw(x, L, d) {
+    await bgDark(x, L, d, {noArt: true});
+    const {M, W, H} = L; let y = header(x, L, {...d, title: d.itemsTitle || d.title, sub: listSub(d)}, {size: L.sq ? 70 : 82});
+    const it = items(d).slice(0, L.st ? 9 : L.sq ? 5 : 7), ims = await Promise.all(it.map(i => SK.img(i.img)));
+    const a1 = String(d.metric || 'peak viewers').toUpperCase(), a2 = String((it.find(i => i.alt) || {}).alt.label || 'hours watched').toUpperCase();
+    y += 52; x.fillStyle = C.lime; x.fillRect(M, y - 16, 16, 16); let lx = M + 26 + spaced(x, a1, M + 26, y, F(700, 22), C.ink, 2.5) + 34;
+    x.fillStyle = C.cyan; x.fillRect(lx, y - 16, 16, 16); spaced(x, a2, lx + 26, y, F(700, 22), C.ink, 2.5);
+    const top = y + 34, bottom = L.st ? H - 240 : H - 112, rh = (bottom - top) / it.length;
+    const m1 = Math.max(...it.map(i => +i.value || 0), 1), m2 = Math.max(...it.map(i => +(i.alt || {}).value || 0), 1);
+    const r = Math.min(34, rh * .28), tx = M + 70 + 2 * r + 18, bw = W - M - tx - 170;
+    it.forEach((s, i) => {
+      const y0 = top + rh * i, cy = y0 + rh / 2;
+      T(x, String(i + 1).padStart(2, '0'), M, cy + 12, F(700, 36), i < 3 ? RANKC[i] : C.dim);
+      pic(x, ims[i], M + 70 + r, cy, r, i < 3 ? {c: RANKC[i], w: 3, gap: 3} : null, s.name, s.sq); if (s.plat) platDot(x, s.plat, M + 70 + r * 1.75, cy + r * .75, 7);
+      const nm = fit(x, s.name, W - M - tx, 700, Math.min(30, rh * .26), 18, false); T(x, nm.t, tx, cy - rh * .14, nm.font, C.ink);
+      const bh = Math.max(10, Math.min(20, rh * .13)), b1 = cy + rh * .04, b2 = b1 + bh + 10;
+      const w1 = bw * (+s.value || 0) / m1, w2 = bw * (+(s.alt || {}).value || 0) / m2;
+      x.fillStyle = 'rgba(255,255,255,.05)'; rr(x, tx, b1, bw, bh, 4); x.fill(); rr(x, tx, b2, bw, bh, 4); x.fill();
+      rr(x, tx, b1, Math.max(4, w1), bh, 4); x.fillStyle = C.lime; x.fill();
+      rr(x, tx, b2, Math.max(4, w2), bh, 4); x.fillStyle = C.cyan; x.fill();
+      const vs = Math.min(34, bh + 14);
+      T(x, valT(s), W - M, b1 + bh - 1, F(700, vs), C.lime, 'right');
+      if (s.alt) T(x, val(s.alt.value, s.alt.f || 'short'), W - M, b2 + bh + 2, F(700, vs), C.cyan, 'right');
+      if (i < it.length - 1) { x.fillStyle = 'rgba(255,255,255,.06)'; x.fillRect(M, y0 + rh - 1, W - 2 * M, 2); }
+    });
+    footer(x, L, d);
+  }};
+
+  // a wall of faces: 3 across, rank, name, number (a carousel slide)
+  D.grid = {name: 'Wall', ok: d => items(d).length >= 6, async draw(x, L, d) {
+    await bgDark(x, L, d, {noArt: true});
+    const {M, W, H} = L; let y = header(x, L, {...d, title: d.itemsTitle || d.title, sub: listSub(d)}, {size: L.sq ? 64 : 80});
+    if (d.metric) { y += 44; metricLine(x, L, d, y); }
+    const cols = 3, rows = L.st ? 4 : L.sq ? 2 : 3, it = items(d).slice(0, cols * rows), nR = Math.ceil(it.length / cols);
+    const ims = await Promise.all(it.map(i => SK.img(i.img)));
+    const top = y + 34, bottom = L.st ? H - 230 : H - 108, gap = 18, cw = (W - 2 * M - gap * (cols - 1)) / cols, ch = (bottom - top - gap * (nR - 1)) / nR;
+    it.forEach((s, i) => {
+      const cx0 = M + (i % cols) * (cw + gap), cy0 = top + Math.floor(i / cols) * (ch + gap), hot = i < 3;
+      rr(x, cx0, cy0, cw, ch, 14); x.fillStyle = hot ? 'rgba(182,242,58,.07)' : C.card; x.fill(); x.lineWidth = 2; x.strokeStyle = hot ? 'rgba(182,242,58,.35)' : C.line; x.stroke();
+      x.font = B(700, 26); const nl = nameLines(x, s.name, cw - 24, 2, true).slice(0, 2), ns = nl.length > 1 ? 23 : 27;
+      const vS = Math.min(46, ch * .15), r = Math.max(22, Math.min(cw * .26, (ch - 24 - 30 - nl.length * (ns + 4) - vS - 34) / 2)), pcy = cy0 + 18 + r + 6;
+      pic(x, ims[i], cx0 + cw / 2, pcy, r, hot ? {c: RANKC[i], w: 4, gap: 4} : {c: 'rgba(255,255,255,.18)', w: 2, gap: 3}, s.name, s.sq);
+      if (s.plat) platDot(x, s.plat, cx0 + cw / 2 + r * .74, pcy + r * .74, 9);
+      rr(x, cx0 + 12, cy0 + 12, 46, 34, 6); x.fillStyle = hot ? RANKC[i] : 'rgba(255,255,255,.12)'; x.fill();
+      T(x, '#' + (i + 1), cx0 + 35, cy0 + 37, F(700, 24), hot ? '#0b0b12' : C.ink, 'center');
+      nl.forEach((l, j) => { const f = fit(x, l, cw - 24, 700, ns, 15, false); T(x, f.t, cx0 + cw / 2, pcy + r + 22 + ns + j * (ns + 4), f.font, C.ink, 'center'); });
+      const v = fit(x, valT(s), cw - 24, 700, vS, 22); T(x, v.t, cx0 + cw / 2, cy0 + ch - 20, v.font, hot ? C.lime : C.ink, 'center');
+    });
+    footer(x, L, d);
+  }};
+
+  // the month (or tournament) in one poster: the headline numbers, number one in the spotlight, the next four
+  D.recap = {name: 'Recap', ok: d => items(d).length >= 3, async draw(x, L, d) {
+    await bgDark(x, L, d, {noArt: true});
+    const {M, W, H} = L; let y = header(x, L, d, {size: L.sq ? 72 : 88});
+    if ((d.stats || []).length) y = statRow(x, L, y + (L.st ? 60 : 34), d.stats.slice(0, 3), {size: L.sq ? 46 : 54});
+    const it = items(d).slice(0, 5), ims = await Promise.all(it.map(i => SK.img(i.img))), s = it[0];
+    const bottom = L.st ? H - 240 : H - 110, stripH = L.sq ? 0 : L.st ? 300 : 230, spotTop = y + (L.st ? 50 : 26), spotBot = bottom - stripH - 20;
+    const r = Math.max(48, Math.min(L.st ? 130 : 96, (spotBot - spotTop) * .36)), cx = M + r + 12, cy = (spotTop + spotBot) / 2;
+    rr(x, M - 12, spotTop, W - 2 * M + 24, spotBot - spotTop, 18); x.fillStyle = 'rgba(182,242,58,.06)'; x.fill(); x.lineWidth = 2; x.strokeStyle = 'rgba(182,242,58,.32)'; x.stroke();
+    x.save(); x.shadowColor = 'rgba(182,242,58,.5)'; x.shadowBlur = 50; pic(x, ims[0], cx + 12, cy, r, {c: C.lime, w: 6, gap: 5}, s.name, s.sq); x.restore();
+    if (s.plat) platDot(x, s.plat, cx + 12 + r * .74, cy + r * .74, 12);
+    const tx = cx + r + 52, tw = W - M - tx, room = spotBot - spotTop - 40, k = Math.min(1, room / (L.st ? 330 : 250));
+    const lS = 24 * Math.max(.75, k), nS = (L.st ? 64 : 52) * k, vS = (L.st ? 128 : 100) * k, aS = 26 * Math.max(.75, k);
+    const blockH = lS + 12 + nS + 10 + vS * .86 + (s.alt ? 12 + aS : 0); let ty = cy - blockH / 2 + lS;
+    spaced(x, '#1 ' + String(d.metric ? 'BY ' + d.metric : '').toUpperCase(), tx, ty, F(700, lS), C.lime, 3);
+    const nm = fit(x, s.name, tw, 700, nS, 22, false); ty += 12 + nm.s; T(x, nm.t, tx, ty, nm.font, C.ink);
+    const v = fit(x, valT(s), tw, 700, vS, 36); ty += 10 + v.s * .86; x.save(); x.shadowColor = 'rgba(182,242,58,.3)'; x.shadowBlur = 40; T(x, v.t, tx - 4, ty, v.font, C.lime); x.restore();
+    if (s.alt) { const a = fit(x, val(s.alt.value, s.alt.f || 'short') + ' ' + (s.alt.label || ''), tw, 600, aS, 15, false); ty += 12 + a.s; T(x, a.t, tx, ty, a.font, C.mute); }
+    if (stripH) {
+      const rest = it.slice(1), sw = (W - 2 * M) / Math.max(1, rest.length), rr2 = Math.min(44, sw * .22), sy = bottom - stripH + 20;
+      spaced(x, 'NEXT UP', M, sy, F(700, 20), C.mute, 3);
+      rest.forEach((q, i) => {
+        const qx = M + sw * i + sw / 2, qy = sy + 30 + rr2;
+        pic(x, ims[i + 1], qx, qy, rr2, {c: RANKC[i + 1] || 'rgba(255,255,255,.25)', w: 3, gap: 3}, q.name, q.sq);
+        T(x, '#' + (i + 2), qx - rr2 - 4, qy - rr2 + 6, F(700, 24), RANKC[i + 1] || C.mute, 'right');
+        const qn = fit(x, q.name, sw - 14, 700, 24, 15, false); T(x, qn.t, qx, qy + rr2 + 36, qn.font, C.ink, 'center');
+        const qv = fit(x, valT(q), sw - 14, 700, 34, 18); T(x, qv.t, qx, qy + rr2 + 36 + qv.s + 8, qv.font, C.ink, 'center');
+      });
+    }
+    footer(x, L, d);
+  }};
+
   const smooth = (x, P) => { x.moveTo(P[0][0], P[0][1]); for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], cx = (a[0] + b[0]) / 2; x.bezierCurveTo(cx, a[1], cx, b[1], b[0], b[1]); } };
   // a series cut where the readings stop (off air between days), each piece thinned to its highest reading per slot
   const pieces = (P0, slots) => {

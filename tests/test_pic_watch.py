@@ -113,4 +113,8 @@ assert wa["s8ul_sid"]["peak"] == 4000 and wa["RakaZone Gaming"]["logo"] == "http
 assert all(w["channel"] != "KRAFTON" for w in pg["wp_all"])
 sa = {x["channel"]: x for x in pg["streams_all"]}
 assert sa["s8ul_sid"]["viewers"] == 4000 and sa["s8ul_sid"]["at"].startswith("Sat 28 Nov") and sa["s8ul_sid"]["logo"], sa["s8ul_sid"]
+sm = pg["summary"]                                   # the whole tournament at a glance (owner, 1 Dec)
+assert sm["status"] == "final" and sm["peak"] == 29000 and sm["days"] == 2, sm
+assert [w["channel"] for w in sm["top_peak"]][:3] == ["RakaZone Gaming", "s8ul_sid", "mrzgoku"] and "P.K. GAMER" not in [w["channel"] for w in sm["top_peak"]]
+assert abs(sm["official"]["pct"] + sm["watch"]["pct"] + sm["community"]["pct"] - 100) < 0.5 and sm["watch"]["peak"] == 14000
 print("PIC WATCH OK")
