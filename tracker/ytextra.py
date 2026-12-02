@@ -1295,6 +1295,10 @@ def _follower_snapshot(sids: list) -> int:
         f = (kick_info(slug) or {}).get("followers_count") or ((kick_info(slug) or {}).get("followersCount"))
         if f is not None:
             got[f"kick:{slug}"] = int(f)
+    now = time.time()
+    for sid in sids:
+        if sid not in got:
+            _FFAIL[sid] = now                 # no count came back (banned, renamed, Kick refused): try it again later
     if got:
         with store._lock:
             c = _db()
@@ -1304,15 +1308,43 @@ def _follower_snapshot(sids: list) -> int:
     return len(got)
 
 
+_FFAIL = {}      # sid -> when its follower count last failed to come back
+
+
+def _streamers_first(platforms_=("twitch", "kick")) -> list:
+    """Kick / Twitch channels in the rankings, Indian ones first, then by hours watched in the last 30 days (the
+    rankings' own numbers: no scan of sc_daily)."""
+    from tracker import ranks
+    rows = [r for r in (ranks._R.get("rows") or {}).values() if r.get("platform") in platforms_ and r.get("live_30d")]
+    rows.sort(key=lambda r: (r.get("country") != "IN", -(r.get("live_30d") or 0)))
+    return [r["sid"] for r in rows]
+
+
 def followers_once(limit: int = 300) -> int:
-    """Daily follower counts for Twitch/Kick channels: followed (tracked) ones first, then the most watched."""
+    """Daily follower counts for Twitch/Kick channels: followed (tracked) ones first, then the streamers in the
+    rankings (India first, most watched first), then the rest by hours watched. A channel whose count didn't come back
+    waits 12 hours: 1 Dec only 197 of India's 452 Kick streamers in November had a follower count (soulzeref, 4,795
+    hours watched, none), as the same failing channels took the head of the queue every 15 minutes."""
     d = _day()
     since = (datetime.now(events.REPORT_TZ).date() - timedelta(days=30)).strftime("%Y-%m-%d")
+    now = time.time()
     with store.reading():
-        todo = [r[0] for r in _db().execute(
+        c = _db()
+        done = {r[0] for r in c.execute("SELECT sid FROM sc_chstats WHERE day=? AND (sid LIKE 'kick:%' OR sid LIKE 'twitch:%')", (d,))}
+        tracked = [r[0] for r in c.execute("SELECT sid FROM sc_channels WHERE platform IN ('twitch','kick') AND tracked=1")]
+        ranked = _streamers_first()
+        rest = [] if len(ranked) > 50 else [r[0] for r in c.execute(
             """SELECT c.sid FROM sc_channels c LEFT JOIN (SELECT sid, SUM(hw) hw FROM sc_daily WHERE day>=? GROUP BY sid) d
-               ON d.sid=c.sid WHERE c.platform IN ('twitch','kick') AND c.sid NOT IN (SELECT sid FROM sc_chstats WHERE day=?)
-               ORDER BY COALESCE(c.tracked,0) DESC, COALESCE(d.hw,0) DESC LIMIT ?""", (since, d, limit)).fetchall()]
+               ON d.sid=c.sid WHERE c.platform IN ('twitch','kick') ORDER BY COALESCE(d.hw,0) DESC LIMIT ?""",
+            (since, limit * 20)).fetchall()]
+    todo, seen = [], set()
+    for sid in tracked + ranked + rest:
+        if sid in seen or sid in done or now - _FFAIL.get(sid, 0) < 12 * 3600:
+            continue
+        seen.add(sid)
+        todo.append(sid)
+        if len(todo) >= limit:
+            break
     return _follower_snapshot(todo) if todo else 0
 
 
@@ -1437,7 +1469,7 @@ def _kick_videos(slug: str, since: float) -> list:
         return []
     out = []
     for v in r.json() if isinstance(r.json(), list) else []:
-        ls = v.get("livestream") or {}
+        ls = v.get("livestream") or v         # the list's items are the past livestreams themselves (title, duration)
         created = v.get("created_at") or ls.get("created_at") or ls.get("start_time")
         try:
             ts = int(datetime.fromisoformat(str(created).replace("Z", "+00:00").replace(" ", "T")).timestamp()) if created else None
@@ -1446,10 +1478,11 @@ def _kick_videos(slug: str, since: float) -> list:
         if ts and ts < since:
             continue
         uid = v.get("uuid") or v.get("id")
+        vu = (v.get("video") or {}).get("uuid") or uid           # the VOD's page is under the video's uuid
         out.append({"id": f"kk:{uid}", "title": ls.get("session_title") or v.get("title") or "", "ts": ts,
                     "views": v.get("views") or ls.get("views"), "likes": None, "comments": None,
                     "secs": int((ls.get("duration") or 0) / 1000) if (ls.get("duration") or 0) > 10000 else int(ls.get("duration") or 0),
-                    "live": 1, "short": 0, "approx": 0, "url": f"https://kick.com/{slug}/videos/{uid}"})
+                    "live": 1, "short": 0, "approx": 0, "url": f"https://kick.com/{slug}/videos/{vu}"})
     return out
 
 
@@ -1586,7 +1619,9 @@ def prefetch_once(n: int = 5) -> int:
                WHERE c.platform IN ('youtube','twitch','kick') ORDER BY COALESCE(c.tracked,0) DESC, COALESCE(t.subs,0) DESC LIMIT 2000""")]
         live_recent = {r[0] for r in _db().execute("SELECT sid FROM sc_channels WHERE platform IN ('twitch','kick') AND last_live>?",
                                                    (time.time() - 3 * 86400,))}
-    done = other = 0
+    seen_ = set(cand)                         # Kick / Twitch: every streamer in the rankings, India first, not only the
+    cand += [s_ for s_ in _streamers_first() if s_ not in seen_]   # biggest 2,000 by followers among YouTube's millions
+    done = other = 0                          # (1 Dec: 184 of India's 452 Kick streamers in November had past-stream views)
     for sid in cand:
         if done >= n and other >= 30:
             break

@@ -159,7 +159,9 @@
   "yt:UC3niI-6Fi6-BYoYdQitYwYg",
   "yt:UCtRl1CNeqbb0gQ6VTz_xBUw",
   "kick:mufijulgaming",
-  "yt:UCoKx1g1SfpQGzkuvuRLP1Rg"
+  "yt:UCoKx1g1SfpQGzkuvuRLP1Rg",
+  "kick:neeyo-gaming",
+  "kick:jonathangaminng"
  ],
  "category": {
   "yt:UCIsEhwBMPkRHsEgqYAPQHsA": "Sports",
@@ -185,7 +187,8 @@
   "kick:harshxtassu": "Just Chatting",
   "kick:abcricinfo16official": "Sports",
   "kick:bagadbillagang": "Just Chatting",
-  "yt:UCE5RIa7b_JIK0a31Uaq4xRw": "News & Politics"
+  "yt:UCE5RIa7b_JIK0a31Uaq4xRw": "News & Politics",
+  "kick:s8ul_esports": "Esports"
  },
  "reviewed": {
   "twitch:sazof36": "2026-11-24",
@@ -1133,6 +1136,12 @@
   "yt:UC6VRnJjHgE5gCXOeuHnyo9Q": "checked 1 Dec: Indian, category fits",
   "yt:UClnxl0m2a9wRsbUkMSEvmVw": "checked 1 Dec: Indian, category fits",
   "yt:UCXH2Zg88oPV3CiRhC-yliqA": "Zaye Plays: 20.1K subs, avg 2,509 (12%) horror games: under the bot rule",
-  "yt:UCELAIy1E8A-7IrUlAaGr_vA": "checked 1 Dec: Indian, category fits"
+  "yt:UCELAIy1E8A-7IrUlAaGr_vA": "checked 1 Dec: Indian, category fits",
+  "kick:neeyo-gaming": "1 Dec: look-alike of neyoo_gaming (one 18-min stream 8 Nov titled 'BIGBOSS WATCHPARTY ... WITH NEYOO_GAMING AND KAASHPLAYS'); a restream, not Neyoo: blocked",
+  "kick:jonathangaminng": "1 Dec: typo look-alike of jonathangaming (one 18-min BGMI watch party 13 Nov, 39 peak); not Jonathan: blocked",
+  "kick:s8ul_esports": "1 Dec: S8UL's esports channel (S8UL Creator Championship 13-15 Nov, set to Just Chatting on Kick): Esports, like skyesports / nodwingaming",
+  "kick:skyesports_2": "1 Dec: checked, Skyesports' own map-stream channel (CEGC 2026 map streams): real, kept",
+  "kick:nodwingaming3": "1 Dec: checked, NODWIN's map-stream channel (Red Bull Solo Legends S2 map view): real, kept",
+  "kick:shivaskyesports": "1 Dec: 'CEGC EXCLUSIVE HERO CAM' streams, likely Skyesports founder Shiva Nandy: kept"
  }
 }
