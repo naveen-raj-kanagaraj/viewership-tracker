@@ -65,6 +65,17 @@ def _viewbot(followers: int, peak, avg) -> bool:
     return bool((peak or 0) >= 50 and peak > followers) or bool((avg or 0) >= 30 and avg > 0.25 * followers)
 
 
+def _gain_ok(a, m, b, cap=.25) -> bool:
+    """A followers / subscribers gain from reading a to reading b. Within `cap` of the count, or more when a reading
+    between them confirms steady growth: m between a and b, neither half over 80% of the whole. A misread start or end
+    puts nearly all the gain in one half. (Owner, 1 Dec: Neyoo 158K -> 221K in November, +39%, read every day, was
+    dropped as a misread by the plain 25% cap; so were Jonathan, Skyesports and FocusedIndian.)"""
+    d = b - a
+    if abs(d) <= cap * max(b, 1000):
+        return True
+    return m is not None and d > 0 and a < m < b and m - a <= .8 * d and b - m <= .8 * d
+
+
 def _tuples(c, sql, args=()):
     """Plain tuples (not sqlite3.Row objects) for reads of millions of rows: about twice as fast to go through."""
     cur = c.cursor()
@@ -83,14 +94,19 @@ def _rows():
         # (Seven GROUP BY queries each walked the whole (sid, day) index: 2+ minutes apiece on 23 Nov.)
         starts = {p: period_start(p).strftime("%Y-%m-%d") for p in PERIODS if p not in ("24h", "all")}
         d7 = (today - timedelta(days=7)).strftime("%Y-%m-%d")
-        keys = sorted(set(starts.values()) | {d30, d7})
+        mids = {}                       # each period's middle: the first reading after it confirms a big gain
+        for p, d in starts.items():
+            a = datetime.strptime(d, "%Y-%m-%d").date()
+            mids[p] = (a + (today - a) / 2).strftime("%Y-%m-%d")
+        keys = sorted(set(starts.values()) | {d30, d7} | set(mids.values()))
         lo = keys[0]
         latest, firstd = {}, {k: {} for k in keys}
         pme = today.replace(day=1) - timedelta(days=1)                 # last calendar month (the date view's month)
         pm0, pm1 = pme.replace(day=1).strftime("%Y-%m-%d"), pme.strftime("%Y-%m-%d")
         pa0, pa1 = pm0, (pme.replace(day=1) + timedelta(days=3)).strftime("%Y-%m-%d")       # its first reading: 1st-4th
         pb0, pb1 = (pme + timedelta(days=1)).strftime("%Y-%m-%d"), (pme + timedelta(days=4)).strftime("%Y-%m-%d")
-        mA, mB, mL = {}, {}, {}                 # first reading in the month, first after it, last inside it
+        mA, mB, mL, mM = {}, {}, {}, {}         # first reading in the month, first after it, last inside it, mid-month
+        pmid = pme.replace(day=15).strftime("%Y-%m-%d")
         for sid, day, subs, views in _tuples(c, "SELECT sid, day, subs, views FROM sc_chstats NOT INDEXED"):
             L = latest.get(sid)
             if L is None or day > L[2]:
@@ -101,16 +117,21 @@ def _rows():
                 mB[sid] = (subs, views, day)
             if pm0 <= day <= pm1 and (sid not in mL or day > mL[sid][2]):
                 mL[sid] = (subs, views, day)
+            if pmid <= day <= pm1 and (sid not in mM or day < mM[sid][2]):
+                mM[sid] = (subs, views, day)
             if day < lo:
                 continue
-            for k in keys:
-                if day >= k:
-                    f = firstd[k].get(sid)
-                    if f is None or day < f[2]:
-                        firstd[k][sid] = (subs, views, day)
+            for k in keys:                    # sorted: the first key after this day ends it
+                if day < k:
+                    break
+                f = firstd[k].get(sid)
+                if f is None or day < f[2]:
+                    firstd[k][sid] = (subs, views, day)
+        latest_day = {sid: v[2] for sid, v in latest.items()}
         latest = {sid: (v[0], v[1]) for sid, v in latest.items()}
         old, old7 = firstd[d30], firstd[d7]
         firsts = {p: firstd[d] for p, d in starts.items()}
+        middle = {p: firstd[d] for p, d in mids.items()}
         pcols = [p for p in PERIODS if p != "all"]
         pstarts = [(period_start(p) if p != "24h" else today - timedelta(days=1)).strftime("%Y-%m-%d") for p in pcols]
         # One straight read of sc_daily (rows that reached 10 viewers; the rest can't rank), summed here. Three GROUP BY
@@ -271,14 +292,18 @@ def _rows():
         for p in PERIODS:
             A = firsts.get(p, {}).get(sid) if p not in ("24h", "all") else None
 
-            def dg(i, A=A):
+            M = middle.get(p, {}).get(sid) if A else None
+
+            def dg(i, A=A, M=M):
                 if not (L and A) or L[i] is None or A[i] is None:
                     return None
                 d = L[i] - A[i]
                 if i == 1:                   # views gained: needs a real starting count, and a channel can't gain more
                     return d if A[1] > 0 and 0 <= d <= .6 * L[1] else None   # than ~60% of its lifetime views in the
-                return d if abs(d) <= .25 * max(L[i], 1000) else None        # period (22 Nov: new channels showed total
+                                                                              # period (22 Nov: new channels showed total
                                                                               # views as "views gained", e.g. +368M of 368M)
+                m_ = M[i] if M and A[2] < M[2] < (latest_day.get(sid) or "") else None
+                return d if _gain_ok(A[i], m_, L[i]) else None
             if p == "24h":
                 pm["views_24h"], pm["subs_24h"] = (g1[0], g1[1]) if g1 else (None, None)
             elif p == "all":
@@ -288,9 +313,10 @@ def _rows():
             if ch["platform"] != "youtube":          # Kick / Twitch: views of the past broadcasts streamed in the period
                 pm["views_" + p] = (vod.get(sid) or {}).get(p)
             h = (hwp.get(sid) or {}).get(p)
-            pm["live_" + p] = round(h) if h else None
             pm["peak_" + p] = (pkp.get(sid) or {}).get(p) or None
-            pm["avg_" + p] = (avp.get(sid) or {}).get(p) or None
+            real = pm["peak_" + p] is not None   # a real stream in the period (10+ minutes, no lone spike): else no average
+            pm["live_" + p] = round(h) if h and real else None    # or hours either (owner, 1 Dec: ismail_w averaged
+            pm["avg_" + p] = ((avp.get(sid) or {}).get(p) or None) if real else None   # 636, no peak: one 6-minute reading)
             e = per.get((sid, p))
             pm["eng_" + p], pm["likes_" + p], pm["medv_" + p] = e if e else (None, None, None)
         rows.append({**pm, "sid": sid, "platform": ch["platform"], "name": ch["name"], "logo": ch["logo"], "url": ch["url"],
@@ -307,7 +333,9 @@ def _rows():
         if not B or B[2] <= A[2]:
             continue
         o = {}
-        if A[0] is not None and B[0] is not None and abs(B[0] - A[0]) <= .25 * max(B[0], 1000):
+        M = mM.get(sid)
+        if A[0] is not None and B[0] is not None and \
+                _gain_ok(A[0], M[0] if M and M[0] is not None and A[2] < M[2] < B[2] else None, B[0]):
             o["subs"] = B[0] - A[0]
         if A[1] and B[1] is not None and 0 <= B[1] - A[1] <= .6 * B[1]:
             o["views"] = B[1] - A[1]
@@ -884,8 +912,9 @@ def warm_last_month():
 
 def _range_row(r, v, x=None):
     h, pk, mn = v or (0, None, 0)
-    out = {**r, "live_range": round(h) if h else None, "peak_range": pk or None,
-           "avg_range": round(h * 60 / mn) if h and mn else None}
+    real = bool(pk)                           # same rule as the periods: no real stream in the dates, no average or hours
+    out = {**r, "live_range": round(h) if h and real else None, "peak_range": pk or None,
+           "avg_range": round(h * 60 / mn) if h and mn and real else None}
     for b in MONTH_BASES:
         out[b + "_range"] = (x or {}).get(b)
     return out
