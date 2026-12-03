@@ -165,6 +165,25 @@ PRESETS = {
         "queries": ["PIC 2026", "PUBG India Cup", "PUBG India Cup 2026"],
         "official": ["krafton india esports"],
     },
+    "rbsl": {
+        # Red Bull Solo Legends Season 2 (BGMI solo), by NODWIN Gaming. Not on Liquipedia's list, so no automatic tracker
+        # (owner, 3 Dec: "nodwin is streaming redbull solo legends on kick, ensure you track them"). Pro Qualifiers 23-26
+        # Nov on kick.com/nodwingaming (Hindi) + nodwingaming3 (map stream); 56-player LAN finale 3 Dec, 3 PM IST,
+        # Museo Camera, Gurugram, on NODWIN Gaming's Kick.
+        "name": "Red Bull Solo Legends S2",
+        "last_day": "2026-12-03",
+        "game": "BGMI",
+        "auto": True,                           # created on startup if missing
+        "kick": {"official": ["nodwingaming", "nodwingaming2", "nodwingaming3"]},
+        "official_title": True,                 # NODWIN's channels count while their title names it (they run other events)
+        "all_watch": True,                      # every other stream carrying it is a watch party
+        "scene_match": r"solo\s*legends",
+        "ended": False,
+        "next_start": "2026-12-03 15:00",       # IST
+        "match": ["solo legends", "red bull solo", "redbull solo", "rbsl"],
+        "queries": ["Red Bull Solo Legends", "Solo Legends BGMI", "Red Bull Solo Legends watch party"],
+        "official": ["nodwin"],
+    },
     "cegc": {
         "name": "CEGC",
         "lp_name": "CEGC 2026",                 # its name on Liquipedia (3 Nov - 13 Dec)
