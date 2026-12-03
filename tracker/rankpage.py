@@ -305,15 +305,20 @@ function rkStudio(){const CH=MODE==='channels',L=((CH?CR&&CR.rows:R&&R.rows)||[]
  const per=CH?C.metric.split('_')[1]:'',MO=CH?MONOF():null,ab=CH&&C.base==='live'?'peak':'live';
  const alt=s=>CH&&s[ab+'_'+per]!=null?{value:+s[ab+'_'+per]||0,f:'short',label:ab==='live'?'hours watched':'peak viewers'}:null;
  const items=L.slice(0,15).map(s=>({name:s.name,value:raw(s),label:txt(s),img:s.logo,plat:s.platform,wr:CH&&C.country?s.world_rank||null:null,tag:s.game||s.category||NAMES[s.platform],sub:[NAMES[s.platform],s.game||s.category,s.country_name].filter(Boolean).join(' · '),alt:alt(s)}));
- const bd=(s,i)=>({rank:i+1,line:'Ranked',name:s.name,scope,value:txt(s),metric:lab,avatar:s.logo,plat:s.platform,wr:CH&&C.country?s.world_rank||null:null});
+ // a channel's rank is its place in the list the filters pick (platform, country, category, game, dates), also when a
+ // search shows only the matches (owner, 3 Dec: a searched rachitroo_1 came out "#1" on the card, he is #12)
+ const RK=(s,i)=>+s.rank||i+1,SQ=CH&&!!C.q;
+ const bd=(s,i)=>({rank:RK(s,i),line:'Ranked',name:s.name,scope,value:txt(s),metric:lab,avatar:s.logo,plat:s.platform,wr:CH&&C.country?s.world_rank||null:null});
  const hw10=CH?L.slice(0,10).reduce((a,s)=>a+(+s['live_'+per]||0),0):0;
  const data={kicker:MO?'Monthly recap':'Rankings',date:pt||(CH?PLAB(C.metric.split('_')[1]):''),
   stats:CH?[{label:'#1 '+lab.split(',')[0].toLowerCase(),value:raw(L[0]),f:'short'},hw10?{label:'Hours watched, top 10',value:hw10,f:'short'}:null,{label:'Channels ranked',value:CR.total||L.length,f:'full'}].filter(Boolean):[],title:title+' '+where,sub:where+' · by '+lab.toLowerCase(),loc:REGION==='in'?'en-IN':'en-US',tz:CZ,path:location.pathname,
   items,itemsTitle:title,itemsSub:[where,pt].filter(Boolean).join(' · '),metric:lab,badge:bd(L[0],0),
-  takeaways:L.slice(0,4).map((s,i)=>({head:`#${i+1} ${s.name}`,body:`${txt(s)} ${lab.toLowerCase()}${s.game?' · '+s.game:''}`}))};
- SK.open({data,designs:MO?['recap','podium','bars','duo','board','grid','badge']:['board','bars','podium','duo','grid','recap','badge'],variants:L.slice(1,3).map((s,i)=>({id:'rank'+(i+2),name:'#'+(i+2)+' '+s.name,design:'badge',data:{badge:bd(s,i+1)}})),
-  extra:[{id:'podium',name:'Podium',blob:async f=>{const keep=FMT;FMT=f==='story'?'story':'post';try{return await makeCard(true)||await makeCard(false)}finally{FMT=keep}}}],
-  file:'rankings',title:title+' '+where,text:`${title} ${where}: `+L.slice(0,3).map((s,i)=>`${i+1}. ${s.name}`).join(' | ')+' '+location.href+' @letsgrowesports'});return true}
+  takeaways:L.slice(0,4).map((s,i)=>({head:`#${RK(s,i)} ${s.name}`,body:`${txt(s)} ${lab.toLowerCase()}${s.game?' · '+s.game:''}`}))};
+ if(SQ){data.stats=[];data.takeaways=[]}       // search results are not a top list: one card per match, at its real rank
+ SK.open({data,designs:SQ?['badge']:MO?['recap','podium','bars','duo','board','grid','badge']:['board','bars','podium','duo','grid','recap','badge'],
+  variants:L.slice(1,SQ?6:3).map((s,i)=>({id:'rank'+(i+2),name:'#'+RK(s,i+1)+' '+s.name,design:'badge',data:{badge:bd(s,i+1)}})),
+  extra:SQ?[]:[{id:'podium',name:'Podium',blob:async f=>{const keep=FMT;FMT=f==='story'?'story':'post';try{return await makeCard(true)||await makeCard(false)}finally{FMT=keep}}}],
+  file:'rankings',title:title+' '+where,text:(SQ?`${L[0].name}: #${RK(L[0],0)} in ${title} ${where}`:`${title} ${where}: `+L.slice(0,3).map((s,i)=>`${RK(s,i)}. ${s.name}`).join(' | '))+' '+location.href+' @letsgrowesports'});return true}
 document.getElementById('share').onclick=async()=>{if(rkStudio())return;const L0=MODE==='channels'?(CR&&CR.rows):(R&&R.rows);if(!L0||!L0.length)return;try{await document.fonts.ready}catch(e){}blob=await makeCard(true)||await makeCard(false);
  document.getElementById('mimg').src=URL.createObjectURL(blob);document.getElementById('modal').style.display='flex'};
 document.getElementById('cshare').onclick=()=>document.getElementById('share').onclick();
