@@ -86,7 +86,8 @@
   "yt:UCgK5cVz9XstnYjdXdrny73g",
   "twitch:pubgmobileesports",
   "twitch:pubgmobile_cis",
-  "kick:fmradioyt"
+  "kick:fmradioyt",
+  "kick:qayzer4"
  ],
  "block": [
   "twitch:sazof36",
@@ -162,7 +163,8 @@
   "kick:mufijulgaming",
   "yt:UCoKx1g1SfpQGzkuvuRLP1Rg",
   "kick:neeyo-gaming",
-  "kick:jonathangaminng"
+  "kick:jonathangaminng",
+  "yt:UCRq_KQ0AjxL4IyVuzyXqOPg"
  ],
  "category": {
   "yt:UCIsEhwBMPkRHsEgqYAPQHsA": "Sports",
@@ -688,7 +690,21 @@
   "yt:UCffbW2zaHeFcC08g5KUAKqg": "2026-12-03",
   "yt:UCyYfiiOs4BI_QevBiAavYRA": "2026-12-03",
   "yt:UCFpEYVgQ_i7-oCW1P7B3HAw": "2026-12-03",
-  "yt:UCIFlDRoUbkZ4xCyjbdu2uPA": "2026-12-03"
+  "yt:UCIFlDRoUbkZ4xCyjbdu2uPA": "2026-12-03",
+  "yt:UCRq_KQ0AjxL4IyVuzyXqOPg": "2026-12-04",
+  "kick:qayzer4": "2026-12-04",
+  "kick:spowergaming": "2026-12-04",
+  "kick:alexalive01": "2026-12-04",
+  "kick:exellar": "2026-12-04",
+  "kick:ritikjain360": "2026-12-04",
+  "kick:elchapo": "2026-12-04",
+  "yt:UCj8Ta2dWOQxdaZI0Qyi8KWw": "2026-12-04",
+  "yt:UCsZN_RKpPP5o_vztrOtPOKw": "2026-12-04",
+  "yt:UCojg05CFCdFG0969DWa2zSA": "2026-12-04",
+  "yt:UCy7FHRlnPqi9iB6MG6aR00A": "2026-12-04",
+  "yt:UCGW1gfKLbuP8_zsE1tXUYLA": "2026-12-04",
+  "yt:UCCz2TIEbOdPJ42QjMAV56qw": "2026-12-04",
+  "yt:UCBA_jxq-YCD4qgDHXFuPmVg": "2026-12-04"
  },
  "notes": {
   "twitch:sazof36": "634 followers, 17,184 peak: viewbots",
@@ -1195,6 +1211,20 @@
   "yt:UCffbW2zaHeFcC08g5KUAKqg": "Morin Lifestyle: moto vlogger, one GTA 6 stream (peak 151): fine",
   "yt:UCyYfiiOs4BI_QevBiAavYRA": "JISU IS LIVE: GTA 5 shorts-live, 185K subs: fine",
   "yt:UCFpEYVgQ_i7-oCW1P7B3HAw": "No End Zone: snake game streams, 34.1K subs, avg 1,312: fine",
-  "yt:UCIFlDRoUbkZ4xCyjbdu2uPA": "ICONIX EXTRA: GTA V / GTA 6, 34K subs, peak 7,400, avg 1,548: fine"
+  "yt:UCIFlDRoUbkZ4xCyjbdu2uPA": "ICONIX EXTRA: GTA V / GTA 6, 34K subs, peak 7,400, avg 1,548: fine",
+  "yt:UCRq_KQ0AjxL4IyVuzyXqOPg": "DJ DHARMENDRA AJMER: streams \"LIVE DRAW SDY / LIVE DRAW SYDNEY\" lottery draws (peak 23,647 in 0.5 h): hijacked channel, block",
+  "kick:qayzer4": "Qaiser Khan (Tillu Baloch, GTA RP); bio says \"From Karachi\": Pakistani, not Indian",
+  "kick:spowergaming": "BGMI scrims, 47% Hindi chat, peak 3,115: fine",
+  "kick:alexalive01": "Free Fire, 5,860 followers, 30-day avg 1,286 (22% of followers, under the 25% line), 1,166 chat messages: fine for now, watch",
+  "kick:exellar": "GTA RP / GTA 6 / Just Chatting, 47% Hindi chat, peak 726: fine",
+  "kick:ritikjain360": "Just Chatting in Hindi, 20,269 followers, avg 162: fine",
+  "kick:elchapo": "GTA V RP (Soulcity), 2,576 followers, avg 124, 60% Hindi chat: fine",
+  "yt:UCj8Ta2dWOQxdaZI0Qyi8KWw": "SOUL AYOGI: PUBG Mobile / PMGC watch parties, 106K subs, Hindi chat: fine",
+  "yt:UCsZN_RKpPP5o_vztrOtPOKw": "ZorbixLive: Minecraft streams, country India: fine",
+  "yt:UCojg05CFCdFG0969DWa2zSA": "GrooT R6: GTA 6 streams, peak 7,723: fine",
+  "yt:UCy7FHRlnPqi9iB6MG6aR00A": "GHOSTY RAJ LIVE: Roblox streams: fine",
+  "yt:UCGW1gfKLbuP8_zsE1tXUYLA": "True Meer: horror game streams (Platform 8): fine",
+  "yt:UCCz2TIEbOdPJ42QjMAV56qw": "LAXO PLAYZ: Roblox obby streams: fine",
+  "yt:UCBA_jxq-YCD4qgDHXFuPmVg": "Ludo Bot Live: Ludo King streams, avg 184: fine"
  }
 }
