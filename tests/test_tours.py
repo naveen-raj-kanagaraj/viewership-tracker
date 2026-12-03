@@ -7,20 +7,21 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tracker import liquipedia, scene, store
 
 RAW = {"freefire": """*Upcoming
-** Battle_of_Morocco/2026 | BOM 2026 | startdate=Dec 04 | enddate=Dec 12
+** Battle_of_Morocco/2026 | BOM 2026 | startdate=%(u0)s | enddate=%(u1)s
 *Ongoing
-** Free_Fire_World_Series/2026 | FFWS Global Finals 2026 | startdate=%s | enddate=%s
+** Free_Fire_World_Series/2026 | FFWS Global Finals 2026 | startdate=%(a)s | enddate=%(b)s
 *Completed
 ** Free_Fire_World_Series/Brazil/2026/Split_2 | FFWS BR 2026 S2 | startdate=Sep 01 | enddate=Oct 01
 """, "rainbowsix": """*Ongoing
-** BLAST/Major/2026/Osaka | BLAST R6 Major Osaka 2026 | startdate=%s | enddate=%s
+** BLAST/Major/2026/Osaka | BLAST R6 Major Osaka 2026 | startdate=%(a)s | enddate=%(b)s
 """}
 from datetime import datetime, timedelta, timezone
 d = datetime.now(timezone.utc)
 a, b = (d - timedelta(days=3)).strftime("%b %d"), (d + timedelta(days=5)).strftime("%b %d")
 T = []
 for w, raw in RAW.items():
-    T += liquipedia.parse(w, raw % (a, b) if "%s" in raw else raw)
+    T += liquipedia.parse(w, raw % {"a": a, "b": b, "u0": (d + timedelta(days=12)).strftime("%b %d"),   # upcoming: dates
+                                    "u1": (d + timedelta(days=20)).strftime("%b %d")} if "%(" in raw else raw)   # move with today
 store.kv_set("lp_tours", {"ts": time.time(), "tours": T})
 assert {t["name"] for t in liquipedia.active()} == {"FFWS Global Finals 2026", "BLAST R6 Major Osaka 2026"}
 
