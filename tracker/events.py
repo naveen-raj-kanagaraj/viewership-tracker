@@ -11,6 +11,7 @@ How it works, every POLL_SEC seconds while an event is active:
      unit per 50 streams).
 Each poll stores one sample per live stream and one total ("tick").
 """
+import bisect
 import os
 import pathlib
 import re
@@ -352,6 +353,34 @@ def need_official(ev: dict) -> bool:
     """Most events only record while the official broadcast is live. "need_official": False (say, a game category
     with no single broadcast) records whenever any of its streams is live."""
     return bool(opt(ev, "need_official", True))
+
+
+_OFFSEEN = {}       # event -> (checked at, official stream seen)
+
+
+def official_seen(ev: dict) -> bool:
+    """An automatic tracker with no official channel listed on Liquipedia that has since counted one of the publisher's
+    channels (official by name): the broadcast exists, so it is on air only while one of them is live (owner, 3 Dec:
+    PGC showed 'live' at 14:00 IST with two creators, one playing PUBG with 'Watchparty Later' in his title, three hours
+    before the broadcast)."""
+    key = (ev or {}).get("key", "")
+    if not PRESETS.get(key, {}).get("official_strict"):
+        return False
+    at, seen = _OFFSEEN.get(key, (0, False))
+    if seen or time.time() - at < 300:
+        return seen
+    try:
+        with store.reading():
+            seen = _db().execute("SELECT 1 FROM ev_streams WHERE event=? AND kind='official' LIMIT 1", (key,)).fetchone() is not None
+    except Exception:
+        seen = False
+    _OFFSEEN[key] = (time.time(), seen)
+    return seen
+
+
+def gate_official(ev: dict) -> bool:
+    """Record / show live only while an official stream is live."""
+    return need_official(ev) or official_seen(ev)
 
 
 # ---------- storage ----------
@@ -1539,7 +1568,7 @@ def fast_tick(ev: dict, now: float = None) -> dict:
         return {}
     total = sum(r["viewers"] for r in rows)
     by = {k: sum(r["viewers"] for r in rows if r["kind"] == k) for k in ("official", "watch party", "community")}
-    if by["official"] <= 0 and (need_official(ev) or total <= 0):
+    if by["official"] <= 0 and (gate_official(ev) or total <= 0):
         _OFFPK.pop(key, None)            # official off: the next start reads its peak again (a new day starts from 0)
         return {"total": total, "live": len(rows), "official_live": False}   # only record while the official broadcast is live
     if need_official(ev) and broadcast_over(key, by["official"], now):
@@ -1683,6 +1712,93 @@ def repair(key: str) -> dict:
         c.commit()
     store.kv_set(f"event_peak_break:{key}", {})
     return {"bad_samples": len(bad), "totals_fixed": fixed, "readings_without_official_dropped": dropped}
+
+
+# Trackers whose stored numbers get the official rule once (kv ev_offclean1:<key>): PGC 2026 counted PUBG's own
+# Korean, Twitch, Brazilian, Turkish, Russian, CIS, Taiwan and Japan broadcasts as watch parties, recorded while only
+# creators were live (pre-show, 'PGC at 14:00', 'Watchparty Later'), and counted a few streams that weren't watching.
+OFF_CLEAN = ("lp-pgc-2026-4949",)
+
+
+def official_cleanup(key: str) -> dict:
+    """Relabel by the current official rule and move those streams' viewers to official in every reading; take out
+    streams the title rule now refuses; drop readings with no official stream live, and samples left with none."""
+    ev = get(key)
+    if not ev:
+        return {}
+    from tracker import scene as _sc
+    col = {"official": "official", "watch party": "watch", "community": "community"}
+    with store._lock:
+        c = _db()
+        streams = c.execute("SELECT vid, channel, channel_id, title, kind FROM ev_streams WHERE event=?", (key,)).fetchall()
+        relabel, drop = {}, {}
+        for vid, ch, cid, ti, kind in streams:
+            if _sc._T_NOT.search(ti or "") and kind != "official":
+                drop[vid] = kind
+                continue
+            k = kind_of(ev, {"vid": vid, "channel": ch or "", "channel_id": cid or "", "title": ti or ""})
+            if k != kind and kind in col and k in col:
+                relabel[vid] = (kind, k)
+        ticks = c.execute("SELECT rowid, ts FROM ev_ticks WHERE event=? ORDER BY ts", (key,)).fetchall()
+        tts = [t[1] for t in ticks]
+        delta = {}                                # tick rowid -> {column: change}
+        for vid in list(relabel) + list(drop):
+            pts = c.execute("SELECT ts, viewers FROM ev_samples WHERE event=? AND vid=? ORDER BY ts", (key, vid)).fetchall()
+            if not pts:
+                continue
+            px = [p_[0] for p_ in pts]
+            i0, i1 = bisect.bisect_left(tts, pts[0][0] - 35), bisect.bisect_right(tts, pts[-1][0] + 35)
+            for rid, t in ticks[i0:i1]:
+                j = bisect.bisect_left(px, t)
+                near = min((pts[x] for x in (j - 1, j) if 0 <= x < len(pts)), key=lambda q: abs(q[0] - t))
+                if abs(near[0] - t) > 35 or near[1] <= 0:
+                    continue
+                d = delta.setdefault(rid, {"total": 0, "official": 0, "watch": 0, "community": 0, "live": 0})
+                if vid in relabel:
+                    a, b = relabel[vid]
+                    d[col[a]] -= near[1]
+                    d[col[b]] += near[1]
+                else:
+                    d["total"] -= near[1]
+                    d[col.get(drop[vid], "community")] -= near[1]
+                    d["live"] -= 1
+        c.executemany("UPDATE ev_ticks SET total=MAX(0,total+?), official=MAX(0,official+?), watch=MAX(0,watch+?), "
+                      "community=MAX(0,community+?), live=MAX(0,live+?) WHERE rowid=?",
+                      [(d["total"], d["official"], d["watch"], d["community"], d["live"], rid) for rid, d in delta.items()])
+        for vid, (a, b) in relabel.items():
+            c.execute("UPDATE ev_streams SET kind=? WHERE event=? AND vid=?", (b, key, vid))
+        for vid in drop:
+            c.execute("DELETE FROM ev_samples WHERE event=? AND vid=?", (key, vid))
+            c.execute("DELETE FROM ev_streams WHERE event=? AND vid=?", (key, vid))
+        gone = c.execute("DELETE FROM ev_ticks WHERE event=? AND official<=0", (key,)).rowcount
+        c.execute("""DELETE FROM ev_samples WHERE event=? AND NOT EXISTS (SELECT 1 FROM ev_ticks t WHERE t.event=ev_samples.event
+                     AND t.ts BETWEEN ev_samples.ts - 40 AND ev_samples.ts + 40)""", (key,))
+        c.execute("DELETE FROM ev_fine WHERE event=? AND NOT EXISTS (SELECT 1 FROM ev_ticks t WHERE t.event=ev_fine.event "
+                  "AND t.ts BETWEEN ev_fine.ts - 40 AND ev_fine.ts + 40)", (key,))
+        c.execute("""DELETE FROM ev_streams WHERE event=? AND NOT EXISTS (SELECT 1 FROM ev_samples s WHERE s.event=ev_streams.event
+                     AND s.vid=ev_streams.vid)""", (key,))
+        c.execute("""UPDATE ev_streams SET peak=(SELECT MAX(viewers) FROM ev_samples s WHERE s.event=ev_streams.event AND s.vid=ev_streams.vid),
+                     peak_at=(SELECT ts FROM ev_samples s WHERE s.event=ev_streams.event AND s.vid=ev_streams.vid ORDER BY viewers DESC LIMIT 1)
+                     WHERE event=?""", (key,))
+        c.commit()
+    store.kv_set(f"event_peak_break:{key}", {})
+    _BEST.pop(key, None)
+    _OFFSEEN.pop(key, None)
+    for k in [k for k in _DAYS if k[0] == key]:
+        _DAYS.pop(k, None)
+    out = {"relabeled": {v: b for v, (a, b) in relabel.items()}, "dropped": sorted(drop), "readings_without_official": gone,
+           "ts": int(time.time())}
+    print(f"Official clean-up {key}: {len(relabel)} relabeled, {len(drop)} dropped, {gone} readings without official", flush=True)
+    return out
+
+
+def official_cleanup_once(ev: dict) -> dict:
+    key = ev.get("key", "")
+    if key not in OFF_CLEAN or store.kv_get(f"ev_offclean1:{key}"):
+        return {}
+    out = official_cleanup(key)
+    store.kv_set(f"ev_offclean1:{key}", out or {"ts": int(time.time())})
+    return out
 
 
 def purge_unpermitted(key: str) -> dict:
@@ -2034,6 +2150,7 @@ def run_fast_forever():
                 for ev in evs:       # automatic trackers: official / watch party by the publisher-name rule (once)
                     try:
                         relabel_once(ev)
+                        official_cleanup_once(ev)
                     except Exception as e:
                         print(f"Relabel {ev.get('key')}: {str(e)[:150]}")
                 try:                 # the one-time tournament clean-up (waits for Liquipedia to load)
@@ -2334,7 +2451,7 @@ def poll(ev: dict, now: int = None) -> dict:
     _LIVE[ev["key"]] = {s["vid"]: s for s in streams}
     total = sum(s["viewers"] for s in streams)
     by = {k: sum(s["viewers"] for s in streams if s["kind"] == k) for k in ("official", "watch party", "community")}
-    official_live = (by["official"] > 0 or (not need_official(ev) and total > 0)) and not paused(ev["key"])
+    official_live = (by["official"] > 0 or (not gate_official(ev) and total > 0)) and not paused(ev["key"])
     if official_live and need_official(ev) and broadcast_over(ev["key"], by["official"], now):
         official_live = False                # the main official stream has ended (a regional one is still on)
     with store._lock:
@@ -2510,7 +2627,7 @@ def stats(key: str, since: float = 0, until: float = None) -> dict:
         out["live_now"] = sorted((x for x in lastv.values() if x["viewers"] > 0 and (not evx or permitted(evx, x))),
                                  key=lambda x: -x["viewers"])
     out["official_live"] = (recent and ticks[-1]["official"] > 0) or any(x["kind"] == "official" for x in out["live_now"]) \
-        or (not need_official(evx) and bool(out["live_now"]))
+        or (not gate_official(evx) and bool(out["live_now"]))
     if paused(key) or (need_official(evx) and is_over(key)):
         out["official_live"] = False
     if not out["official_live"]:

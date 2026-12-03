@@ -911,7 +911,11 @@ _T_GENERIC = re.compile(r"\b(championship|grand finals?|finals|playoffs|qualifie
 _T_MATCH = re.compile(r"\b(vs\.?|day \d+|week \d+|match \d+|stage|group [a-z0-9]|round|semi ?finals?|quarter ?finals?|"
                       r"bracket|map \d)\b", re.I)
 _T_NOT = re.compile(r"\bscrims?\b|\branked\b|\bcustom room|\bpublic match|rank\s*push|\bgameplay\b|\brush\b|conqueror|"
-                    r"road\s*to|\b\d+\s*h(rs?|oras?|ours?)?\s+(de|of)\b|marathon|subathon|\btdm\b|tier\s*list|podcast", re.I)
+                    r"road\s*to|\b\d+\s*h(rs?|oras?|ours?)?\s+(de|of)\b|marathon|subathon|\btdm\b|tier\s*list|podcast|"
+                    # not watching it now (owner, 3 Dec: PGC 'live' with 'PUBG PC Live ... Watchparty Later', 'Tomorrow PUBG
+                    # Global Championship', 'PGC Leavel Training', a new-patch stream naming the event's dates)
+                    r"\b(tomorrow|tmrw|coming\s*soon|next\s*(week|day))\b|(watch\s*-?\s*party|\bwp|co-?\s*stream)\s*(later|soon)\b|завтра|позже|\byar[ıi]n\b|amanh[ãa]|ma[ñn]ana|"
+                    r"\bbesok\b|\bdemain\b|\bholnap\b|พรุ่งนี้|내일|明日|\btraining\b|\bpatch\b", re.I)
 
 
 TOUR_GAME = {"VCT": "Valorant", "VCT Challengers": "Valorant", "VCT Game Changers": "Valorant",

@@ -35,7 +35,10 @@ OFFICIAL_RX = {
                  r"middle east|bangladesh|mena|pakistan|indonesia|thailand|vietnam)\b|^ff ?esports\b",
     "PUBG Mobile": r"pubg ?mobile|\bkrafton\b|battlegrounds mobile india|^bgmi ?esports",
     "BGMI": r"pubg ?mobile|\bkrafton\b|battlegrounds mobile india|^bgmi ?esports",
-    "PUBG: Battlegrounds": r"^pubg ?(esports|battlegrounds)|\bkrafton\b",
+    # PUBG's own channels in every language (owner, 3 Dec: PGC's Korean, Twitch, Brazilian, Turkish, Russian, CIS,
+    # Taiwan and Japan broadcasts were counted as watch parties, so official read 23% of hours)
+    "PUBG: Battlegrounds": r"^pubg[\s_:]*(esports|battlegrounds)|^pubg[\s_]*(cis|taiwan|tw|br|bra|brasil|japan|jp|kr|korea|thailand|"
+                           r"th|vn|vietnam|tr|turkiye|türkiye|latam|na|eu|sea|apac|mena|ru|ua|id)\b|^배틀그라운드\s*(이|e)?스포츠|\bkrafton\b",
     "Valorant": r"^valorant|riot ?games|^vct\b",
     "League of Legends": r"lol ?esports|riot ?games|^(lck|lec|lcs|lpl)\b",
     "Mobile Legends": r"mobile legends|^mlbb|^mpl\b|moonton",
@@ -78,6 +81,8 @@ def load() -> dict:
     auto = store.kv_get("auto_presets") or {}
     for p in auto.values():
         p.pop("links", None)                    # made before 26 Nov carried a Liquipedia link
+        if p.get("official_strict") and OFFICIAL_RX.get(p.get("game")):
+            p["official_rx"] = OFFICIAL_RX[p["game"]]   # the current rule, not the one stored when it was made
         if p.get("game") == "PUBG Mobile" and liquipedia._BGMI.search(p.get("name") or ""):
             p["game"] = "BGMI"                  # an Indian event made before its name was known as BGMI (Battlin, 29 Nov):
             p["official_rx"] = OFFICIAL_RX["BGMI"]   # India's categories on Kick and Twitch too
