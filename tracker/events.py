@@ -79,6 +79,42 @@ def flush():
     _WQ.join()
 
 
+def save_for_restart(timeout: float = 15) -> dict:
+    """Before an update restarts the process during a broadcast (owner, 3 Dec: "enable the site to restart during live
+    as well, just keep things going"): write out every queued reading, then keep each tracker's live streams and
+    broadcast state, so the new process counts them again at once instead of waiting for a search."""
+    t0 = time.time()
+    while _WQ.unfinished_tasks and time.time() - t0 < timeout:
+        time.sleep(.2)
+    live = {k: {v: dict(x) for v, x in list(d.items())} for k, d in list(_LIVE.items()) if d}
+    st = {"ts": time.time(), "live": live, "phase": {k: dict(v) for k, v in list(_PHASE.items())}}
+    try:
+        import json as _json
+        store.kv_set("ev_resume", _json.loads(_json.dumps(st, default=str)))
+    except Exception as e:
+        print(f"Save for restart: {str(e)[:150]}")
+    return {"events": len(live), "streams": sum(len(d) for d in live.values()), "queued_left": _WQ.unfinished_tasks}
+
+
+def resume_after_restart(max_age: float = 600) -> int:
+    """On start: the live streams saved just before a restart (under 10 minutes ago) are counted again right away."""
+    st = store.kv_get("ev_resume") or {}
+    if not st or time.time() - st.get("ts", 0) > max_age:
+        return 0
+    store.kv_set("ev_resume", {})
+    n = 0
+    now = time.time()
+    for k, d in (st.get("live") or {}).items():
+        if k in PRESETS and not PRESETS[k].get("ended") and d:
+            _LIVE[k] = d
+            n += len(d)
+    for k, ph in (st.get("phase") or {}).items():
+        if k in _LIVE:
+            _PHASE[k] = {**ph, "off_ts": now}          # still the same broadcast day (GRACE_SEC)
+    print(f"Resumed after restart: {n} live streams in {len(st.get('live') or {})} trackers", flush=True)
+    return n
+
+
 threading.Thread(target=_writer, daemon=True, name="event-writer").start()
 _PKMEM = {}     # event -> {vid: highest viewers written to ev_streams}: only a new peak is written every 2 s
 _BEST = {}      # event -> {"total"}: the peak whose make-up is stored (kv event_peak_break), without reading kv every 2 s
@@ -2150,6 +2186,10 @@ MINUTE = {}      # the minutely loop: when it last started, which step it is on 
 
 def run_fast_forever():
     """Background thread: live counters for every active event."""
+    try:
+        resume_after_restart()               # first: counting again within seconds of an update's restart
+    except Exception as e:
+        print(f"Resume after restart: {str(e)[:150]}")
     repair_once()
     recover_once()
 

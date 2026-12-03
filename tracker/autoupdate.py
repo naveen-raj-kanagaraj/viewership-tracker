@@ -2,7 +2,9 @@
 
 Every AUTO_UPDATE_MIN minutes (default 10): fetch origin/main; if it has new commits that fast-forward cleanly and the
 local tracked files are unedited, pull them, check every Python file still compiles (else roll back), then restart
-this process in place (same terminal, same arguments). Never while a tournament's official broadcast is live.
+this process in place (same terminal, same arguments). Also during a broadcast (owner, 3 Dec: "enable the site to
+restart during live as well, just keep things going but add the update"): queued readings are written out and the
+live streams saved first, and the new process counts them again at once (events.save_for_restart / resume_after_restart).
 Turn off with AUTO_UPDATE=false in .env.
 """
 import glob
@@ -76,9 +78,6 @@ def check_once() -> str:
             return "skipped: edited by hand on this machine: " + ", ".join(clash[:5])
         _git("merge", "--ff-only", "-q", "origin/main")
         return "notes updated (no restart): " + ", ".join(changed[:5])
-    if _on_air() and "[live]" not in _git("log", "--format=%s", f"{head}..{remote}"):
-        return "skipped: a tournament broadcast is live"     # code waits for the broadcast to end (owner: no restarts
-                                                             # while people are on the site); [live] only with his OK
     if clash:
         return "skipped: edited by hand on this machine: " + ", ".join(clash[:5])
     try:
@@ -100,6 +99,14 @@ def _not_running(f: str) -> bool:
 
 def _restart(why: str):
     print(f"Restarting in place: {why}", flush=True)
+    try:
+        from tracker import events
+        if _on_air():
+            print(f"Live: {events.save_for_restart()}", flush=True)    # readings written, live streams kept
+        else:
+            events.save_for_restart(timeout=5)
+    except Exception as e:
+        print(f"Save before restart: {str(e)[:150]}")
     try:
         from tracker import tunnel
         tunnel.stop()
