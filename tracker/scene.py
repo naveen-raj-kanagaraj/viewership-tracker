@@ -4993,6 +4993,7 @@ def channel(sid: str) -> dict:
         t0 = time.time()
         days = c.execute("SELECT day, game, peak, peak_at, mins, hw FROM sc_daily INDEXED BY sc_daily_sid WHERE sid=? ORDER BY day",
                          (sid,)).fetchall()
+        t_d = time.time() - t0
         t3 = time.time() - 3 * 86400
         samp = c.execute("SELECT ts, MAX(viewers) FROM sc_samples INDEXED BY sc_samples_sid WHERE sid=? AND ts>=? GROUP BY ts ORDER BY ts",
                          (sid, t3)).fetchall()
@@ -5028,7 +5029,8 @@ def channel(sid: str) -> dict:
     extra = _yt_extra(sid) if sid.startswith("yt:") else _other_extra(sid)
     t_x = time.time() - t1
     if time.time() - t0 > 3:                  # which part is slow, on the health page's warnings
-        print(f"Slow page build: channel {sid} {time.time() - t0:.1f}s (days+samples {t_db:.1f}s, extras {t_x:.1f}s)")
+        print(f"Slow page build: channel {sid} {time.time() - t0:.1f}s (days {t_d:.1f}s {len(days)} rows, samples "
+              f"{t_db - t_d:.1f}s {len(samp)} rows, extras {t_x:.1f}s)")
     return {"sid": sid, "name": ch["name"], "platform": ch["platform"], "url": ch["url"],
             "logo": _logo({"sid": sid, "logo": ch["logo"]}), "title": ch["title"], "game": ch["game"],
             "country": (country_of(ch["country"]) or ("", 0, ""))[2] or ("India" if ch["india"] else ""),
