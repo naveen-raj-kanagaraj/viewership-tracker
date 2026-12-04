@@ -260,7 +260,7 @@ body{font-size:14px}.wrap{padding:0 12px 20px}
  </div>
  <div class="gcard" id="gcardw"><div class="gh"><div><h2>Where the streamers are from</h2><div class="gsub">Viewers by the streamer's country. Grey: no located streamer live.</div></div><a class="btn" href="/map" style="text-decoration:none">OPEN MAP</a></div><iframe id="gframe" title="World map of live viewers" loading="lazy"></iframe></div>
 </div>
-<div id="evwrap"></div>
+__ASKBOX__<div id="evwrap"></div>
 <div class="card" id="otcard" style="display:none"><div class="head"><div><div class="lbl">Esports</div><h2>Tournaments</h2><div class="sub" id="ots"></div></div></div>
 <div class="otgrid"><div><div class="osh" id="otah"></div><div class="ott" id="ott"></div><div class="otmore" id="otmore"></div></div><aside class="otside" id="otside"></aside></div></div>
 <div class="hbar" id="hbar"><div><div class="lbl">Today</div><h2 id="hbt">Top today</h2></div><div class="qf" id="qf"></div><label class="hsel"><span>Category</span><select id="hcat"><option value="">All categories</option></select></label><a class="hopen" id="hopen" style="display:none"></a><div class="pulse" id="pulse" style="display:none"></div></div>
@@ -835,7 +835,9 @@ def build_html(cat: str = "", cat_name: str = "", region: str = "in", sec: str =
                   '.evt{position:absolute;left:0;right:0;bottom:0;padding:22px 14px 12px;background:linear-gradient(transparent,rgba(0,0,0,.85));display:flex;flex-direction:column}'
                   '.evt b{font:700 24px "Barlow Condensed",sans-serif;letter-spacing:.04em}.evt span{font-size:14px;color:#e6e6ee}'
                   '@media(max-width:640px){.evb{aspect-ratio:16/9}}</style>')
-    return (PAGE.replace("__SK__", sharekit.TAG).replace("__G6__", "true" if __import__("tracker").scene.gta6_on() else "false").replace("__EVBANNER__", banner).replace("__QS__", qs).replace("__PANEL_JS__", PANEL_JS).replace("__PANEL_CSS__", PANEL_CSS).replace("__TITLE__", html.escape(title)).replace("__DESC__", html.escape(desc))
+    from tracker import askbox                 # the Ask box: worldwide and India hubs only (hidden until it's on)
+    ask_html = askbox.html(region) if not cat and not sec else ""
+    return (PAGE.replace("__ASKBOX__", ask_html).replace("__SK__", sharekit.TAG).replace("__G6__", "true" if __import__("tracker").scene.gta6_on() else "false").replace("__EVBANNER__", banner).replace("__QS__", qs).replace("__PANEL_JS__", PANEL_JS).replace("__PANEL_CSS__", PANEL_CSS).replace("__TITLE__", html.escape(title)).replace("__DESC__", html.escape(desc))
                 .replace("__CATNAME__", json.dumps(cat_name)).replace("__CAT__", json.dumps(cat))
                 .replace("__SEC__", json.dumps(sec)).replace("__REGION__", json.dumps(region))
                 .replace("__SECTIONS__", json.dumps(scene.SECTIONS)).replace("__ALLG__", json.dumps([{"game": g, "slug": scene.slug(g)} for g, _ in scene.GAMES if scene.shown(g)])).replace("__TOPICS__", json.dumps(__import__("tracker.ytextra", fromlist=["x"]).CATEGORIES)).replace("__HOME__", home)
