@@ -217,8 +217,30 @@ def _dates(period: str, date_from: str, date_to: str, month: str):
     return None, None
 
 
+RANGE_WAIT = 25
+
+
+def _bounded(fn, wait: float = None):
+    """fn() in its own thread; None if it isn't done in RANGE_WAIT seconds (an answer shouldn't hang on a slow read)."""
+    import threading
+    box = {}
+
+    def go():
+        try:
+            box["v"] = fn()
+        except Exception as e:
+            box["e"] = e
+    t = threading.Thread(target=go, daemon=True, name="ask-range")
+    t.start()
+    t.join(RANGE_WAIT if wait is None else wait)
+    if "e" in box:
+        raise box["e"]
+    return box.get("v")
+
+
 def rankings(metric: str = "peak", period: str = "30d", platform: str = "youtube", country: str = "", category: str = "",
-             game: str = "", date_from: str = "", date_to: str = "", month: str = "", name: str = "", limit: int = 10) -> dict:
+             game: str = "", date_from: str = "", date_to: str = "", month: str = "", name: str = "", limit: int = 10,
+             _wait: float = None) -> dict:
     """The rankings page's lists: a period (24h ... all) or any dates / a month. With name, that channel's real place."""
     if metric not in METRIC_KEYS:
         return {"error": f"metric must be one of {', '.join(METRIC_KEYS)}"}
@@ -231,7 +253,9 @@ def rankings(metric: str = "peak", period: str = "30d", platform: str = "youtube
     if d0:
         if base == "size":
             return {"error": "followers (total) has no date range: use a period"}
-        d = ranks.top_range(platform, base, country, category, d0, d1, limit=10 ** 6, game=g)
+        d = _bounded(lambda: ranks.top_range(platform, base, country, category, d0, d1, limit=10 ** 6, game=g), _wait)
+        if d is None:                         # still being worked out: it keeps going and is kept for 6 hours
+            return {"error": "the site is still adding up those dates; ask again in a minute", "as_of": as_of()}
         key = d.get("metric") or base + "_range"
         when = f"{d0} to {d1}"
     else:
@@ -539,7 +563,7 @@ def run(name: str, args: dict) -> dict:
         return {"error": f"unknown lookup {name}"}
     t0 = time.time()
     try:                                      # the page functions read the database the way the pages do
-        out = fn(**{k: v for k, v in (args or {}).items() if v not in (None, "")})
+        out = fn(**{k: v for k, v in (args or {}).items() if v not in (None, "") and not str(k).startswith("_")})
     except TypeError as e:
         out = {"error": f"bad arguments: {str(e)[:120]}"}
     except Exception as e:
