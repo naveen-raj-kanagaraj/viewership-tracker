@@ -624,13 +624,18 @@ def channel_extra(sid: str) -> dict:
     """Super Chats (today / 7 / 30 days / all time, biggest ones) and channel stats (latest, gains) for one channel."""
     with store.reading():
         c = _db()
+        # one pass over this channel's rows, by its own index (owner, 4 Dec: a big YouTube channel's page took over 2
+        # minutes: four all-time sums, each free to walk the whole table by day)
+        per = c.execute("""SELECT day, SUM(usd), SUM(inr), SUM(CASE WHEN kind IN ('superchat','sticker') THEN 1 ELSE 0 END),
+                           SUM(CASE WHEN kind IN ('member','gift') THEN n ELSE 0 END) FROM sc_superchat INDEXED BY sc_superchat_ix
+                           WHERE sid=? GROUP BY day""", (sid,)).fetchall()
         sc = {}
         for k, n in (("today", 1), ("7d", 7), ("30d", 30), ("all", 0)):
-            r = c.execute("""SELECT SUM(usd), SUM(inr), SUM(CASE WHEN kind IN ('superchat','sticker') THEN 1 ELSE 0 END),
-                             SUM(CASE WHEN kind IN ('member','gift') THEN n ELSE 0 END) FROM sc_superchat WHERE sid=? AND day>=?""",
-                          (sid, _since(n))).fetchone()
-            sc[k] = {"usd": round(r[0] or 0, 2), "inr": round(r[1] or 0), "count": r[2] or 0, "members": r[3] or 0}
-        top = [dict(r) for r in c.execute("""SELECT author, amount, currency, usd, inr, ts, text FROM sc_superchat
+            d0 = _since(n)
+            rr = [r for r in per if r[0] >= d0]
+            sc[k] = {"usd": round(sum(r[1] or 0 for r in rr), 2), "inr": round(sum(r[2] or 0 for r in rr)),
+                     "count": sum(r[3] or 0 for r in rr), "members": sum(r[4] or 0 for r in rr)}
+        top = [dict(r) for r in c.execute("""SELECT author, amount, currency, usd, inr, ts, text FROM sc_superchat INDEXED BY sc_superchat_ix
                                              WHERE sid=? AND day>=? AND kind IN ('superchat','sticker') ORDER BY usd DESC LIMIT 5""",
                                           (sid, _since(30)))]
         st = [dict(r) for r in c.execute("SELECT day, subs, views, videos FROM sc_chstats WHERE sid=? ORDER BY day DESC LIMIT 31", (sid,))]
