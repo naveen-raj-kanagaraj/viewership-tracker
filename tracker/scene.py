@@ -1644,28 +1644,104 @@ def _canon_cat(name: str) -> str:
     return have
 
 
-def classify(category: str, title: str) -> str:
-    cat = (category or "").lower()
-    if cat:
-        for g, words in GAMES:
-            if any(w in cat for w in words):
-                return g if g not in _hidden() else "Other"      # GTA VI category before release: reaction streams
-        return _canon_cat(category.strip()[:40])   # the platform's own category name, one spelling per game
-    t = f" {(title or '').lower()} "
-    for g, words in GAMES:
+# A part of a title about later, not now: 'RANK PUSH TO TOP 10 BEGINS | GTA LATER' is not a GTA stream (owner, 4 Dec:
+# LoLzZz Gaming, a BGMI streamer, was filed under GTA V). Titles are cut at | • / and ' - ' and such parts dropped.
+_LATER = re.compile(r"\b(later|tomorrow|tmrw|soon|upcoming|coming up|next (stream|week|day|time)|after (this|that|stream|"
+                    r"the stream)|baad mein|kal)\b|\bat \d{1,2}(:\d\d)? ?(am|pm)\b")
+_BARE = {"GTA V": ("gta", "grand theft auto"), "PUBG: Battlegrounds": ("pubg",)}   # words that don't settle a version
+_VERSION = {"GTA V": re.compile(r"\bgta ?(v|5)\b|grand theft auto (v|5)\b|\brp\b|roleplay|soul ?city|yatra ?rp|showtown"),
+            "PUBG: Battlegrounds": re.compile(r"pubg ?pc|pubg:? battlegrounds|\bsteam\b|playerunknown")}
+
+
+def _now_part(title: str) -> str:
+    parts = re.split(r"[|•·/\n,&+]+| - | – |\bthen\b|\band\b|\bphir\b", title or "", flags=re.I)
+    keep = [p for p in parts if not _LATER.search(p.lower())]
+    return " ".join(keep) if keep else ""
+
+
+def _title_games(t: str) -> list:
+    """[(position, list index, game, matched word)] of every game a title names, in order of appearance."""
+    out = []
+    for i, (g, words) in enumerate(GAMES):
         if g in _hidden():
-            continue                        # "GTA 6 soon" titles before release are GTA V
-        if g == "GTA 6":                    # "#gta6" tags on a GTA V short are not GTA 6
-            t6 = re.sub(r"#\S+", " ", t)
-            if not (any(w in t6 for w in words) or _G6RX.search(t6)):
-                continue
-        if any(w in t for w in words) or (g == "GTA 6" and _G6RX.search(t)):   # "GTA VI🌴": an emoji right after
-            if g == "GTA 6" and (_G6NEWS.search(t) or any(w in t for w in _NEWSW)):
-                return "News" if (re.search(r"\b(news|bulletin|debate|live updates?)\b", t) or any(w in t for w in _NEWSW)) \
-                    else "Other"            # news / reaction / trailer coverage of GTA 6: never GTA 6 (owner, 19 Nov)
-            if g == "GTA 6" and _G6NOT.search(t) and not _G6PLAY.search(t):   # talking about it, not playing it
-                return "GTA V" if re.search(r"\bgta ?(v|5)\b|\brp\b|roleplay|soul ?city", t) else "Other"
-            return g
+            continue
+        tt = re.sub(r"#\S+", " ", t) if g == "GTA 6" else t   # "#gta6" tags on a GTA V short are not GTA 6
+        hits = [(tt.find(w), w) for w in words if w in tt]
+        if g == "GTA 6":
+            m = _G6RX.search(tt)
+            if m:
+                hits.append((m.start(), m.group(0)))
+        if hits:
+            p, w = min(hits)
+            out.append((p, i, g, w))
+    return sorted(out)
+
+
+_NICHE = {}
+
+
+def niche_game(sid: str):
+    """The game a YouTube channel streams and uploads most (its last 30 titles, read again every 6 hours): for a live
+    title that names no game ('NEW MODE IS HERE! | RANK PUSH TO TOP 10 BEGINS' is LoLzZz's BGMI). At least 3 titles
+    and half of those naming a game."""
+    hit = _NICHE.get(sid)
+    if hit and time.time() - hit[0] < 6 * 3600:
+        return hit[1]
+    g = None
+    try:
+        with store.reading():
+            rows = store.conn().execute("SELECT title FROM yt_videos WHERE sid IN (?,?) AND COALESCE(title,'')!='' "
+                                        "ORDER BY ts DESC LIMIT 30", (sid, sid[3:])).fetchall()
+        names = {n for n, _ in GAMES}
+        cnt = {}
+        for (t,) in rows:
+            k = classify("", t)
+            if k in names:
+                cnt[k] = cnt.get(k, 0) + 1
+        if cnt:
+            best = max(cnt, key=cnt.get)
+            if cnt[best] >= 3 and cnt[best] * 2 >= sum(cnt.values()):
+                g = best
+    except Exception as e:
+        print(f"Niche {sid}: {str(e)[:100]}")
+    _NICHE[sid] = (time.time(), g)
+    if len(_NICHE) > 50000:
+        _NICHE.clear()
+    return g
+
+
+def classify(category: str, title: str) -> str:
+    """A stream's game: what its title says it is playing now, else the platform's category. A title naming one game
+    beats a category naming another (owner, 4 Dec: 'Rank push to conqueror in bgmi' on Kick's Valorant category,
+    'GTA 5 SHOWTOWN RP' in GTA VI); parts of a title about later ('GTA LATER') don't count; with two games named, the
+    first one."""
+    cat = (category or "").lower()
+    tn = f" {_now_part(title).lower()} "
+    named = _title_games(tn) if tn.strip() else []
+    if cat:
+        gc = next((g for g, words in GAMES if any(w in cat for w in words)), None)
+        if gc in _hidden():
+            return "Other"                  # GTA VI category before release: reaction streams
+        fams = ({"GTA 6", "GTA V"}, {"BGMI", "PUBG Mobile", "PUBG: Battlegrounds"})
+        named = [n for n in named if not (n[3].strip() in _BARE.get(n[2], ()) and any(  # '#pubgm' next to 'bgmi': one game
+            m[2] != n[2] and m[3].strip() not in _BARE.get(m[2], ()) and any({m[2], n[2]} <= f for f in fams) for m in named))]
+        names = {g for _, _, g, _ in named}
+        if gc and len(names) == 1 and section_of(gc) == "gaming":   # Just Chatting / IRL with 'and GTA6' stays
+            gt, w = named[0][2], named[0][3]
+            fam = {"GTA 6", "GTA V"} if gt in ("GTA 6", "GTA V") else {"BGMI", "PUBG Mobile", "PUBG: Battlegrounds"}
+            bare = w.strip() in _BARE.get(gt, ()) and not _VERSION.get(gt, re.compile("$^")).search(tn)
+            if gt != gc and not (bare and gc in fam):    # 'gta rp' in GTA VI, 'pubg' in BGMI: the category's version
+                return gt
+        return gc or _canon_cat(category.strip()[:40])   # the platform's own category name, one spelling per game
+    t = tn
+    if named:
+        g = named[0][2]
+        if g == "GTA 6" and (_G6NEWS.search(t) or any(w in t for w in _NEWSW)):
+            return "News" if (re.search(r"\b(news|bulletin|debate|live updates?)\b", t) or any(w in t for w in _NEWSW)) \
+                else "Other"                # news / reaction / trailer coverage of GTA 6: never GTA 6 (owner, 19 Nov)
+        if g == "GTA 6" and _G6NOT.search(t) and not _G6PLAY.search(t):   # talking about it, not playing it
+            return "GTA V" if re.search(r"\bgta ?(v|5)\b|\brp\b|roleplay|soul ?city", t) else "Other"
+        return g
     if _SPORT_LEAGUE.search(t) and (_EVT.search(re.sub(r"[|•·:\[\]()🔴⚽🏀🏈#!]+", " | ", title or ""))
                                     or re.search(r"\b(gegen|contra|contre)\b|\b\d{1,2} ?[-–] ?\d{1,2}\b", t)) \
             and not (_SPORT_GAME.search(t) and not _SPORT_FAKE.search(t)):
@@ -1887,6 +1963,32 @@ def refile_games(days: int = 30, max_vids: int = 2500, pace=None) -> int:
         if g and g != "Other":
             todo.append((sid, d, g))
     moved = _move_days(todo, pace)
+    # days with a stream YouTube shows no card for: the titles read the current way, a title naming no game being the
+    # channel's own game (owner, 4 Dec: LoLzZz's 'RANK PUSH TO TOP 10 BEGINS | GTA LATER' filed as GTA V). Only moves
+    # between games, when every stream that day comes out as the same one.
+    nocard = [(sid, d, vs) for (sid, d), vs in by.items() if any(card(v) is None for v in vs)]
+    tt = {}
+    allv = sorted({v for _, _, vs in nocard for v in vs})
+    with store.reading():
+        for i in range(0, len(allv), 500):
+            ch = allv[i:i + 500]
+            tt.update(store.conn().execute(f"SELECT vid, title FROM yt_videos WHERE vid IN ({','.join('?' * len(ch))})", ch).fetchall())
+    names = {n for n, _ in GAMES if section_of(n) == "gaming"}
+    todo3 = []
+    for sid, d, vs in nocard:
+        if any(card(v) is None and not tt.get(v) for v in vs):
+            continue                           # a stream with neither card nor title: left as filed
+        gs = {card(v) or classify("", tt[v]) for v in vs}
+        gs = {(niche_game(sid) or "Other") if x == "Other" else x for x in gs}
+        if len(gs) != 1:
+            continue
+        g = gs.pop()
+        if g not in names:
+            continue
+        with store.reading():
+            cur = [r[0] for r in store.conn().execute("SELECT game FROM sc_daily WHERE day=? AND sid=? AND game!=?", (d, sid, g))]
+        todo3 += [(sid, d, g, og) for og in cur if og in names]
+    moved += _move_days(todo3, pace)
     # streams that name no game: filed under the channel's YouTube category ('Sports', 'Entertainment') not 'Other'
     _ytcat_load()
     d0 = day(since)
@@ -2619,8 +2721,8 @@ def cycle(now: float = None) -> dict:
             rejected.append(x)                # too small to matter worldwide; remembered so it isn't looked up again
             continue
         x["game"] = classify(x.get("category", ""), x.get("title", ""))
-        if x["platform"] == "youtube" and x["game"] == "Other":
-            x["game"] = yt_category_game(sid) or "Other"
+        if x["platform"] == "youtube" and x["game"] == "Other":    # no game in the title or YouTube's card: the
+            x["game"] = niche_game(sid) or yt_category_game(sid) or "Other"   # channel's own game, else its category
         x["tour"] = tournament(x.get("title", ""), x["game"])
         if x["tour"] and TOUR_GAME.get(x["tour"]):
             x["game"] = TOUR_GAME[x["tour"]]          # a VCT broadcast or co-stream is Valorant, whatever the category says
