@@ -140,6 +140,8 @@ def _rows():
         hw, top_game, acc = {}, {}, {}
         tg = {}
         pmo = {}                              # last calendar month, for the date view (monthly recaps): same pass
+        pdays, dkeep = {}, (today - timedelta(days=DAYS_KEPT)).strftime("%Y-%m-%d")   # each recent day, for any dates
+        _in = __import__("sys").intern
         for sid, day, game, h, pk, mn in _tuples(c, "SELECT sid, day, game, hw, peak, mins FROM sc_daily WHERE peak >= 10"):
             # A peak only counts from a real stream: 10+ minutes live, and not 8x+ the day's own average (24 Nov:
             # sazof36 '17,184' on a day it averaged 1,924; biggbosstelugulives one 6-minute reading). A long stream
@@ -164,7 +166,11 @@ def _rows():
                 tg[(sid, game)] = tg.get((sid, game), 0) + h
             if pm0 <= day <= pm1:
                 _range_add(pmo, sid, game, h, pk, mn)
+            if day >= dkeep:                  # _range_base's peak rule: no minutes, no peak
+                _range_add(pdays.setdefault(day, {}), _in(sid), _in(game) if isinstance(game, str) else game, h,
+                           None if mn is None else pk, mn)
         _PM["v"] = ((pm0, pm1), time.time(), pmo)
+        _save_days(dkeep, today.strftime("%Y-%m-%d"), pdays)
         hwp, pkp, avp = {}, {}, {}           # per period: hours watched, peak live viewers, average live viewers
         for sid, a in acc.items():
             for i, p in enumerate(pcols + ["all"]):
@@ -431,6 +437,45 @@ def _compute():
 
 
 CACHE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "ranks_cache.pkl")
+DAYS_KEPT = 62        # days of per-day sums kept by the rankings job (4 Dec: a week from 23 Nov read off sc_daily took
+                      # 15+ minutes on the server; the rankings job reads every day anyway, in one straight pass)
+_PD = {"mt": None, "v": None}
+_PD_LOCK = threading.Lock()
+
+
+def _days_path():
+    return os.path.join(os.path.dirname(os.path.abspath(store.DB_PATH)), "ranks_days.pkl")   # beside the database
+
+
+def _save_days(d0: str, d1: str, days: dict):
+    try:
+        DAYS = _days_path()
+        tmp = DAYS + ".tmp"
+        with open(tmp, "wb") as f:
+            pickle.dump({"from": d0, "to": d1, "at": time.time(), "days": days}, f, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, DAYS)
+    except Exception as e:
+        print(f"Ranks days: {str(e)[:100]}")
+
+
+def _days():
+    """The rankings job's per-day sums ({from, to, at, days: {day: {sid: {game: (hw, peak, minutes)}}}}), or None."""
+    DAYS = _days_path()
+    try:
+        mt = os.path.getmtime(DAYS)
+    except OSError:
+        return None
+    if _PD["mt"] != mt:
+        with _PD_LOCK:
+            if _PD["mt"] != mt:
+                try:
+                    with open(DAYS, "rb") as f:
+                        _PD["v"] = pickle.load(f)
+                except Exception as e:
+                    print(f"Ranks days: {str(e)[:100]}")
+                    _PD["v"] = None
+                _PD["mt"] = mt
+    return _PD["v"]
 
 
 def _clean(rows: dict) -> int:
@@ -848,6 +893,19 @@ def _range_base(d0: str, d1: str) -> dict:
     m = _R.get("month")
     if m and m[0] == k and (not _RNG.get(k) or _RNG[k][0] < m[1]):
         _RNG[k] = (time.time(), m[2])        # from the rankings job: refreshed with every set of rankings
+    pd = _days()
+    if pd and pd["from"] <= d0 and d1 <= pd["to"]:  # summed in memory from the rankings job's days: under a second
+        hit = _RNG.get(k)
+        if hit and hit[0] >= pd["at"] and time.time() - hit[0] < ttl:
+            return hit[1]
+        out = {}
+        for day, per in pd["days"].items():
+            if d0 <= day <= d1:
+                for sid, gs in per.items():
+                    for g, (h, pk, mn) in gs.items():
+                        _range_add(out, sid, g, h, pk, mn)
+        _RNG[k] = (time.time(), out)
+        return out
     while True:
         hit = _RNG.get(k)
         if hit and time.time() - hit[0] < ttl:

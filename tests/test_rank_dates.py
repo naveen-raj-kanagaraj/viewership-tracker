@@ -62,7 +62,8 @@ assert ranks._R["rows"]["twitch:aff"]["country"] == "IN"
 assert "twitch:aff" in profiles.due(), profiles.due()        # no follower count yet: due again, flag or not
 print("PROFILES DUE OK")
 
-# 1 Dec: one build per range, however many ask at once; one pass serves every game filter
+# 1 Dec: one build per range, however many ask at once; one pass serves every game filter (older than the 62 days
+# the rankings job keeps)
 import threading as _th
 ranks._RNG.clear()
 calls = []
@@ -72,7 +73,7 @@ def _counting():
     return _orig()
 scene._db = _counting
 res = []
-ths = [_th.Thread(target=lambda: res.append(ranks._range_vals(day(40), day(35)))) for _ in range(5)]
+ths = [_th.Thread(target=lambda: res.append(ranks._range_vals(day(80), day(75)))) for _ in range(5)]
 [t.start() for t in ths]; [t.join() for t in ths]
 scene._db = _orig
 assert len(calls) == 1 and len(res) == 5 and all(r == res[0] for r in res), (len(calls), len(res))
@@ -136,3 +137,17 @@ with _web.app.test_client() as cl:
         hv = cl.get(f"/api/topch?platform=all&metric=views_range&from={pm[0]}&to={pm[1]}&q={x['name'][:4].lower()}").get_json()
         assert hv["metric"] == "views_range" and any(r["sid"] == x["sid"] and r["rank"] == x["rank"] for r in hv["rows"]), hv
 print("RANK SEARCH OK")
+
+# any dates in the last 62 days come from the rankings job's own per-day sums, the same as reading the database
+# (4 Dec: a week from 23 Nov read off the database took 15+ minutes on the server)
+ranks.compute()
+pd = ranks._days()
+assert pd and pd["to"] == day(0) and day(9) in pd["days"] and day(20) in pd["days"], pd and sorted(pd["days"])
+ranks._RNG.clear()
+fast = ranks._range_base(day(9), day(1))
+os.remove(ranks._days_path())
+ranks._RNG.clear()
+assert ranks._days() is None
+slow = ranks._range_base(day(9), day(1))
+assert fast == slow and fast, (fast, slow)
+print("DAY SUMS OK")
