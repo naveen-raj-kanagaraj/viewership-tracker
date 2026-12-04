@@ -867,8 +867,10 @@ def _range_base(d0: str, d1: str) -> dict:
             # every day of every channel (1 Dec: November took 4+ minutes; the rankings job learned this 22 Nov)
             out = {}
             with store.reading():
-                for sid, g, h, pk, mn in _tuples(scene._db(), "SELECT sid, game, hw, peak, mins FROM sc_daily "
-                                                 "WHERE day BETWEEN ? AND ? AND peak >= 10", (d0, d1)):
+                for sid, g, h, pk, mn in _tuples(scene._db(), "SELECT sid, game, hw, peak, mins FROM sc_daily INDEXED BY "
+                                                 "sqlite_autoindex_sc_daily_1 WHERE day BETWEEN ? AND ? AND peak >= 10", (d0, d1)):
+                    # by the day index (4 Dec: left to itself the server walked the channel index, every day of every
+                    # channel: a week from 23 Nov still reading after 20 minutes)
                     if (mn is None or mn < 10) or (h and mn >= 30 and pk > 8 * h * 60 / mn):
                         pk = None             # the rankings' peak rule: 10+ minutes live, not 8x the day's average
                     _range_add(out, sid, g, h, pk, mn)

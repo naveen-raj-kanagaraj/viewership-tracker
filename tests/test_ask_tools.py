@@ -105,3 +105,12 @@ with _web.app.test_client() as cl:
     _auth.full = lambda: False
     assert cl.get('/api/ask/lookup?tool=site_info&args={}').status_code == 403
 print("LOOKUP ENDPOINT OK")
+
+# a date range that takes too long: the answer doesn't hang (the sum keeps going in the background)
+import time as _time
+_tr = ranks.top_range
+ranks.top_range = lambda *a, **k: _time.sleep(3) or {"rows": []}
+A.RANGE_WAIT = 1
+assert "still adding up" in A.rankings("peak", platform="youtube", country="IN", date_from=day(9), date_to=day(8))["error"]
+ranks.top_range, A.RANGE_WAIT = _tr, 25
+print("SLOW RANGE OK")

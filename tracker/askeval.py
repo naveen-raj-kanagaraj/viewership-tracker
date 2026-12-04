@@ -64,14 +64,14 @@ def expected(exp: dict) -> dict:
     """{'names': [...], 'digits': [...], 'rank': n} the reply must carry, from the database now."""
     out = {"names": list(exp.get("names") or []), "digits": [], "rank": None}
     if exp.get("top"):
-        r = ask_tools.rankings(**_rank_args(exp["top"]), limit=1)
+        r = ask_tools.rankings(**_rank_args(exp["top"]), limit=1, _wait=900)   # the test waits for slow date sums
         top = (r.get("top") or [None])[0]
         if not top:
             return {**out, "error": "no ranking for these filters"}
         out["names"].append(top["name"])
         out["digits"].append(str(top["value"]))
     if exp.get("rank_of"):
-        r = ask_tools.rankings(**_rank_args(exp["rank_of"]))
+        r = ask_tools.rankings(**_rank_args(exp["rank_of"]), _wait=900)
         m = (r.get("matches") or [None])[0]
         if not m:
             return {**out, "error": "channel not in that ranking"}
