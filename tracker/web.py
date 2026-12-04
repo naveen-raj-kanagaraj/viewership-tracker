@@ -1044,6 +1044,64 @@ def scene_audit():
     return _json(scanfix.audit_status())
 
 
+def _ask_who():
+    from tracker import ask
+    u = _auth.user() if _auth.ENABLED else None
+    return ask.ident(u, request.cookies.get("lge_ask", ""), _auth._net(), admin=_owner())
+
+
+def _ask_cookie(r, who):
+    if who.get("cookie"):
+        r.set_cookie("lge_ask", who["cookie"], max_age=400 * 86400, httponly=True, secure=True, samesite="Lax")
+    r.headers["Cache-Control"] = "no-store, private"
+    return r
+
+
+@app.route("/api/ask/state")
+def ask_state():
+    """The Ask box before a question: on / off, questions left, the locked message (per person: never cached)."""
+    from tracker import ask
+    who = _ask_who()
+    return _ask_cookie(Response(json.dumps(ask.state(who)), mimetype="application/json"), who)
+
+
+@app.route("/api/ask", methods=["POST"])
+def ask_post():
+    """A question: JSON {q, region, history}. Server-sent events: status (a lookup), delta (reply text), reset (clear
+    text shown before a lookup), done ({kind, text, left} or {locked} or {error})."""
+    from tracker import ask
+    if not request.is_json:                       # a form on another site can't post JSON without asking first
+        return Response('{"error":"json only"}', status=415, mimetype="application/json")
+    j = request.get_json(silent=True) or {}
+    who = _ask_who()
+    q, region = str(j.get("q") or "")[:400], "in" if j.get("region") == "in" else "global"
+    hist = j.get("history") if isinstance(j.get("history"), list) else []
+
+    def gen():
+        qq = queue.Queue()
+
+        def work():
+            try:
+                fin = ask.ask(q, region, hist, who, lambda ev, d: qq.put((ev, d)))
+            except Exception as e:
+                print(f"Ask: {str(e)[:200]}")
+                fin = {"error": ask.MSG_ERROR}
+            qq.put(("done", fin))
+        threading.Thread(target=work, daemon=True).start()
+        while True:
+            try:
+                ev, d = qq.get(timeout=150)
+            except queue.Empty:
+                yield f"event: done\ndata: {json.dumps({'error': ask.MSG_ERROR})}\n\n"
+                return
+            yield f"event: {ev}\ndata: {json.dumps(d, ensure_ascii=False)}\n\n"
+            if ev == "done":
+                return
+    r = Response(gen(), mimetype="text/event-stream")
+    r.headers["X-Accel-Buffering"] = "no"
+    return _ask_cookie(r, who)
+
+
 @app.route("/api/ask/lookup")
 def ask_lookup():
     """One Ask-box lookup on the live data, no model: /api/ask/lookup?tool=rankings&args={"metric":"peak"}. For checking

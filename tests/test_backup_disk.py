@@ -21,11 +21,16 @@ def writer():
             store.conn().execute("INSERT INTO big VALUES ('w')"); store.conn().commit()
         time.sleep(0.005)
 th = threading.Thread(target=writer); th.start()
+from tracker import ask                                   # the Ask box's counts go in the same backup (4 Dec)
+assert ask.DB_PATH.startswith(os.path.dirname(os.environ["TRACKER_DB"]))
+ask._count(["u:1"])
 open(os.path.join(backup.folder(), "tracker-2026-11-27.db.part"), "w").write("half")
 t = time.time(); p = backup.make(); stop.append(1); th.join()
 assert time.time() - t < 30 and os.path.exists(p), time.time() - t
 assert sqlite3.connect(p).execute("SELECT COUNT(*) FROM big").fetchone()[0] >= 20000
 assert not [f for f in os.listdir(backup.folder()) if f.endswith(".part")]           # the half-made copy is gone
+ak = [f for f in os.listdir(backup.folder()) if f.startswith("ask-")]
+assert ak and sqlite3.connect(os.path.join(backup.folder(), ak[0])).execute("SELECT n FROM usage").fetchone()[0] == 1, ak
 # not enough room: refused, nothing written
 backup.MARGIN = 1e15
 try:
