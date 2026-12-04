@@ -1,0 +1,4 @@
+{
+ "enabled": false,
+ "_about": "Ask box switch (tracker/ask.py): true turns it on for everyone, no restart. Admins can always ask. Optional \"model\" overrides ASK_MODEL."
+}

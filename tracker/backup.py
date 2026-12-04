@@ -102,6 +102,22 @@ def make() -> str:
                 os.remove(old)
     except Exception as e:
         print(f"Accounts backup failed: {str(e)[:120]}")
+    try:                                       # the Ask box's question counts and log (owner, 4 Dec: a crash must not
+        from tracker import ask                # reset everyone's counts)
+        if os.path.exists(ask.DB_PATH):
+            ad = os.path.join(folder(), f"ask-{datetime.now().strftime('%Y-%m-%d')}.db")
+            a, b = sqlite3.connect(ask.DB_PATH, timeout=30), sqlite3.connect(ad + ".part")
+            try:
+                a.backup(b)
+            finally:
+                b.close()
+                a.close()
+            os.replace(ad + ".part", ad)
+            os.chmod(ad, 0o600)
+            for old in sorted(glob.glob(os.path.join(folder(), "ask-*.db")))[:-max(1, _keep())]:
+                os.remove(old)
+    except Exception as e:
+        print(f"Ask backup failed: {str(e)[:120]}")
     keep = max(1, _keep())
     for old in sorted(glob.glob(os.path.join(folder(), "tracker-*.db")))[:-keep]:
         os.remove(old)
