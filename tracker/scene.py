@@ -165,13 +165,35 @@ def allowed() -> set:
 _KNOWN = {"at": 0, "set": frozenset()}
 
 
-def india_known() -> frozenset:
+_KLOCK = threading.Lock()
+
+
+def india_known(wait: bool = True) -> frozenset:
+    """Built once an hour, by one thread: callers get the last set at once while it rebuilds in the background
+    (owner, 4 Dec: channel pages took 2+ minutes after a restart, every page thread rebuilding this at once). Only the
+    very first build after a start is waited for, and not by pages (wait=False)."""
+    if time.time() - _KNOWN["at"] < 3600:
+        return _KNOWN["set"]
+    if _KNOWN["at"] or not wait:
+        if _KLOCK.acquire(blocking=False):
+            def bg():
+                try:
+                    _india_known_build()
+                finally:
+                    _KLOCK.release()
+            threading.Thread(target=bg, daemon=True, name="india-known").start()
+        return _KNOWN["set"]
+    with _KLOCK:
+        if not _KNOWN["at"]:
+            _india_known_build()
+    return _KNOWN["set"]
+
+
+def _india_known_build() -> frozenset:
     """Channels known to be Indian from what they did, each with its reason (_KNOWN['why']): the official channels of
     this site's Indian event trackers and their streams whose title names the event (BMSD, BMIC, CEGC ... / BGMI), the
     events' own Kick lists, every channel that has streamed BGMI (only played in India), past broadcast titles.
     Not every stream an event tracker came across: on 23 Nov that let in Greek ('NA LCQ MP FINALS WATCH PARTY', Apex)."""
-    if time.time() - _KNOWN["at"] < 3600:
-        return _KNOWN["set"]
     why = {}
     try:
         for k, v in events.PRESETS.items():
@@ -5070,7 +5092,7 @@ def _why(ch: dict) -> str:
         ok, why = india_why({"sid": ch["sid"], "platform": ch["platform"], "title": ch.get("title") or "",
                              "name": ch.get("name") or "", "language": ch.get("language") or "", "game": ch.get("game") or "",
                              "tags": ch.get("tags") or ""}, _norm_country(ch.get("country")) if ch.get("country") else None,
-                            india_known())
+                            india_known(wait=False))
         return ("Indian: " if ok else "Not Indian: ") + why
     except Exception as e:
         return f"unknown ({str(e)[:60]})"
