@@ -174,3 +174,12 @@ with _web.app.test_client() as cl:
     assert done["kind"] == "answer" and done["left"] == 0, done
     assert cl.post("/api/ask", data="q=x").status_code == 415
 print("ENDPOINTS OK")
+
+# the box: on the worldwide and India hubs only, hidden until /api/ask/state says it's on
+from tracker import scenepage
+for rg in ("in", "global"):
+    h = scenepage.build_html(region=rg)
+    assert 'id="ask"' in h and f'data-region="{rg}"' in h and 'style="display:none"' in h.split('id="ask"')[1][:120]
+    assert "Who's rising today?" in h and "/api/ask/state" in h
+assert 'id="ask"' not in scenepage.build_html(cat="bgmi", cat_name="BGMI", region="in")
+print("BOX OK")
