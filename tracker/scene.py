@@ -4990,9 +4990,13 @@ def channel(sid: str) -> dict:
         ch = c.execute("SELECT * FROM sc_channels WHERE sid=?", (sid,)).fetchone()
         if not ch:
             return {}
-        days = c.execute("SELECT day, game, peak, peak_at, mins, hw FROM sc_daily WHERE sid=? ORDER BY day", (sid,)).fetchall()
+        t0 = time.time()
+        days = c.execute("SELECT day, game, peak, peak_at, mins, hw FROM sc_daily INDEXED BY sc_daily_sid WHERE sid=? ORDER BY day",
+                         (sid,)).fetchall()
         t3 = time.time() - 3 * 86400
-        samp = c.execute("SELECT ts, MAX(viewers) FROM sc_samples WHERE sid=? AND ts>=? GROUP BY ts ORDER BY ts", (sid, t3)).fetchall()
+        samp = c.execute("SELECT ts, MAX(viewers) FROM sc_samples INDEXED BY sc_samples_sid WHERE sid=? AND ts>=? GROUP BY ts ORDER BY ts",
+                         (sid, t3)).fetchall()
+        t_db = time.time() - t0
     today = datetime.now(events.REPORT_TZ).date()
     now = _live_part(None, "global")["_now"].get(sid, 0)
     td = today.strftime("%Y-%m-%d")
@@ -5020,6 +5024,11 @@ def channel(sid: str) -> dict:
                 "hw": round(hw), "hours": round(mins / 60, 1), "days": len(zs),
                 "games": [k for k, _ in sorted(g.items(), key=lambda kv: -kv[1])][:4]}
     step = max(1, len(samp) // 240)
+    t1 = time.time()
+    extra = _yt_extra(sid) if sid.startswith("yt:") else _other_extra(sid)
+    t_x = time.time() - t1
+    if time.time() - t0 > 3:                  # which part is slow, on the health page's warnings
+        print(f"Slow page build: channel {sid} {time.time() - t0:.1f}s (days+samples {t_db:.1f}s, extras {t_x:.1f}s)")
     return {"sid": sid, "name": ch["name"], "platform": ch["platform"], "url": ch["url"],
             "logo": _logo({"sid": sid, "logo": ch["logo"]}), "title": ch["title"], "game": ch["game"],
             "country": (country_of(ch["country"]) or ("", 0, ""))[2] or ("India" if ch["india"] else ""),
@@ -5033,7 +5042,7 @@ def channel(sid: str) -> dict:
                       "game": max(z["games"], key=z["games"].get) if z["games"] else ""}
                      for d, z in sorted(by.items()) if d >= (today - timedelta(days=29)).strftime("%Y-%m-%d")],
             "recent": [[r[0], r[1]] for r in samp[::step]], "ranks": _ranks_of(sid), "live_ranks": _live_ranks_of(sid), "linked": _linked(sid),
-            **(_yt_extra(sid) if sid.startswith("yt:") else _other_extra(sid))}
+            **extra}
 
 
 def _profile(sid: str) -> dict:
