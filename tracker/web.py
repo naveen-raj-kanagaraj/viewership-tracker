@@ -1044,6 +1044,22 @@ def scene_audit():
     return _json(scanfix.audit_status())
 
 
+@app.route("/api/ask/lookup")
+def ask_lookup():
+    """One Ask-box lookup on the live data, no model: /api/ask/lookup?tool=rankings&args={"metric":"peak"}. For checking
+    the lookups against the pages (full access only; public numbers only)."""
+    if not _auth.full():
+        return Response('{"error":"locked"}', status=403, mimetype="application/json")
+    from tracker import ask_tools
+    try:
+        args = json.loads(request.args.get("args") or "{}")
+    except ValueError:
+        return Response('{"error":"args must be JSON"}', status=400, mimetype="application/json")
+    tool = (request.args.get("tool") or "")[:40]
+    return _memo(f"/api/ask/lookup:{tool}:{json.dumps(args, sort_keys=True)[:500]}", 20,
+                 _jdump(lambda: ask_tools.run(tool, args if isinstance(args, dict) else {})), "application/json")
+
+
 @app.route("/api/syncdays")
 def scene_syncdays():
     """What the tracker-to-rankings sync did each day (raised / capped / added) and the scan peaks above the tracker's it
