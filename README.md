@@ -108,7 +108,22 @@ The official broadcast and the watch parties rise and fall together with each ma
 - **Accuracy:** sanity checks on every reading, labelled estimates, metered API use, rate limits handled by waiting rather than dropping data.
 - **Speed:** pages are built ahead of time and served from memory (the most opened pages, the 40 biggest categories, every live tournament and the top channels in each region), kept across restarts, and refreshed in the background so a visitor never waits for a rebuild. Pages read the database through their own read-only connections, so they never wait for the tracker writing new readings. The live list and daily totals are built once and shared by every page, and the database log is checkpointed in the background so it stays small. Day totals per category are kept pre-added. Anything that needs an outside call (a YouTube start time, a channel's first statistics) runs in the background, never inside a page load.
 - **Stack:** Python and Flask, SQLite (WAL), Cloudflare in front of a single cloud VM, stdlib-first so updates deploy without new dependencies.
-- **Privacy:** no accounts and no tracking cookies. Visitor IP addresses are held in memory for 2 days only (abuse and bots); Predict & Win stores players' IP addresses to stop duplicate accounts. Both are disclosed in the [privacy policy](https://live.letsgrowesports.com/privacy).
+- **Privacy:** no tracking cookies; free accounts (Sign in with Google) only to open full lists, and the Ask box keeps questions with an account or random id. Visitor IP addresses are held in memory for 2 days only (abuse and bots); Predict & Win stores players' IP addresses to stop duplicate accounts. Both are disclosed in the [privacy policy](https://live.letsgrowesports.com/privacy).
+
+- **Ask box:** a question box on the worldwide and India pages. Claude answers through ten lookups that call the same functions the pages use (rankings, live now, channels, compare, games, tournaments, watch parties, how the site works), so every number comes from the site's own data, with the time and links to the pages. It never uses its own knowledge for figures and says so when the data can't answer.
+
+### Ask box: limits and switches
+
+| Setting (`.env` on the server) | Default | What it does |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | none | Needed for any answer. Server only, never in git. |
+| `ASK_MODEL` | `claude-sonnet-5-5` | Or `claude-haiku-4-5-20251001`. `"model"` in `tracker/live/ask.json` overrides it without a restart. |
+| `ASK_ANON_LIMIT` / `ASK_USER_LIMIT` | 1 / 4 | Questions for visitors / signed-in accounts. Only answered questions count. |
+| `ASK_LIMIT_WINDOW` | `lifetime` | Or `daily` (IST day). |
+| `ASK_MONTHLY_USD` | 25 | Spend cap. Telegram alert at 80%; at the cap the box says "Ask is resting until next month". |
+| `ASK_ENABLED` | 1 | 0 turns it off whatever else says. |
+
+`tracker/live/ask.json` `{"enabled": true}` turns it on for everyone (no restart). Admins can always ask, to test. `/admin/ask` (admin only) shows spend, usage, the question log and failed answers, and runs the accuracy test (`tests/ask_eval.json`, 30+ questions, expected answers worked out from the database at run time; release at 90%+). Counts and the log are in `data/ask.db` (git-ignored, in the nightly backups).
 
 Details, commands and configuration: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 

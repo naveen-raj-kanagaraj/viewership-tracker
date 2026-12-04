@@ -79,6 +79,11 @@ provider, Cloudflare), the website they came from, the page and the screen size.
 memory for up to 2 days to spot abuse and bots; it is not written to our database.</li>
 <li><b>Your region choice.</b> If you pick Global or India, the choice is saved in your own browser (local storage), not on our server.</li>
 <li><b>Server logs.</b> Cloudflare and our server keep standard technical logs for security and to keep the site running.</li>
+<li><b>Ask box.</b> If you ask a question, we keep the question, the answer and your account id or, when you are not signed
+in, a random id in a cookie, to count your free questions and to improve the answers. So the free limit can't be reset, we also
+keep a one-way scrambled form of your IP address (never the address itself). Your question is sent to Anthropic, the company
+behind Claude, to write the answer (<a href="https://www.anthropic.com/legal/privacy">Anthropic's privacy policy</a>).
+Don't type personal information into it.</li>
 <li><b>Predict &amp; Win.</b> If you take part in a Predict &amp; Win game we keep your Instagram ID, display name, picks,
 feedback and the IP address you joined and submitted from. The IP address is used only to stop duplicate and fake accounts.
 These details are used only to run the game and contact winners, are never sold or shared, and can be deleted on request.</li>
@@ -91,8 +96,8 @@ cookies and collect data as described in the <a href="{G_PRIV}">Google Privacy P
 channels grow over time, and we refresh them regularly from the platforms. Channel owners can ask us to remove their channel
 from the site at any time; {_contact()}.</p>
 <h2>Sharing</h2>
-<p>We do not sell or rent any data. We share data only with the services that run the site (Cloudflare and our hosting
-provider) or when the law requires it.</p>
+<p>We do not sell or rent any data. We share data only with the services that run the site (Cloudflare, our hosting
+provider and, for questions asked in the Ask box, Anthropic) or when the law requires it.</p>
 <h2>Children</h2>
 <p>The site is not directed at children under 13 and does not knowingly collect personal information from them.</p>
 <h2>Changes and contact</h2>

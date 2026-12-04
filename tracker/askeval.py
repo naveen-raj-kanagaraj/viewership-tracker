@@ -1,0 +1,257 @@
+"""The Ask box's accuracy test (owner, 4 Dec: "run the 30-question test on both Sonnet 5.5 and Haiku 4.5; use the
+cheapest that scores 90%+"). Runs on the server (the API key is there), started from /admin/ask, one model at a time
+in the background; results in data/ask.db (eval_runs, eval).
+
+Questions: tests/ask_eval.json (read when a run starts: editing it needs no restart). The expected answer is worked
+out from the database when the run starts, by the same lookups the pages use:
+  top       the #1 of a ranking (name and number), for a finished month / dates / yesterday
+  rank_of   a channel's place and number in a ranking
+  tour      a tournament statistic (peak, hours_watched ...); tour_wp_top: its biggest watch party
+  names     channel names the reply must use (nicknames and typos resolved)
+  kind      the reply's kind: answer / clarify / offtopic / nodata
+  contains_any  one of these words in the reply
+Every reply is also grounded: each number of 100 or more in it must appear in what the lookups returned in that reply
+(live numbers move every 2 seconds, so they're checked against the same snapshot the model saw).
+"""
+import json
+import os
+import re
+import threading
+import time
+from datetime import timedelta
+
+from tracker import ask, ask_tools
+
+FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tests", "ask_eval.json")
+PASS_MARK = 90
+_RUN = {"busy": False}
+
+
+def _tables():
+    c = ask._db()
+    c.executescript("""
+        CREATE TABLE IF NOT EXISTS eval_runs (id INTEGER PRIMARY KEY, ts INTEGER, model TEXT, n INTEGER DEFAULT 0,
+            passed INTEGER DEFAULT 0, usd REAL DEFAULT 0, ms INTEGER DEFAULT 0, status TEXT, done_ts INTEGER);
+        CREATE TABLE IF NOT EXISTS eval (run INTEGER, qid TEXT, q TEXT, pass INTEGER, why TEXT, kind TEXT, answer TEXT,
+            expected TEXT, ms INTEGER, usd REAL);""")
+    c.commit()
+    return c
+
+
+def questions() -> list:
+    with open(FILE, encoding="utf-8") as f:
+        return json.load(f)["questions"]
+
+
+def digits(s) -> set:
+    """Every number in a text with its separators dropped: '2,72,629 h' and '272,629' are both 272629."""
+    return {x.replace(",", "") for x in re.findall(r"\d[\d,]*\d|\d", str(s or ""))}
+
+
+def _flat(s: str) -> str:
+    return re.sub(r"[^a-z0-9ऀ-෿]+", "", (s or "").lower())
+
+
+def _rank_args(spec: dict) -> dict:
+    a = dict(spec)
+    if a.pop("dates", None) == "yesterday":
+        y = (ask_tools.ist_now().date() - timedelta(days=1)).isoformat()
+        a["date_from"] = a["date_to"] = y
+    return a
+
+
+def expected(exp: dict) -> dict:
+    """{'names': [...], 'digits': [...], 'rank': n} the reply must carry, from the database now."""
+    out = {"names": list(exp.get("names") or []), "digits": [], "rank": None}
+    if exp.get("top"):
+        r = ask_tools.rankings(**_rank_args(exp["top"]), limit=1)
+        top = (r.get("top") or [None])[0]
+        if not top:
+            return {**out, "error": "no ranking for these filters"}
+        out["names"].append(top["name"])
+        out["digits"].append(str(top["value"]))
+    if exp.get("rank_of"):
+        r = ask_tools.rankings(**_rank_args(exp["rank_of"]))
+        m = (r.get("matches") or [None])[0]
+        if not m:
+            return {**out, "error": "channel not in that ranking"}
+        out["rank"] = m["rank"]
+        out["digits"].append(str(m["value"]))
+    if exp.get("tour"):
+        s = ask_tools.tournament_summary(exp["tour"]["name"])
+        v = s.get(exp["tour"]["field"]) or {}
+        if s.get("error") or v.get("value") is None:
+            return {**out, "error": f"no {exp['tour']['field']} for {exp['tour']['name']}"}
+        out["digits"].append(str(v["value"]))
+    if exp.get("tour_wp_top"):
+        s = ask_tools.tournament_summary(exp["tour_wp_top"])
+        w = (s.get("top_watch_parties_by_peak") or [None])[0]
+        if not w:
+            return {**out, "error": "no watch parties"}
+        out["names"].append(w["name"])
+    return out
+
+
+def check(item: dict, res: dict, trace: list, exp: dict) -> tuple:
+    """(passed, why) for one reply."""
+    e = item.get("expect") or {}
+    kind = (res.get("kind") or "").lower()
+    text = res.get("text") or ""
+    if exp.get("error"):
+        return False, "expected answer unavailable: " + exp["error"]
+    if e.get("kind") and kind not in e["kind"]:
+        return False, f"kind {kind}, wanted {'/'.join(e['kind'])}"
+    if kind in ("clarify", "offtopic"):
+        return True, kind
+    have = _flat(text)
+    for n in exp.get("names") or []:
+        if _flat(n) not in have and _flat(ask_tools.norm_name(n)) not in have:
+            return False, f"missing name {n}"
+    got = digits(text)
+    for d in exp.get("digits") or []:
+        if d not in got:
+            return False, f"missing number {d}"
+    if exp.get("rank") is not None and str(exp["rank"]) not in got:
+        return False, f"missing rank {exp['rank']}"
+    if e.get("contains_any") and not any(w.lower() in text.lower() for w in e["contains_any"]):
+        return False, "missing " + " / ".join(e["contains_any"])
+    seen = set()
+    for t in trace:
+        seen |= digits(json.dumps(t, ensure_ascii=False))
+    for d in digits(re.sub(r"As of [^\n]*?IST\.?", "", text)):    # the time line isn't a looked-up number
+        if len(d) >= 3 and not re.fullmatch(r"20\d\d", d) and d not in seen:
+            return False, f"number {d} not from a lookup"
+    return True, "ok"
+
+
+def run(mdl: str, call=None, only: list = None) -> int:
+    """One full run on one model (blocking). Returns the run id."""
+    c = _tables()
+    with ask._lock:
+        cur = c.execute("INSERT INTO eval_runs (ts, model, status) VALUES (?,?,?)", (int(time.time()), mdl, "running"))
+        rid = cur.lastrowid
+        c.commit()
+    n = passed = ms = 0
+    usd = 0.0
+    for item in questions():
+        if only and item["id"] not in only:
+            continue
+        exp, trace = expected(item.get("expect") or {}), []
+        try:
+            res = ask.run(item["q"], item.get("region") or "global", [], lambda ev, d: None, call, mdl=mdl, trace=trace)
+            res["kind"] = res["kind"].lower()
+            ok, why = check(item, res, trace, exp)
+        except Exception as e:
+            res, ok, why = {"kind": "error", "text": "", "usd": 0, "ms": 0}, False, f"error: {str(e)[:150]}"
+        n += 1
+        passed += ok
+        usd += res.get("usd") or 0
+        ms += res.get("ms") or 0
+        if res.get("usd"):
+            ask._add_spend(res["usd"])
+        with ask._lock:
+            c.execute("INSERT INTO eval VALUES (?,?,?,?,?,?,?,?,?,?)", (rid, item["id"], item["q"], int(ok), why, res.get("kind"),
+                      (res.get("text") or "")[:2000], json.dumps(exp, ensure_ascii=False)[:500], res.get("ms"), res.get("usd")))
+            c.execute("UPDATE eval_runs SET n=?, passed=?, usd=?, ms=? WHERE id=?", (n, passed, usd, ms // max(n, 1), rid))
+            c.commit()
+    with ask._lock:
+        c.execute("UPDATE eval_runs SET status='done', done_ts=? WHERE id=?", (int(time.time()), rid))
+        c.commit()
+    return rid
+
+
+def start(mdl: str) -> bool:
+    """Run in the background (one at a time)."""
+    if _RUN["busy"] or not ask.key():
+        return False
+    _RUN["busy"] = True
+
+    def go():
+        try:
+            run(mdl)
+        except Exception as e:
+            print(f"Ask eval: {str(e)[:200]}")
+        finally:
+            _RUN["busy"] = False
+    threading.Thread(target=go, daemon=True, name="ask-eval").start()
+    return True
+
+
+def runs(limit: int = 10) -> list:
+    c = _tables()
+    with ask._lock:
+        rows = c.execute("SELECT id, ts, model, n, passed, usd, ms, status FROM eval_runs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    return [{"id": r[0], "ts": r[1], "model": r[2], "n": r[3], "passed": r[4], "usd": r[5], "ms": r[6], "status": r[7],
+             "pct": round(100 * r[4] / r[3], 1) if r[3] else None, "usd_per_q": r[5] / r[3] if r[3] else None} for r in rows]
+
+
+def results(rid: int) -> list:
+    c = _tables()
+    with ask._lock:
+        rows = c.execute("SELECT qid, q, pass, why, kind, answer, ms, usd FROM eval WHERE run=? ORDER BY rowid", (rid,)).fetchall()
+    return [dict(zip(("qid", "q", "pass", "why", "kind", "answer", "ms", "usd"), r)) for r in rows]
+
+
+# ---------- /admin/ask --------------------------------------------------------------------------------------------------
+
+def admin_body(key: str = "", run_id: int = None, only_failed: bool = False) -> str:
+    """The owner's Ask page: switch and key status (never the key), this month's spend, usage, the accuracy test runs
+    and their misses, the question log (failed ones on their own with ?only=failed)."""
+    from html import escape as E
+    from datetime import datetime
+    from tracker import events
+    c = _tables()
+    kq = f"?key={E(key)}" if key else ""
+    hid = f'<input type="hidden" name="key" value="{E(key)}">' if key else ""
+    t30 = int(time.time()) - 30 * 86400
+    with ask._lock:
+        kinds = dict(c.execute("SELECT kind, COUNT(*) FROM log WHERE ts>=? GROUP BY kind", (t30,)).fetchall())
+        tot = c.execute("SELECT COUNT(*), SUM(counted), AVG(ms), AVG(usd) FROM log WHERE ts>=?", (t30,)).fetchone()
+        people = c.execute("SELECT COUNT(DISTINCT who) FROM log WHERE ts>=?", (t30,)).fetchone()[0]
+        q = "SELECT ts, who, region, q, kind, answer, ms, usd, error FROM log"
+        q += " WHERE kind IN ('nodata','error') OR error!=''" if only_failed else ""
+        rows = c.execute(q + " ORDER BY id DESC LIMIT 60").fetchall()
+    sw = ask.switch()
+    when = lambda ts: datetime.fromtimestamp(ts, events.REPORT_TZ).strftime("%d %b %H:%M") if ts else "-"
+    spent = ask.spent()
+    status = (f'<div class="card"><h2>Ask box</h2><table>'
+              f'<tr><td>On for everyone</td><td>{"yes" if ask.enabled() else "no"} <span class="mut">(tracker/live/ask.json enabled: '
+              f'{bool(sw.get("enabled"))}; ASK_ENABLED: {os.getenv("ASK_ENABLED", "1")})</span></td></tr>'
+              f'<tr><td>API key on the server</td><td>{"yes" if ask.key() else "<b class=bad>no</b>: add ANTHROPIC_API_KEY to .env"}</td></tr>'
+              f'<tr><td>Model</td><td>{E(ask.model())}</td></tr>'
+              f'<tr><td>Spend this month</td><td>${spent:.2f} of ${ask.MONTHLY_USD:.0f}{" <b class=bad>resting</b>" if spent >= ask.MONTHLY_USD else ""}</td></tr>'
+              f'<tr><td>Limits</td><td>visitors {ask.ANON_LIMIT}, accounts {ask.USER_LIMIT} ({ask.LIMIT_WINDOW})</td></tr>'
+              f'<tr><td>Last 30 days</td><td>{tot[0] or 0} questions from {people} people, {tot[1] or 0} counted; '
+              + ", ".join(f"{E(k)} {v}" for k, v in sorted(kinds.items())) +
+              f'; {((tot[2] or 0) / 1000):.1f} s and ${(tot[3] or 0):.4f} a question on average</td></tr></table></div>')
+    rs = runs()
+    run_rows = "".join(
+        f'<tr><td><a href="/admin/ask{kq}{"&" if kq else "?"}run={r["id"]}">{when(r["ts"])}</a></td><td>{E(r["model"])}</td>'
+        f'<td class="n">{"" if r["pct"] is None else str(r["pct"]) + "%"}{" pass" if (r["pct"] or 0) >= PASS_MARK and r["status"] == "done" else ""}</td>'
+        f'<td class="n">{r["passed"]}/{r["n"]}</td><td class="n">{"" if r["usd_per_q"] is None else "$%.4f" % r["usd_per_q"]}</td>'
+        f'<td class="n">{(r["ms"] or 0) / 1000:.1f} s</td><td>{E(r["status"] or "")}</td></tr>' for r in rs)
+    buttons = "".join(f'<form method="post" action="/admin/ask/eval" style="display:inline">{hid}<input type="hidden" name="model" value="{m}">'
+                      f'<button class="btn" type="submit">Run test on {n}</button></form> '
+                      for m, n in (("claude-sonnet-5-5", "Sonnet 5.5"), ("claude-haiku-4-5-20251001", "Haiku 4.5")))
+    rid = run_id or (rs[0]["id"] if rs else None)
+    det = ""
+    if rid:
+        res = results(rid)
+        show = res if run_id else [x for x in res if not x["pass"]]
+        det = (f'<h3 style="margin-top:14px">{"Run" if run_id else "Misses in the latest run"} ({len(show)})</h3><table>'
+               '<tr><th>Question</th><th>Result</th><th>Reply</th></tr>' +
+               "".join(f'<tr><td>{E(x["q"])}</td><td>{"pass" if x["pass"] else "<b class=bad>" + E(x["why"]) + "</b>"}</td>'
+                       f'<td class="mut">{E((x["answer"] or "")[:300])}</td></tr>' for x in show) + "</table>")
+    evc = (f'<div class="card"><h2>Accuracy test (tests/ask_eval.json, {len(questions())} questions, pass mark {PASS_MARK}%)</h2>'
+           f'<p class="mut">Each run takes a few minutes and costs about the same as {len(questions())} questions. '
+           f'{"A run is going now." if _RUN["busy"] else ""}</p>{buttons}'
+           f'<table style="margin-top:12px"><tr><th>Started</th><th>Model</th><th class="n">Score</th><th class="n">Passed</th>'
+           f'<th class="n">Cost a question</th><th class="n">Time a question</th><th>Status</th></tr>{run_rows or "<tr><td class=mut>No runs yet</td></tr>"}</table>{det}</div>')
+    log = ("".join(f'<tr><td>{when(r[0])}</td><td class="mut">{E(r[1][:10])}</td><td>{E(r[2])}</td><td>{E(r[3])}</td>'
+                   f'<td>{"<b class=bad>" if r[4] in ("nodata", "error") else ""}{E(r[4])}</td><td class="mut">{E((r[5] or r[8] or "")[:240])}</td>'
+                   f'<td class="n">{(r[6] or 0) / 1000:.1f} s</td><td class="n">${(r[7] or 0):.4f}</td></tr>' for r in rows))
+    logc = (f'<div class="card"><h2>{"Failed answers" if only_failed else "Latest questions"} '
+            f'<a href="/admin/ask{kq}{"&" if kq else "?"}only=failed">failed only</a></h2><table><tr><th>When (IST)</th><th>Who</th>'
+            f'<th>Page</th><th>Question</th><th>Kind</th><th>Reply</th><th class="n">Time</th><th class="n">Cost</th></tr>'
+            f'{log or "<tr><td class=mut>No questions yet</td></tr>"}</table></div>')
+    return status + evc + logc
