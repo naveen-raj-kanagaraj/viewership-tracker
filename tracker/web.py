@@ -1102,6 +1102,32 @@ def ask_post():
     return _ask_cookie(r, who)
 
 
+@app.route("/admin/ask")
+def admin_ask():
+    """Owner-only: the Ask box's switch, spend, usage, accuracy test and question log. 404 for anyone else."""
+    if not _owner():
+        return Response("Not found", status=404, mimetype="text/plain")
+    from tracker import adminpage, askeval
+    key = "" if _auth.is_admin() else request.values.get("key", "")
+    rid = request.args.get("run", "")
+    body = askeval.admin_body(key, int(rid) if rid.isdigit() else None, request.args.get("only") == "failed")
+    return _admin_page(Response(adminpage.page("ask", "Ask", body, _auth.user() if _auth.ENABLED else None, key),
+                                mimetype="text/html"))
+
+
+@app.route("/admin/ask/eval", methods=["POST"])
+def admin_ask_eval():
+    """Owner-only: start the accuracy test on one model in the background."""
+    if not _owner():
+        return Response("Not found", status=404, mimetype="text/plain")
+    from tracker import askeval, ask
+    mdl = request.form.get("model", "")
+    if mdl in ask.PRICES:
+        askeval.start(mdl)
+    key = request.form.get("key", "")
+    return redirect("/admin/ask" + (f"?key={quote(key)}" if key and not _auth.is_admin() else ""))
+
+
 @app.route("/api/ask/lookup")
 def ask_lookup():
     """One Ask-box lookup on the live data, no model: /api/ask/lookup?tool=rankings&args={"metric":"peak"}. For checking

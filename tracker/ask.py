@@ -309,7 +309,8 @@ def _stream_call(body: dict, on_text):
 MARKERS = ("ANSWER", "NODATA", "CLARIFY", "OFFTOPIC")
 
 
-def run(q: str, region: str = "global", history: list = None, emit=lambda ev, d: None, call=None) -> dict:
+def run(q: str, region: str = "global", history: list = None, emit=lambda ev, d: None, call=None, mdl: str = None,
+        trace: list = None) -> dict:
     """One question to a final reply. emit("delta", text) as the reply is written, emit("reset", None) if text was
     shown before a lookup, emit("status", lookup name). Returns {kind, text, tools, usage, usd, ms, error}.
     call(body, on_text) stands in for the API (tests)."""
@@ -320,7 +321,7 @@ def run(q: str, region: str = "global", history: list = None, emit=lambda ev, d:
         if isinstance(h, dict) and h.get("q") and h.get("a"):
             msgs += [{"role": "user", "content": str(h["q"])[:500]}, {"role": "assistant", "content": str(h["a"])[:1500]}]
     msgs.append({"role": "user", "content": q})
-    mdl, usage_all, tools_log = model(), {}, []
+    mdl, usage_all, tools_log = mdl or model(), {}, []
     body = {"model": mdl, "max_tokens": 700, "system": _system(region), "tools": _tools(), "messages": msgs}
     final_text = ""
     for step in range(MAX_TOOLS + 1):
@@ -364,6 +365,8 @@ def run(q: str, region: str = "global", history: list = None, emit=lambda ev, d:
             out = ask_tools.run(b["name"], b.get("input") or {})
             tools_log.append({"name": b["name"], "args": b.get("input"), "ms": out.pop("_ms", None),
                               "error": out.get("error")})
+            if trace is not None:                                   # the accuracy test checks numbers against these
+                trace.append(out)
             results.append({"type": "tool_result", "tool_use_id": b["id"], "content": json.dumps(out, ensure_ascii=False, default=str)})
         body["messages"] = body["messages"] + [{"role": "user", "content": results}]
     m = re.match(r"\s*(ANSWER|NODATA|CLARIFY|OFFTOPIC)\s*:\s*", final_text)
