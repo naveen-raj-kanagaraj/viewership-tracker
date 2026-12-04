@@ -60,11 +60,14 @@ def _rank_args(spec: dict) -> dict:
     return a
 
 
+EXPECT_WAIT = 120     # seconds a question's expected answer may take (4 Dec: a 900 s wait held a run at 6/34)
+
+
 def expected(exp: dict) -> dict:
     """{'names': [...], 'digits': [...], 'rank': n} the reply must carry, from the database now."""
     out = {"names": list(exp.get("names") or []), "digits": [], "rank": None}
     if exp.get("top"):
-        r = ask_tools.rankings(**_rank_args(exp["top"]), limit=1, _wait=900)   # the test waits for slow date sums
+        r = ask_tools.rankings(**_rank_args(exp["top"]), limit=1, _wait=EXPECT_WAIT)   # waits a little for date sums
         top = (r.get("top") or [None])[0]
         if not top:
             return {**out, "error": "no ranking for these filters" + (f" ({r['error']})" if r.get("error") else "")}
@@ -136,8 +139,15 @@ def run(mdl: str, call=None, only: list = None) -> int:
     for item in questions():
         if only and item["id"] not in only:
             continue
-        exp, trace = expected(item.get("expect") or {}), []
+        trace, exp = [], {}
         try:
+            exp = expected(item.get("expect") or {})
+            if "still adding up" in (exp.get("error") or ""):     # the site's sum isn't ready: not the model's miss
+                with ask._lock:
+                    c.execute("INSERT INTO eval VALUES (?,?,?,?,?,?,?,?,?,?)", (rid, item["id"], item["q"], 0,
+                              "skipped, not counted: " + exp["error"], "skipped", "", "{}", 0, 0))
+                    c.commit()
+                continue
             res = ask.run(item["q"], item.get("region") or "global", [], lambda ev, d: None, call, mdl=mdl, trace=trace)
             res["kind"] = res["kind"].lower()
             ok, why = check(item, res, trace, exp)
@@ -171,6 +181,13 @@ def start(mdl: str) -> bool:
             run(mdl)
         except Exception as e:
             print(f"Ask eval: {str(e)[:200]}")
+            try:                              # never left showing 'running'
+                with ask._lock:
+                    c = _tables()
+                    c.execute("UPDATE eval_runs SET status=? WHERE status='running'", (f"failed: {str(e)[:120]}",))
+                    c.commit()
+            except Exception:
+                pass
         finally:
             _RUN["busy"] = False
     threading.Thread(target=go, daemon=True, name="ask-eval").start()

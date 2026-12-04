@@ -108,3 +108,13 @@ with _web.app.test_client() as cl:
     cl.post("/admin/ask/eval", data={"model": "gpt-4", "key": os.environ["ADMIN_KEY"]})
     assert started == ["claude-sonnet-5-5"]                # only known models
 print("ADMIN PAGE OK")
+
+# a date sum the site hasn't finished: the question is skipped and not counted (4 Dec: one held a run at 6/34)
+_rk = askeval.ask_tools.rankings
+askeval.ask_tools.rankings = lambda *a, **k: {"error": "the site is still adding up those dates; ask again in a minute"}
+rid = askeval.run("claude-haiku-4-5-20251001", call=stub)
+askeval.ask_tools.rankings = _rk
+rr = askeval.runs()[0]
+res = {x["qid"]: x for x in askeval.results(rid)}
+assert rr["n"] == 1 and rr["status"] == "done" and res["top"]["why"].startswith("skipped, not counted"), (rr, res)
+print("SKIP OK")
