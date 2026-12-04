@@ -2094,11 +2094,10 @@ def linked(sid: str) -> list:
             others = [x for x in g if x != sid]
             break
     else:
-        if not _NN["at"]:
-            _nn_build()                         # first use after a start (normally done by the start-up warm-up)
-        elif time.time() - _NN["at"] > 600 and not _NN.get("busy"):
-            _NN["busy"] = True                  # rebuilt in the background: a page never waits on a full channel scan
-            threading.Thread(target=_nn_build, daemon=True).start()
+        if (not _NN["at"] or time.time() - _NN["at"] > 600) and not _NN.get("busy"):
+            _NN["busy"] = True                  # built / rebuilt by one background thread: a page never waits on a full
+            threading.Thread(target=_nn_build, daemon=True).start()   # channel scan (4 Dec: after a start, every page
+                                                # thread built it at once and channel pages took minutes)
         with store.reading():
             row = _db().execute("SELECT name FROM sc_channels WHERE sid=?", (sid,)).fetchone()
         mine = sid.split(":", 1)[0]
