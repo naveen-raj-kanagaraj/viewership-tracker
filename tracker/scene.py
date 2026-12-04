@@ -4982,6 +4982,16 @@ def peak_ok(pk, hw, mins) -> bool:
     return bool(pk) and not ((mins is not None and mins < 10) or (hw and mins and mins >= 30 and pk > 8 * hw * 60 / mins))
 
 
+def _tm(sid, label, fn):
+    """A part of a channel page, named on the health page's warnings when it takes over 2 seconds."""
+    t = time.time()
+    try:
+        return fn()
+    finally:
+        if time.time() - t > 2:
+            print(f"Slow page build: channel {sid} part '{label}' {time.time() - t:.1f}s")
+
+
 def channel(sid: str) -> dict:
     """One channel's analytics: now, today / 7 / 30 days / all time (peak, average, hours watched, hours live,
     days live), day by day for 30 days, and its viewers over the last 3 days."""
@@ -4999,7 +5009,7 @@ def channel(sid: str) -> dict:
                          (sid, t3)).fetchall()
         t_db = time.time() - t0
     today = datetime.now(events.REPORT_TZ).date()
-    now = _live_part(None, "global")["_now"].get(sid, 0)
+    now = _tm(sid, "live now", lambda: _live_part(None, "global")["_now"].get(sid, 0))
     td = today.strftime("%Y-%m-%d")
     by = {}
     for r in days:
@@ -5026,7 +5036,7 @@ def channel(sid: str) -> dict:
                 "games": [k for k, _ in sorted(g.items(), key=lambda kv: -kv[1])][:4]}
     step = max(1, len(samp) // 240)
     t1 = time.time()
-    extra = _yt_extra(sid) if sid.startswith("yt:") else _other_extra(sid)
+    extra = _tm(sid, "extras", lambda: _yt_extra(sid) if sid.startswith("yt:") else _other_extra(sid))
     t_x = time.time() - t1
     if time.time() - t0 > 3:                  # which part is slow, on the health page's warnings
         print(f"Slow page build: channel {sid} {time.time() - t0:.1f}s (days {t_d:.1f}s {len(days)} rows, samples "
@@ -5035,15 +5045,16 @@ def channel(sid: str) -> dict:
             "logo": _logo({"sid": sid, "logo": ch["logo"]}), "title": ch["title"], "game": ch["game"],
             "country": (country_of(ch["country"]) or ("", 0, ""))[2] or ("India" if ch["india"] else ""),
             "country_code": (country_of(ch["country"]) or ("", 0, ""))[0] or ("IN" if ch["india"] else ""),
-            "india_why": _why(dict(ch)),
-            "profile": _profile(sid),
+            "india_why": _tm(sid, "india why", lambda: _why(dict(ch))),
+            "profile": _tm(sid, "profile", lambda: _profile(sid)),
             "first_seen": ch["first_seen"], "last_live": ch["last_live"], "now": now,
             "periods": {"today": agg(1), "7d": agg(7), "30d": agg(30), "all": agg(0)},
             "days": [{"day": z["day"], "peak": z["peak"], "at": z["at"], "hours": round(z["mins"] / 60, 1),
                       "hw": round(z["hw"]), "avg": round(z["hw"] * 60 / z["mins"]) if z["mins"] else 0,
                       "game": max(z["games"], key=z["games"].get) if z["games"] else ""}
                      for d, z in sorted(by.items()) if d >= (today - timedelta(days=29)).strftime("%Y-%m-%d")],
-            "recent": [[r[0], r[1]] for r in samp[::step]], "ranks": _ranks_of(sid), "live_ranks": _live_ranks_of(sid), "linked": _linked(sid),
+            "recent": [[r[0], r[1]] for r in samp[::step]], "ranks": _tm(sid, "ranks", lambda: _ranks_of(sid)),
+            "live_ranks": _tm(sid, "live ranks", lambda: _live_ranks_of(sid)), "linked": _tm(sid, "linked", lambda: _linked(sid)),
             **extra}
 
 
