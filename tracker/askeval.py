@@ -179,6 +179,10 @@ def start(mdl: str) -> bool:
 
 def runs(limit: int = 10) -> list:
     c = _tables()
+    if not _RUN["busy"]:                       # a run this process isn't doing was cut off by a restart (4 Dec: updates)
+        with ask._lock:
+            c.execute("UPDATE eval_runs SET status='stopped: site restarted, run it again' WHERE status='running'")
+            c.commit()
     with ask._lock:
         rows = c.execute("SELECT id, ts, model, n, passed, usd, ms, status FROM eval_runs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
     return [{"id": r[0], "ts": r[1], "model": r[2], "n": r[3], "passed": r[4], "usd": r[5], "ms": r[6], "status": r[7],
