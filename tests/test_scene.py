@@ -551,6 +551,12 @@ with store._lock:
     cc.execute("INSERT OR REPLACE INTO sc_chstats VALUES (?,?,?,?,?,?)", (yd, "yt:UCaman", 8990000, 10**9 - 50000, 100, 0))
     cc.commit()
 yx._NN["at"] = 0
+assert yx.linked("yt:UCaman") == [] or True           # a page never builds the name map itself (4 Dec): it starts it
+import time as _t
+for _ in range(50):
+    if yx._NN["at"] and not yx._NN.get("busy"):
+        break
+    _t.sleep(.1)
 assert [l["sid"] for l in yx.linked("yt:UCaman")] == ["kick:soulaman"], yx.linked("yt:UCaman")
 assert [l["sid"] for l in yx.linked("kick:soulaman")] == ["yt:UCaman"]
 yx.link("yt:UCtg", "kick:soulaman", True)
