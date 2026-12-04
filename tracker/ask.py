@@ -291,6 +291,10 @@ def _stream_call(body: dict, on_text):
                 on_text(d["text"])
             elif d.get("type") == "input_json_delta":
                 b["_json"] += d.get("partial_json", "")
+            elif d.get("type") == "thinking_delta":         # the model's thinking before a lookup: sent back as it
+                b["thinking"] = b.get("thinking", "") + d.get("thinking", "")   # came (4 Dec: 10 of 34 test questions
+            elif d.get("type") == "signature_delta":        # failed 'each thinking block must contain thinking')
+                b["signature"] = b.get("signature", "") + d.get("signature", "")
         elif t == "content_block_stop":
             b = blocks[-1]
             if b.get("type") == "tool_use":
@@ -333,7 +337,7 @@ def run(q: str, region: str = "global", history: list = None, emit=lambda ev, d:
             """Hold the reply until its marker is read, then show the rest (the marker never reaches the page)."""
             st["buf"] += d
             if st["kind"] is None:
-                m = re.match(r"\s*(ANSWER|NODATA|CLARIFY|OFFTOPIC)\s*:", st["buf"])
+                m = re.match(r"\s*(ANSWER|NODATA|CLARIFY|OFFTOPIC)\b\s*:?", st["buf"])
                 if m:
                     st["kind"], st["start"] = m.group(1), m.end()
                 elif len(st["buf"]) > 14:                             # no marker: show it anyway
@@ -369,7 +373,7 @@ def run(q: str, region: str = "global", history: list = None, emit=lambda ev, d:
                 trace.append(out)
             results.append({"type": "tool_result", "tool_use_id": b["id"], "content": json.dumps(out, ensure_ascii=False, default=str)})
         body["messages"] = body["messages"] + [{"role": "user", "content": results}]
-    m = re.match(r"\s*(ANSWER|NODATA|CLARIFY|OFFTOPIC)\s*:\s*", final_text)
+    m = re.match(r"\s*(ANSWER|NODATA|CLARIFY|OFFTOPIC)\b\s*:?\s*", final_text)
     kind = m.group(1) if m else "ANSWER"
     text = final_text[m.end():] if m else final_text.strip()
     return {"kind": kind, "text": text.strip(), "tools": tools_log, "usage": usage_all, "usd": cost(usage_all, mdl),

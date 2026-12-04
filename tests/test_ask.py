@@ -8,6 +8,7 @@ os.environ["TRACKER_DB"] = D + "/t.db"
 os.environ["ANTHROPIC_API_KEY"] = "test-key-not-real"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tracker import store, scene, ranks, ytextra, profiles, ask, ask_tools, eventlog
+_REAL_STREAM = ask._stream_call
 
 scene._db(); ytextra._db(); profiles._db()
 c = store.main()
@@ -118,6 +119,40 @@ call = model_says(("text", "ANSWER: By peak: MortaL."))
 ask.run("by peak", "in", [{"q": "who's best?", "a": "Best by peak viewers, hours watched or growth?"}], emit, call)
 assert [m["role"] for m in call.calls[0]["messages"]] == ["user", "assistant", "user"]
 print("HISTORY OK")
+
+# replies without the colon after the marker still count as what they are (4 Dec eval: "CLARIFY Best by ...")
+for said, kind in (("CLARIFY Best by peak or hours?", "CLARIFY"), ("OFFTOPIC I'm sorry, only streams here.", "OFFTOPIC"),
+                   ("NODATA: nothing on record.", "NODATA")):
+    res = ask.run("x", "global", [], emit, model_says(("text", said)))
+    assert res["kind"] == kind and not res["text"].startswith(kind), res
+print("MARKERS OK")
+
+# thinking blocks come back whole, with their signature (4 Dec eval: 10 of 34 failed 'each thinking block must
+# contain thinking' because the stream reader dropped them)
+class _Resp:
+    status_code = 200
+    def __init__(self, evs): self.evs = evs
+    def iter_lines(self, decode_unicode=True):
+        for e in self.evs:
+            yield "data: " + json.dumps(e)
+_sse = [{"type": "message_start", "message": {"usage": {"input_tokens": 5}}},
+        {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}},
+        {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "Need the "}},
+        {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "rankings."}},
+        {"type": "content_block_delta", "index": 0, "delta": {"type": "signature_delta", "signature": "sig123"}},
+        {"type": "content_block_stop", "index": 0},
+        {"type": "content_block_start", "index": 1, "content_block": {"type": "tool_use", "id": "t1", "name": "site_info", "input": {}}},
+        {"type": "content_block_delta", "index": 1, "delta": {"type": "input_json_delta", "partial_json": '{"topic":"x"}'}},
+        {"type": "content_block_stop", "index": 1},
+        {"type": "message_delta", "delta": {"stop_reason": "tool_use"}, "usage": {"output_tokens": 9}}]
+_post = ask.requests.post
+ask.requests.post = lambda *a, **k: _Resp(_sse)
+_seen = []
+blocks, stop, use = _REAL_STREAM({"model": "m"}, _seen.append)
+ask.requests.post = _post
+assert blocks[0] == {"type": "thinking", "thinking": "Need the rankings.", "signature": "sig123"}, blocks[0]
+assert blocks[1]["input"] == {"topic": "x"} and stop == "tool_use" and use["output_tokens"] == 9 and _seen == []
+print("THINKING OK")
 
 # spend: alert once at 80%, then resting at the cap (not counted)
 ask.MONTHLY_USD = 1.0

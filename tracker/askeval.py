@@ -67,7 +67,7 @@ def expected(exp: dict) -> dict:
         r = ask_tools.rankings(**_rank_args(exp["top"]), limit=1, _wait=900)   # the test waits for slow date sums
         top = (r.get("top") or [None])[0]
         if not top:
-            return {**out, "error": "no ranking for these filters"}
+            return {**out, "error": "no ranking for these filters" + (f" ({r['error']})" if r.get("error") else "")}
         out["names"].append(top["name"])
         out["digits"].append(str(top["value"]))
     if exp.get("rank_of"):

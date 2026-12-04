@@ -389,17 +389,31 @@ def _tours(region):
     return out
 
 
+def _indian_tracker(key, ev):
+    """A tracker shown in Indian number style: Indian games or Indian official channels."""
+    g = (ev.get("game") or events.PRESETS.get(key, {}).get("game") or "").lower()
+    return "bgmi" in g or "battlegrounds mobile" in g or bool(events.PRESETS.get(key, {}).get("all_watch"))
+
+
 def find_tournament(name: str):
     q = (name or "").lower().strip()
     best, score = None, 0
+    seen = []
     for region in ("global", "in"):
-        for t in _tours(region):
-            n = t["name"].lower()
-            s = 3 if q == n else 2 if q in n or n in q else difflib.SequenceMatcher(None, q, n).ratio()
-            if t.get("key") and s >= score:
-                s += .01                          # a tracked one before the scan's copy of the same name
-            if s > score:
-                best, score = {**t, "_region": region}, s
+        seen += [(region, t) for t in _tours(region)]
+    try:                                          # every tracker too, finished ones included: the tournaments page drops
+        for k, ev in events.events().items():     # them a few days after the end (4 Dec: PIC 2026 wasn't found)
+            if ev.get("name"):
+                seen.append(("in" if _indian_tracker(k, ev) else "global", {"name": ev["name"], "key": k, "url": f"/e/{k}/"}))
+    except Exception as e:
+        print(f"Ask: trackers: {str(e)[:100]}")
+    for region, t in seen:
+        n = t["name"].lower()
+        s = 3 if q == n else 2 if q in n or n in q else difflib.SequenceMatcher(None, q, n).ratio()
+        if t.get("key") and s >= score:
+            s += .01                          # a tracked one before the scan's copy of the same name
+        if s > score:
+            best, score = {**t, "_region": region}, s
     return best if score >= .6 else None
 
 
