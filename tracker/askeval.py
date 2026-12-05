@@ -275,4 +275,124 @@ def admin_body(key: str = "", run_id: int = None, only_failed: bool = False) -> 
             f'<a href="/admin/ask{kq}{"&" if kq else "?"}only=failed">failed only</a></h2><table><tr><th>When (IST)</th><th>Who</th>'
             f'<th>Page</th><th>Question</th><th>Kind</th><th>Reply</th><th class="n">Time</th><th class="n">Cost</th></tr>'
             f'{log or "<tr><td class=mut>No questions yet</td></tr>"}</table></div>')
-    return status + evc + logc
+    return status + evc + names_card(key) + logc
+
+
+# ---------- names: collisions for the owner, and how often names pick themselves (owner, 4 Dec) -----------------------
+BIG = 1_000_000
+
+
+def collisions(limit: int = 60) -> list:
+    """Names where 2+ channels with 1M+ subscribers / followers have the same cleaned name, and nobody has picked or
+    set one yet. [{typed, channels: [{sid, name, platform, subs_text, page}]}], biggest first."""
+    from tracker import ranks
+    R = ranks._R.get("rows") or {}
+    groups = {}
+    for sid, x in R.items():
+        if (x.get("size") or 0) >= BIG and x.get("name"):
+            n = ask_tools.norm_name(x["name"])
+            if n:
+                groups.setdefault(n, []).append((sid, x))
+    done = set(ask.aliases()) | ask.picked_names() | {ask_tools.norm_name(k) for k in ask_tools.ALIASES}
+    out = []
+    for n, g in groups.items():
+        if len(g) < 2 or n in done:
+            continue
+        g.sort(key=lambda t: -(t[1].get("size") or 0))
+        out.append({"typed": n, "top": g[0][1].get("size") or 0, "channels": [
+            {"sid": sid, "name": x["name"], "platform": sid.split(":")[0].replace("yt", "youtube"),
+             "subs_text": ask_tools._compact(x.get("size")), "page": ask_tools.ch_page(sid, "in" if x.get("country") == "IN" else "global")}
+            for sid, x in g[:6]]})
+    out.sort(key=lambda o: -o["top"])
+    return out[:limit]
+
+
+_NC = {"busy": False, "res": None}
+
+
+def name_check(per: int = 300) -> dict:
+    """Type each of the most watched channels' names (India's top `per` and the rest of the world's top `per` by
+    hours watched in 30 days) two ways, the full name and its first word, and count what the matching does:
+    auto-picks that channel, auto-picks another, shows choices (with it or without it), finds nothing."""
+    from tracker import ranks
+    R = ranks._R.get("rows") or {}
+    rows = sorted(((sid, x) for sid, x in R.items() if x.get("live_30d")), key=lambda t: -t[1]["live_30d"])
+    sample = [t for t in rows if t[1].get("country") == "IN"][:per] + [t for t in rows if t[1].get("country") != "IN"][:per]
+    ask_tools._TL.picks = {}
+    res = {"full": {}, "word": {}}
+    ex = {"full": [], "word": []}
+    for sid, x in sample:
+        name = x.get("name") or ""
+        w = re.split(r"[\s_.|-]+", name.strip())[0] if name.strip() else ""
+        for form, typed in (("full", name), ("word", w if len(w) >= 4 and w.lower() != name.lower() else "")):
+            if not typed:
+                continue
+            r = ask_tools.resolve(typed)
+            if r["pick"]:
+                k = "auto, this channel" if r["pick"]["sid"] == sid else "auto, another channel"
+            elif r["choices"]:
+                k = "choices, listed" if any(c["sid"] == sid for c in r["choices"]) else "choices, not listed"
+            else:
+                k = "not found"
+            res[form][k] = res[form].get(k, 0) + 1
+            if k in ("auto, another channel", "not found", "choices, not listed") and len(ex[form]) < 12:
+                ex[form].append({"typed": typed, "meant": name, "sid": sid, "got": k,
+                                 "picked": (r["pick"] or {}).get("name", "")})
+    min_subs, ratio = ask_tools._settings()
+    return {"ts": time.time(), "n": len(sample), "res": res, "examples": ex, "min_subs": min_subs, "ratio": ratio}
+
+
+def name_check_start() -> bool:
+    if _NC["busy"]:
+        return False
+    _NC["busy"] = True
+    def go():
+        try:
+            _NC["res"] = name_check()
+        except Exception as e:
+            print(f"Name check: {str(e)[:200]}")
+        finally:
+            _NC["busy"] = False
+    threading.Thread(target=go, daemon=True, name="ask-names").start()
+    return True
+
+
+def names_card(key: str = "") -> str:
+    from html import escape as E
+    from datetime import datetime
+    from tracker import events
+    hid = f'<input type="hidden" name="key" value="{E(key)}">' if key else ""
+    nc = _NC["res"]
+    order = ("auto, this channel", "auto, another channel", "choices, listed", "choices, not listed", "not found")
+    h = ('<div class="card"><h2>Names</h2><p style="color:var(--muted)">How a typed name finds its channel: name match first, '
+         'then subscribers. Picked without asking when #1 has the ratio below over #2; otherwise the person picks. '
+         f'Thresholds in tracker/live/ask.json ("min_subs", "pick_ratio"), no restart.</p>'
+         f'<form method="post" action="/admin/ask/names" style="display:inline">{hid}<button class="btn" type="submit">'
+         f'{"Checking names..." if _NC["busy"] else "Check names"}</button></form>')
+    if nc:
+        when = datetime.fromtimestamp(nc["ts"], events.REPORT_TZ).strftime("%d %b %H:%M")
+        h += (f'<p>Checked {when} IST: the {nc["n"]} most watched channels (30 days), min subs {int(nc["min_subs"]):,}, '
+              f'pick ratio {nc["ratio"]:g}x.</p><table><tr><th>Typed</th>' + "".join(f"<th>{k}</th>" for k in order) + "</tr>")
+        for form, lab in (("full", "Full name"), ("word", "First word")):
+            tot = sum(nc["res"][form].values()) or 1
+            h += f"<tr><td>{lab}</td>" + "".join(f'<td>{nc["res"][form].get(k, 0)} ({100 * nc["res"][form].get(k, 0) / tot:.0f}%)</td>'
+                                                 for k in order) + "</tr>"
+        h += "</table>"
+        for form, lab in (("full", "Full names"), ("word", "First words")):
+            if nc["examples"][form]:
+                h += (f'<h3 style="margin-top:12px">{lab}: to look at</h3><table><tr><th>Typed</th><th>Meant</th><th>Result</th></tr>'
+                      + "".join(f'<tr><td>{E(x["typed"])}</td><td>{E(x["meant"])}</td><td>{E(x["got"])}'
+                                f'{(": " + E(x["picked"])) if x["picked"] else ""}</td></tr>' for x in nc["examples"][form]) + "</table>")
+    cs = collisions()
+    h += f'<h3 style="margin-top:14px">Collisions ({len(cs)})</h3>'
+    h += ('<p style="color:var(--muted)">Two or more channels with 1M+ subscribers and the same name, nobody has picked yet. '
+          'Choose the one people mean; Ask uses it from then on.</p>' if cs else '<p>None right now.</p>')
+    for o in cs:
+        h += f'<div style="margin:8px 0"><b>{E(o["typed"])}</b> '
+        for ch in o["channels"]:
+            h += (f'<form method="post" action="/admin/ask/alias" style="display:inline">{hid}'
+                  f'<input type="hidden" name="typed" value="{E(o["typed"])}"><input type="hidden" name="sid" value="{E(ch["sid"])}">'
+                  f'<button class="btn" type="submit" style="margin:2px" title="{E(ch["page"])}">{E(ch["name"])} · {ch["platform"]} · '
+                  f'{ch["subs_text"]}</button></form>')
+        h += "</div>"
+    return h + "</div>"

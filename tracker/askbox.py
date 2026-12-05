@@ -23,6 +23,11 @@ text-decoration:none;border-radius:4px;max-width:100%;overflow:hidden;text-overf
 .askk.on{display:flex}.askk span{flex:1;min-width:200px}.askk span a{color:var(--lime)}.askk a.btn{color:#0b0b12}
 .askdot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--lime);margin-right:6px;animation:askp 1s infinite}
 @keyframes askp{50%{opacity:.25}}
+.askch{display:flex;flex-direction:column;gap:6px;margin-top:10px}.askch button{display:flex;align-items:center;gap:10px;text-align:left;
+background:#171722;border:1px solid #2c2c3e;color:var(--ink);padding:8px 10px;cursor:pointer;font:500 14px "Barlow",sans-serif;min-width:0}
+.askch button:hover{border-color:var(--lime)}.askch img,.askch i{width:32px;height:32px;border-radius:50%;flex:none;background:#2c2c3e;object-fit:cover}
+.askch b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.askch small{color:var(--muted);font-size:12.5px}
+.askch .on{display:inline-block;width:7px;height:7px;border-radius:50%;background:#3ddc84;margin-right:5px}
 @media(max-width:640px){.ask{padding:14px 12px}.askc{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-12px;padding-right:12px}
 .askc::-webkit-scrollbar{display:none}.askc button{white-space:nowrap}}
 """
@@ -31,7 +36,7 @@ JS = r"""
 (function(){
 const box=document.getElementById('ask');if(!box)return;
 const inp=document.getElementById('askq'),ans=document.getElementById('aska'),st=document.getElementById('asks'),lk=document.getElementById('askk'),go=document.getElementById('askgo');
-const RG=box.dataset.region;let hist=[],busy=false,S=null;
+const RG=box.dataset.region;let hist=[],busy=false,S=null,lastQ='';
 const STEP={find_channel:'Finding the channel',live_now:'Reading who is live',rankings:'Reading the rankings',channel_stats:'Reading the channel',
  compare:'Comparing',rising:'Reading who is rising',game_stats:'Reading the game',tournament_summary:'Reading the tournament',watch_parties:'Reading watch parties',site_info:'Reading how the site works'};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -50,9 +55,17 @@ function render(t,final){
  if(!final)h+='<span class="askdot"></span>';ans.innerHTML=h;ans.classList.add('on')}
 async function state(){try{S=await fetch('/api/ask/state',{credentials:'same-origin'}).then(r=>r.json())}catch(e){return}
  if(!S.enabled){box.style.display='none';return}box.style.display='';left(S.left,S.signed_in);lock(S.locked)}
-async function ask(q){q=(q||'').trim();if(!q||busy)return;busy=true;go.disabled=true;lock(null);let t='';
+const PL={youtube:'YouTube',kick:'Kick',twitch:'Twitch',tiktok:'TikTok'};
+function choices(d){const w=document.createElement('div');w.className='askch';
+ for(const c of d.choices){const b=document.createElement('button');b.type='button';
+  b.innerHTML=(c.logo?`<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:'<i></i>')+
+   `<span style="min-width:0"><b>${esc(c.name)}</b><small>${c.seen==='live now'?'<span class="on"></span>':''}${esc(PL[c.platform]||c.platform)}`+
+   `${c.subs_text?' · '+esc(c.subs_text)+(c.platform==='youtube'?' subscribers':' followers'):''}${c.seen?' · '+esc(c.seen):''}</small></span>`;
+  b.addEventListener('click',()=>ask(lastQ,{typed:d.typed,sid:c.sid}));w.appendChild(b)}
+ ans.appendChild(w)}
+async function ask(q,pick){q=(q||'').trim();if(!q||busy)return;if(!pick)lastQ=q;busy=true;go.disabled=true;lock(null);let t='';
  ans.classList.add('on');ans.innerHTML='<span class="askdot"></span>';st.textContent='Thinking';
- try{const r=await fetch('/api/ask',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({q,region:RG,history:hist})});
+ try{const r=await fetch('/api/ask',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(pick?{q,region:RG,history:[],pick}:{q,region:RG,history:hist})});
   const rd=r.body.getReader(),dec=new TextDecoder();let buf='',done=null;
   while(true){const {value,done:end}=await rd.read();if(end)break;buf+=dec.decode(value,{stream:true});let i;
    while((i=buf.indexOf('\n\n'))>=0){const blk=buf.slice(0,i);buf=buf.slice(i+2);const ev=(blk.match(/^event: (.*)$/m)||[])[1],dl=(blk.match(/^data: (.*)$/m)||[])[1];
@@ -63,6 +76,7 @@ async function ask(q){q=(q||'').trim();if(!q||busy)return;busy=true;go.disabled=
   if(done.locked){ans.classList.remove('on');lock(done.locked);left(done.left)}
   else if(done.error){ans.innerHTML=esc(done.error);left(S&&S.left)}
   else{render(done.text||t,true);left(done.left);
+   if(done.choices&&done.choices.length){choices(done);hist=[];inp.placeholder=inp.dataset.ph;busy=false;go.disabled=false;return}
    hist=done.kind==='clarify'?[{q,a:done.text}]:[];
    if(done.kind==='clarify'){inp.value='';inp.placeholder='Your answer';inp.focus()}else inp.placeholder=inp.dataset.ph;
    if(done.left===0)state()}

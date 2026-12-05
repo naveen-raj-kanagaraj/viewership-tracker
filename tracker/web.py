@@ -1076,13 +1076,14 @@ def ask_post():
     who = _ask_who()
     q, region = str(j.get("q") or "")[:400], "in" if j.get("region") == "in" else "global"
     hist = j.get("history") if isinstance(j.get("history"), list) else []
+    pick = j.get("pick") if isinstance(j.get("pick"), dict) else None     # a channel tapped from "Which one did you mean?"
 
     def gen():
         qq = queue.Queue()
 
         def work():
             try:
-                fin = ask.ask(q, region, hist, who, lambda ev, d: qq.put((ev, d)))
+                fin = ask.ask(q, region, hist, who, lambda ev, d: qq.put((ev, d)), pick=pick)
             except Exception as e:
                 print(f"Ask: {str(e)[:200]}")
                 fin = {"error": ask.MSG_ERROR}
@@ -1124,6 +1125,30 @@ def admin_ask_eval():
     mdl = request.form.get("model", "")
     if mdl in ask.PRICES:
         askeval.start(mdl)
+    key = request.form.get("key", "")
+    return redirect("/admin/ask" + (f"?key={quote(key)}" if key and not _auth.is_admin() else ""))
+
+
+@app.route("/admin/ask/alias", methods=["POST"])
+def admin_ask_alias():
+    """Owner-only: which channel a colliding name means (Ask uses it from then on)."""
+    if not _owner():
+        return Response("Not found", status=404, mimetype="text/plain")
+    from tracker import ask
+    typed, sid = request.form.get("typed", "")[:60], request.form.get("sid", "")[:120]
+    if typed and __import__("re").fullmatch(r"(yt|kick|twitch|tiktok):[A-Za-z0-9_.-]{1,100}", sid):
+        ask.set_alias(typed, sid, "owner")
+    key = request.form.get("key", "")
+    return redirect("/admin/ask" + (f"?key={quote(key)}" if key and not _auth.is_admin() else ""))
+
+
+@app.route("/admin/ask/names", methods=["POST"])
+def admin_ask_names():
+    """Owner-only: count how names resolve with the current thresholds (background, a minute or two)."""
+    if not _owner():
+        return Response("Not found", status=404, mimetype="text/plain")
+    from tracker import askeval
+    askeval.name_check_start()
     key = request.form.get("key", "")
     return redirect("/admin/ask" + (f"?key={quote(key)}" if key and not _auth.is_admin() else ""))
 
