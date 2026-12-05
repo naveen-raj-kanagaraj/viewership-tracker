@@ -11,6 +11,7 @@ Never exposed: Predict & Win players, emails, accounts, API keys, anything in da
 import difflib
 import json
 import re
+import threading
 import time
 from datetime import date, datetime, timedelta
 
@@ -116,54 +117,210 @@ def _norm_index() -> dict:
     return _NIDX
 
 
-def find_channel(name: str, platform: str = "", limit: int = 6) -> dict:
-    """Channels for a name, nickname or typo: exact and partial names from the site's search, then close spellings.
-    Several matches: the assistant asks which one."""
+# ---------- which channel a name means (owner, 4 Dec: match automatically, ask only when genuinely unsure) ---------
+MIN_SUBS = 1000           # under this many subscribers / followers: never shown unless typed exactly (ask.json "min_subs")
+PICK_RATIO = 5.0          # #1 picked without asking when it has this many times #2's subscribers (ask.json "pick_ratio")
+CHOICES = 5
+UNKNOWN_HOURS = 1000     # no follower count on record: kept when it had this many hours watched here in 30 days
+FUZZY = .85               # close spellings, only when no name matches outright ("mortall" -> MortaL, not Immortal)
+FAN_RX = re.compile(r"(?<![a-z])(fans?|fanpage|fan ?club|clips?|shorts|highlights?|moments|edits|army|status)(?![a-z])")
+FAN_STEMS = ("fan", "clip", "short", "highlight", "moment", "edit", "army", "status")
+_TL = threading.local()   # this question's picks: {typed name: sid} (set by ask.ask when a person taps a choice)
+_ACT = {"ts": 0, "up": {}, "busy": False}
+
+
+def _settings():
+    try:
+        from tracker import ask
+        sw = ask.switch()
+    except Exception:
+        sw = {}
+    def num(k, d):
+        try:
+            return float(sw.get(k, d))
+        except (TypeError, ValueError):
+            return d
+    return num("min_subs", MIN_SUBS), num("pick_ratio", PICK_RATIO)
+
+
+def _uploads_now():
+    with store.reading():
+        up = dict(scene._db().execute("SELECT sid, MAX(ts) FROM yt_videos GROUP BY sid").fetchall())
+    _ACT.update(up=up, ts=time.time())
+
+
+def _uploads() -> dict:
+    """Each YouTube channel's latest upload (epoch seconds), refreshed hourly in the background."""
+    if time.time() - _ACT["ts"] > 3600 and not _ACT["busy"]:
+        _ACT["busy"] = True
+        def go():
+            try:
+                _uploads_now()
+            except Exception as e:
+                print(f"Ask uploads: {str(e)[:100]}")
+                _ACT["ts"] = time.time() - 3000          # try again in 10 minutes
+            finally:
+                _ACT["busy"] = False
+        threading.Thread(target=go, daemon=True, name="ask-uploads").start()
+    return _ACT["up"]
+
+
+def _handle(r) -> str:
+    """kick:rachitroo_1 -> rachitroo_1; a YouTube url with /@name -> name."""
+    sid, url = r[0], (r[5] or "")
+    if not sid.startswith("yt:"):
+        return sid.split(":", 1)[1].lower()
+    m = re.search(r"/@([^/?#]+)", url)
+    return m.group(1).lower() if m else ""
+
+
+def _fan(lname: str, nq: str) -> bool:
+    """A fan, clip or copycat channel of the name typed: 'MortaL Shorts', 'Mortal Fan Club'."""
+    if FAN_RX.search(lname):
+        return True
+    rest = norm_name(lname).replace(nq, "", 1) if nq else ""
+    return bool(rest) and any(x in rest for x in FAN_STEMS)
+
+
+def _compact(n) -> str:
+    if n is None:
+        return ""
+    for d, u in ((1e9, "B"), (1e6, "M"), (1e3, "K")):
+        if n >= d:
+            v = n / d
+            return (f"{v:.1f}".rstrip("0").rstrip(".") if v < 100 else f"{v:.0f}") + u
+    return str(int(n))
+
+
+def _seen(last: float, live_now: bool) -> str:
+    if live_now:
+        return "live now"
+    if not last:
+        return ""
+    days = int((time.time() - last) // 86400)
+    return ("active today" if days < 1 else f"active {days} day{'s' if days > 1 else ''} ago" if days < 30
+            else "active " + datetime.fromtimestamp(last, events.REPORT_TZ).strftime("%b %Y"))
+
+
+def _aliases() -> dict:
+    try:
+        from tracker import ask
+        return ask.aliases()
+    except Exception:
+        return {}
+
+
+def resolve(name: str, platform: str = "") -> dict:
+    """Which channel a typed name means. Name match is the gate (exact, starts with, a whole word, then close
+    spellings only if nothing matched); then subscribers / followers, activity in the last 30 days, hours watched on
+    the site. Under MIN_SUBS and fan / clip channels only when typed exactly; 12+ months quiet goes last.
+    Returns {query, how: picked|alias|auto|choices|none, pick, choices}."""
     q0 = (name or "").strip()[:60]
-    if len(q0) < 2:
-        return {"error": "name too short"}
-    q = ALIASES.get(q0.lower(), q0)
-    nq = norm_name(q)
+    ql = q0.lower().lstrip("@").strip()
+    if len(ql) < 2:
+        return {"query": q0, "how": "none", "error": "name too short", "pick": None, "choices": []}
+    nq = norm_name(ql)
     plat = platform if platform in PLATFORMS[:-1] else ""
-    cands = {}
-    for term in {q.lower(), q0.lower()}:
-        for x in (scene.search(term, "global", limit=20).get("channels") or []):
-            if x.get("by") == "name":
-                cands.setdefault(x["sid"], x)
+    pfx = {"youtube": "yt:"}.get(plat, plat + ":") if plat else ""
+    min_subs, ratio = _settings()
+    R = ranks._R.get("rows") or {}
     idx = _norm_index()
-    if nq:                                    # same name once spaces / '_' / 'gaming' are dropped
-        for r in idx["by"].get(nq, [])[:10]:
-            if r[0] not in cands:
-                cands[r[0]] = {"sid": r[0], "name": r[1], "platform": r[4]}
-    if len(cands) < limit and len(nq) >= 4:   # typos: close spellings among names that share a 3-letter piece
+    by_sid = {}
+    up, now = _uploads(), time.time()
+    live = {k for k, v in list(scene._LIVE.items()) if v.get("streams")}
+
+    def info(r, tier, exact):
+        sid = r[0]
+        x = R.get(sid) or {}
+        subs = x.get("size")
+        last = max(r[7] or 0, up.get(sid) or 0)
+        return {"sid": sid, "name": r[1], "platform": r[4], "logo": r[6] or "", "subs": subs, "subs_text": _compact(subs),
+                "last": last, "seen": _seen(last, sid in live), "hours": x.get("live") or 0, "hours_30d": x.get("live_30d") or 0,
+                "tier": tier, "exact": exact, "india": x.get("country") == "IN",
+                "page": ch_page(sid, "in" if x.get("country") == "IN" else "global")}
+
+    def done(how, pick=None, choices=()):
+        clean = lambda c: {k: v for k, v in c.items() if k not in ("tier", "exact", "hours", "hours_30d")}
+        return {"query": q0, "how": how, "pick": clean(pick) if pick else None, "choices": [clean(c) for c in choices]}
+
+    def row_of(sid):
+        if not by_sid:
+            for _, r in idx["rows"]:
+                by_sid[r[0]] = r
+        return by_sid.get(sid)
+
+    # a choice this person just tapped, then names learned from people's picks or set by the owner
+    sid = (getattr(_TL, "picks", None) or {}).get(nq) or _aliases().get(nq)
+    if sid and (not pfx or sid.startswith(pfx)) and row_of(sid):
+        return done("picked" if (getattr(_TL, "picks", None) or {}).get(nq) else "alias", info(row_of(sid), 0, True))
+    target = ALIASES.get(ql)                  # nicknames: the biggest channel with exactly that name
+    if target:
+        nt = norm_name(target)
+        rs = [info(r, 0, True) for r in idx["by"].get(nt, []) if not pfx or r[0].startswith(pfx)]
+        rs = [c for c in rs if c["name"].lower() == target.lower()] or rs
+        if rs:
+            rs.sort(key=lambda c: -(c["subs"] or 0))
+            return done("alias", rs[0])
+
+    word = re.compile(r"(?<![a-z0-9])" + re.escape(ql) + r"(?![a-z0-9])") if len(ql) >= 3 else None
+    cands = []
+    for n, r in idx["rows"]:
+        if pfx and not r[0].startswith(pfx):
+            continue
+        exact = ql == r[2] or ql == _handle(r)
+        if exact or (nq and n == nq):
+            tier = 0
+        elif len(nq) >= 3 and n.startswith(nq):
+            tier = 1
+        elif word and ql in r[2] and word.search(r[2]):
+            tier = 2
+        else:
+            continue
+        cands.append(info(r, tier, exact))
+    def keep(c):                              # follower count not fetched yet: a real streamer by hours watched here
+        big = (c["subs"] or 0) >= min_subs or (c["subs"] is None and c["hours_30d"] >= UNKNOWN_HOURS)
+        return c["exact"] or (big and not _fan(c["name"].lower(), nq))
+    cands = [c for c in cands if keep(c)]
+    if not cands and len(nq) >= 4:            # typos: close spellings among names that share a 3-letter piece
         grams = {nq[i:i + 3] for i in range(len(nq) - 2)}
         pool = {}
         for n, r in idx["rows"]:
-            if abs(len(n) - len(nq)) <= 3 and any(g in n for g in grams):
+            if (not pfx or r[0].startswith(pfx)) and abs(len(n) - len(nq)) <= 3 and any(g in n for g in grams):
                 pool.setdefault(n, []).append(r)
-                if len(pool) > 20000:
-                    break
-        for n in difflib.get_close_matches(nq, list(pool), n=limit, cutoff=.8):
-            for r in pool[n][:3]:
-                cands.setdefault(r[0], {"sid": r[0], "name": r[1], "platform": r[4], "close": True})
-    out = []
-    R = ranks._R.get("rows") or {}
-    for sid, x in cands.items():
-        if plat and not sid.startswith({"youtube": "yt:"}.get(plat, plat + ":")):
-            continue
-        r = R.get(sid) or {}
-        india = r.get("country") == "IN"
-        out.append({"sid": sid, "name": x.get("name") or r.get("name"), "platform": sid.split(":")[0].replace("yt", "youtube"),
-                    "country": r.get("country_name") or "", "category": r.get("category") or "", "game": r.get("game") or "",
-                    "followers": _num(r.get("size"), india), "peak_30d": _num(r.get("peak_30d"), india),
-                    "hours_watched_30d": _num(r.get("live_30d"), india),
-                    "in_rankings": bool(r), "match": "close spelling" if x.get("close") else "name",
-                    "page": ch_page(sid, "in" if india else "global")})
-    exact = lambda o: norm_name(o["name"] or "") == nq
-    out.sort(key=lambda o: (not exact(o), -(o["hours_watched_30d"]["value"] or 0), -(o["followers"]["value"] or 0)))
-    return {"query": q0, "matches": out[:limit], "as_of": as_of(),
-            "note": "Several matches: ask which one before answering." if len(out) > 1 and not (out and exact(out[0]) and
-                                                                                                  (len(out) == 1 or not exact(out[1]))) else ""}
+        for n in difflib.get_close_matches(nq, list(pool), n=20, cutoff=FUZZY):
+            cands += [info(r, 3, False) for r in pool[n]]
+        cands = [c for c in cands if keep(c)]
+    if not cands:
+        return done("none")
+    seen_sid = set()
+    cands = [c for c in cands if not (c["sid"] in seen_sid or seen_sid.add(c["sid"]))]
+    cands.sort(key=lambda c: (bool(c["last"]) and c["last"] < now - 365 * 86400,      # quiet for a year: last
+                              -(c["subs"] or 0), not (c["last"] >= now - 30 * 86400), -c["hours"]))
+    top = cands[0]
+    if top["tier"] < 3 and (len(cands) == 1 or (top["subs"] or 0) >= ratio * max(cands[1]["subs"] or 0, 1)):
+        return done("auto", top)
+    return done("choices", choices=cands[:CHOICES])
+
+
+def find_channel(name: str, platform: str = "", limit: int = 6) -> dict:
+    """Channels for a name, nickname or typo (resolve()). One clear match: that channel. Not sure: the choices go to
+    the person as buttons and the question waits for their pick."""
+    r = resolve(name, platform)
+    if r.get("error"):
+        return {"error": r["error"]}
+    def detail(c):
+        x = (ranks._R.get("rows") or {}).get(c["sid"]) or {}
+        india = x.get("country") == "IN"
+        return {"sid": c["sid"], "name": c["name"], "platform": c["platform"], "country": x.get("country_name") or "",
+                "category": x.get("category") or "", "game": x.get("game") or "", "followers": _num(c["subs"], india),
+                "peak_30d": _num(x.get("peak_30d"), india), "hours_watched_30d": _num(x.get("live_30d"), india),
+                "in_rankings": bool(x), "page": c["page"]}
+    if r["pick"]:
+        return {"query": r["query"], "matches": [detail(r["pick"])], "how": r["how"], "as_of": as_of(), "note": ""}
+    if r["choices"]:
+        return {"query": r["query"], "matches": [detail(c) for c in r["choices"][:limit]], "choices": r["choices"],
+                "as_of": as_of(), "note": "Not sure which channel: the person is shown these to pick from."}
+    return {"query": r["query"], "matches": [], "as_of": as_of(), "note": "No channel by that name on the site."}
 
 
 # ---------- live now ---------------------------------------------------------------------------------------------------
