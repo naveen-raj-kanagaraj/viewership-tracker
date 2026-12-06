@@ -836,7 +836,8 @@ def build_html(cat: str = "", cat_name: str = "", region: str = "in", sec: str =
                   '.evt b{font:700 24px "Barlow Condensed",sans-serif;letter-spacing:.04em}.evt span{font-size:14px;color:#e6e6ee}'
                   '@media(max-width:640px){.evb{aspect-ratio:16/9}}</style>')
     from tracker import askbox                 # the Ask box: worldwide and India hubs only (hidden until it's on)
-    ask_html = askbox.html(region) if not cat and not sec else ""
+    from tracker import ask as _ask       # owner, 5 Dec: not on the site until it is switched on for everyone;
+    ask_html = askbox.html(region) if not cat and not sec and _ask.enabled() else ""   # tested on /admin/ask
     return (PAGE.replace("__ASKBOX__", ask_html).replace("__SK__", sharekit.TAG).replace("__G6__", "true" if __import__("tracker").scene.gta6_on() else "false").replace("__EVBANNER__", banner).replace("__QS__", qs).replace("__PANEL_JS__", PANEL_JS).replace("__PANEL_CSS__", PANEL_CSS).replace("__TITLE__", html.escape(title)).replace("__DESC__", html.escape(desc))
                 .replace("__CATNAME__", json.dumps(cat_name)).replace("__CAT__", json.dumps(cat))
                 .replace("__SEC__", json.dumps(sec)).replace("__REGION__", json.dumps(region))

@@ -215,7 +215,7 @@ def results(rid: int) -> list:
 
 # ---------- /admin/ask --------------------------------------------------------------------------------------------------
 
-def admin_body(key: str = "", run_id: int = None, only_failed: bool = False) -> str:
+def admin_body(key: str = "", run_id: int = None, only_failed: bool = False, region: str = "in") -> str:
     """The owner's Ask page: switch and key status (never the key), this month's spend, usage, the accuracy test runs
     and their misses, the question log (failed ones on their own with ?only=failed)."""
     from html import escape as E
@@ -275,7 +275,14 @@ def admin_body(key: str = "", run_id: int = None, only_failed: bool = False) -> 
             f'<a href="/admin/ask{kq}{"&" if kq else "?"}only=failed">failed only</a></h2><table><tr><th>When (IST)</th><th>Who</th>'
             f'<th>Page</th><th>Question</th><th>Kind</th><th>Reply</th><th class="n">Time</th><th class="n">Cost</th></tr>'
             f'{log or "<tr><td class=mut>No questions yet</td></tr>"}</table></div>')
-    return status + evc + names_card(key) + logc
+    from tracker import askbox
+    reg = "global" if region == "global" else "in"
+    other = "global" if reg == "in" else "in"
+    tbox = (f'<div class="card"><h2>Try it</h2><p style="color:var(--mut)">Only here until Ask is on for everyone: '
+            f'asking as the {"India" if reg == "in" else "global"} page. <a href="/admin/ask?region={other}'
+            f'{"&key=" + E(key) if key else ""}">Ask as the {"global" if other == "global" else "India"} page</a>. '
+            f'Your questions are not counted.</p><div style="--ink:#eee;--muted:var(--mut)">{askbox.html(reg)}</div></div>')
+    return status + tbox + evc + names_card(key) + logc
 
 
 # ---------- names: collisions for the owner, and how often names pick themselves (owner, 4 Dec) -----------------------
