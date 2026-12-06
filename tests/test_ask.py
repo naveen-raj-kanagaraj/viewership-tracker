@@ -211,10 +211,17 @@ with _web.app.test_client() as cl:
 print("ENDPOINTS OK")
 
 # the box: on the worldwide and India hubs only, hidden until /api/ask/state says it's on
-from tracker import scenepage
+from tracker import scenepage, askeval
+_en = ask.enabled
+ask.enabled = lambda: False                  # off for everyone: not on the site at all (owner, 5 Dec), only /admin/ask
+assert 'id="ask"' not in scenepage.build_html(region="in") and 'id="ask"' not in scenepage.build_html(region="global")
+ab = askeval.admin_body(region="global")
+assert 'id="ask"' in ab and 'data-region="global"' in ab and "Try it" in ab and 'data-region="in"' in askeval.admin_body()
+ask.enabled = lambda: True
 for rg in ("in", "global"):
     h = scenepage.build_html(region=rg)
     assert 'id="ask"' in h and f'data-region="{rg}"' in h and 'style="display:none"' in h.split('id="ask"')[1][:120]
     assert "Who's rising today?" in h and "/api/ask/state" in h
 assert 'id="ask"' not in scenepage.build_html(cat="bgmi", cat_name="BGMI", region="in")
+ask.enabled = _en
 print("BOX OK")

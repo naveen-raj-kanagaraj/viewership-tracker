@@ -1111,7 +1111,8 @@ def admin_ask():
     from tracker import adminpage, askeval
     key = "" if _auth.is_admin() else request.values.get("key", "")
     rid = request.args.get("run", "")
-    body = askeval.admin_body(key, int(rid) if rid.isdigit() else None, request.args.get("only") == "failed")
+    body = askeval.admin_body(key, int(rid) if rid.isdigit() else None, request.args.get("only") == "failed",
+                              request.args.get("region", "in"))
     return _admin_page(Response(adminpage.page("ask", "Ask", body, _auth.user() if _auth.ENABLED else None, key),
                                 mimetype="text/html"))
 
