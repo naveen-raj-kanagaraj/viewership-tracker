@@ -5,6 +5,7 @@ os.environ["TRACKER_DB"] = tempfile.mkdtemp() + "/s.db"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from datetime import timedelta
 from tracker import store, scene, ranks, ytextra, profiles, events
+ranks.FEED_RATIO = 40                                    # the rule itself (off on the site until calibrated)
 from datetime import datetime
 scene._db(); ytextra._db(); profiles._db()
 c = store.main()
