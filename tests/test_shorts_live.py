@@ -35,6 +35,13 @@ for sid_ in ("yt:UCpaji", "yt:UCnews"):                  # news channels' replay
         v_ = sid_[-4:] + str(i)
         c.execute("INSERT INTO yt_videos (vid, sid, ts, title, live, short, views) VALUES (?,?,?,?,1,0,?)", (v_, sid_, now - 7200 * i, "GTA 5 LIVE #gta5 #gtav", views))
         c.execute("INSERT INTO sc_vstreams (vid, sid, first_ts, last_ts, peak) VALUES (?,?,?,?,?)", (v_, sid_, now - 7200 * i, now - 7200 * i + 3600, peak))
+# lives the scan didn't follow one by one: the day's views against the day's peak and minutes (PAJI on the site)
+c.execute("INSERT INTO sc_channels (sid, platform, name, last_live, india, country, title, ytcat) VALUES ('yt:UCpaji2','youtube','PAJI 2',?,1,'IN','GTA 5 LIVE','Gaming')", (now,))
+c.execute("INSERT OR REPLACE INTO sc_chstats VALUES (?,?,?,?,?,?)", (day(1), "yt:UCpaji2", 857000, 90000000, None, 0))
+for n_ in (1, 2, 3):
+    c.execute("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", (day(n_), "yt:UCpaji2", "GTA V", 20000, 0, 50, 8000))
+    noon = int(datetime.strptime(day(n_), "%Y-%m-%d").replace(tzinfo=events.REPORT_TZ).timestamp()) + 12 * 3600
+    c.execute("INSERT INTO yt_videos (vid, sid, ts, title, live, short, views) VALUES (?,?,?,?,1,0,?)", (f"q{n_}", "yt:UCpaji2", noon, "GTA 5 LIVE", 2500000))
 c.execute("UPDATE yt_videos SET views=? WHERE vid='b1'", (400000,))     # a real stream: 400K views
 c.execute("INSERT INTO sc_vstreams (vid, sid, first_ts, last_ts, peak) VALUES ('b1','yt:UCreal',?,?,5000)", (now - 8 * 3600, now))   # 8 hours: 10/h
 c.commit()
@@ -43,6 +50,7 @@ R = ranks._R["rows"]
 assert R["yt:UCloop"]["shorts_live"] and R["yt:UCnovid"]["shorts_live"] and not R["yt:UCreal"]["shorts_live"]
 assert R["yt:UCpaji"]["shorts_live"] and R["yt:UCpaji"]["category"] == "Gaming", R["yt:UCpaji"]   # 2 of 3 lives 100x+
 assert "yt:UCnews" in R and not R["yt:UCnews"]["shorts_live"], R.get("yt:UCnews")
+assert R["yt:UCpaji2"]["shorts_live"], R["yt:UCpaji2"]
 P = scene._lives("yt:UCpaji")
 assert P[0]["peak"] == 21000 and P[0]["mins"] == 60 and P[0]["shorts"] and not P[2]["shorts"], P
 assert not ranks.feed_live("GTA RP", 0, 400000, 5000, 480) and ranks.feed_live("GTA 5 LIVE", 0, 2000000, 20000, 45)

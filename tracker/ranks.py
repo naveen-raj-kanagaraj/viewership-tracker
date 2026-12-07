@@ -111,7 +111,7 @@ def feed_live(title, short, views, peak, mins=None) -> bool:
     return feed_tagged(title, short) or feed_ratio(views, peak, mins)
 
 
-def _shorts_live(c, now: float):
+def _shorts_live(c, now: float, pdays: dict = None):
     """YouTube channels whose lives in the last 30 days were mostly Shorts-feed ones (2+ of them, half or more); a
     channel with no recorded live video goes by its last live title. Returns (by tags, by tags or views per hour):
     the second set counts for Gaming channels only."""
@@ -119,14 +119,28 @@ def _shorts_live(c, now: float):
     pk = {v: (p, (b - a) / 60 if a and b else None) for v, p, a, b in
           _tuples(c, "SELECT vid, peak, first_ts, last_ts FROM sc_vstreams WHERE first_ts>=?", (cut - 86400,))}
     n, k, kr = {}, {}, {}
-    for vid, sid, title, short, views in _tuples(c, "SELECT vid, sid, title, short, views FROM yt_videos WHERE live=1 AND ts>=?", (cut,)):
-        n[sid] = n.get(sid, 0) + 1
-        p, m = pk.get(vid) or (None, None)
-        t = feed_tagged(title, short)
-        if t:
-            k[sid] = k.get(sid, 0) + 1
-        if t or feed_ratio(views, p, m):
-            kr[sid] = kr.get(sid, 0) + 1
+    last = {}                                 # each channel's 12 latest lives (older ones often have no view count yet)
+    for vid, sid, ts, title, short, views in _tuples(c, "SELECT vid, sid, ts, title, short, views FROM yt_videos WHERE live=1 AND ts>=?", (cut,)):
+        last.setdefault(sid, []).append((ts, vid, title, short, views))
+    pdays = pdays or {}
+    for sid, L in last.items():
+        L = sorted(L, reverse=True)[:12]
+        dv = {}                               # lives not followed one by one: the day's views against the day's
+        for ts, vid, *_ , views in L:          # peak and minutes live (owner, 6 Dec: PAJI IS LIVE)
+            d = datetime.fromtimestamp(ts, events.REPORT_TZ).strftime("%Y-%m-%d")
+            dv[d] = dv.get(d, 0) + (views or 0)
+        for ts, vid, title, short, views in L:
+            n[sid] = n.get(sid, 0) + 1
+            p, m = pk.get(vid) or (None, None)
+            if not p:
+                d = datetime.fromtimestamp(ts, events.REPORT_TZ).strftime("%Y-%m-%d")
+                g = (pdays.get(d) or {}).get(sid) or {}
+                p, m, views = max((x[1] or 0 for x in g.values()), default=0), sum(x[2] or 0 for x in g.values()), dv.get(d)
+            t = feed_tagged(title, short)
+            if t:
+                k[sid] = k.get(sid, 0) + 1
+            if t or feed_ratio(views, p, m):
+                kr[sid] = kr.get(sid, 0) + 1
     tag = {sid for sid, m in n.items() if k.get(sid, 0) >= max(2, .5 * m)}
     ratio = {sid for sid, m in n.items() if kr.get(sid, 0) >= max(2, .5 * m)}
     for sid, title in _tuples(c, "SELECT sid, title FROM sc_channels WHERE platform='youtube' AND last_live>=?", (cut,)):
@@ -143,11 +157,6 @@ def _rows():
     with store.reading():
         c = scene._db()
         ytextra._db()
-        try:
-            shorts, shorts_g = _shorts_live(c, time.time())
-        except Exception as e:
-            print(f"Shorts lives: {str(e)[:100]}")
-            shorts, shorts_g = set(), set()
         # One straight read of sc_chstats: each channel's latest reading and its first reading since each period start.
         # (Seven GROUP BY queries each walked the whole (sid, day) index: 2+ minutes apiece on 23 Nov.)
         starts = {p: period_start(p).strftime("%Y-%m-%d") for p in PERIODS if p not in ("24h", "all")}
@@ -229,6 +238,11 @@ def _rows():
                            None if mn is None else pk, mn)
         _PM["v"] = ((pm0, pm1), time.time(), pmo)
         _save_days(dkeep, today.strftime("%Y-%m-%d"), pdays)
+        try:
+            shorts, shorts_g = _shorts_live(c, time.time(), pdays)
+        except Exception as e:
+            print(f"Shorts lives: {str(e)[:100]}")
+            shorts, shorts_g = set(), set()
         hwp, pkp, avp = {}, {}, {}           # per period: hours watched, peak live viewers, average live viewers
         for sid, a in acc.items():
             for i, p in enumerate(pcols + ["all"]):
