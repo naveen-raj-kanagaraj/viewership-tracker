@@ -2314,14 +2314,17 @@ def _pubg_india_loop():                       # Indian Kick / Twitch 'PUBG Mobil
         while not rk_._R.get("rows"):
             time.sleep(60)
         try:
-            sc_.pubg_india_redo_v2()
+            if sc_.pubg_india_redo_v2() > 0:      # undone: wait for rankings that see the undone days, then redo
+                t_u = time.time()
+                while (rk_.STATUS.get("done") or 0) < t_u:
+                    time.sleep(60)
             moved = sc_.refile_pubg_india(pace=sc_.overloaded)
             if moved:
                 print(f"PUBG Mobile -> BGMI (India, Kick / Twitch): {moved} channel days")
         except Exception as e:
             sc_.REFILE_STATUS["pubg_india"] = {"at": time.time(), "error": str(e)[:120]}
             print(f"PUBG India refile: {str(e)[:120]}")
-        time.sleep(86400)
+        time.sleep(6 * 3600)                  # every 6 hours: a day already moved isn't moved again
 
 
 threading.Thread(target=_pubg_india_loop, daemon=True, name="pubg-india").start()

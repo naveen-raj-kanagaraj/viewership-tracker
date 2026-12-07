@@ -2250,6 +2250,9 @@ def refile_pubg_india(pace=None) -> int:
     n0 = len(todo)
     todo = [t for t in todo if ok_sid.get(t[0]) and (t[0], t[1]) not in ev and (t[0], t[1]) not in ev_t]
     n = _move_days(todo, pace, job="pubg_india")
+    if store.kv_get("pubg_india_redo_v2") and not store.kv_get("pubg_india_redo_v2_ran") \
+            and (ranks.STATUS.get("done") or 0) > float(store.kv_get("pubg_india_redo_v2")):
+        store.kv_set("pubg_india_redo_v2_ran", time.time())
     REFILE_STATUS["pubg_india"].update(at=time.time(), candidates=n0, moved=n, kept_event_days=n0 - len(todo),
                                        not_indian=sorted(s_ for s_, v in ok_sid.items() if not v)[:20])
     return n
@@ -2259,7 +2262,7 @@ def pubg_india_redo_v2() -> int:
     """Once (8 Dec): undo the first PUBG Mobile -> BGMI run (it moved mafianinja's PMGC watch-party days and
     pubgmobilePT), so the run with the day-title check starts clean."""
     if store.kv_get("pubg_india_redo_v2"):
-        return -1
+        return 0 if store.kv_get("pubg_india_redo_v2_ran") else 1   # undone, but the redo hasn't seen fresh rankings yet
     n = undo_refile("pubg_india")
     store.kv_set("pubg_india_redo_v2", time.time())
     REFILE_STATUS["pubg_india_redo_v2"] = {"at": time.time(), "undone": n}

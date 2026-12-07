@@ -60,7 +60,9 @@ st = scene.REFILE_STATUS["pubg_india"]
 assert "kick:hrishavv" in st["not_indian"] and "twitch:pubgmobilept" in st["not_indian"], st
 left = {(s_, d) for s_, d in c.execute("SELECT sid, day FROM sc_daily WHERE game='PUBG Mobile'")}
 assert ("kick:mrspikeyt", day(1)) in left and ("kick:mrspikeyt", day(2)) not in left and ("twitch:pubgmobilept", day(1)) in left
-assert scene.pubg_india_redo_v2() == 1 and scene.pubg_india_redo_v2() == -1
+assert scene.pubg_india_redo_v2() == 1 and scene.pubg_india_redo_v2() == 1    # waiting for fresh rankings
+ranks.compute(); scene.refile_pubg_india(); scene.undo_refile("pubg_india")
+assert scene.pubg_india_redo_v2() == 0
 assert ("kick:mrspikeyt", day(2)) in {(s_, d) for s_, d in c.execute("SELECT sid, day FROM sc_daily WHERE game='PUBG Mobile'")}
 
 # the live rule (owner, 8 Dec): only Kick / Twitch channels confirmed Indian, or YouTube titles that say BGMI;
