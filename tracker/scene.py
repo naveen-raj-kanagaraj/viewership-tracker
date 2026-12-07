@@ -4876,35 +4876,72 @@ _SIDX = {"ts": 0, "rows": [], "games": [], "busy": False}
 SEARCH_EVERY = 300
 
 
+SEARCH_CHUNK = 20000
+
+
 def _search_build():
     """Everything search looks at, in memory: every channel's name (and its last stream title if it was live in the
-    last 30 days), its best peak and the game names. Rebuilt every 5 minutes in the background from a read-only
-    connection, so a search is a scan of a list (milliseconds), not a database query per keystroke."""
+    last 30 days), its best peak and the game names. Rebuilt every 5 minutes in the background.
+    7 Dec: one read of all of sc_channels (and before that a MAX(peak) over 8 GB of sc_daily) took longer than the WAL
+    checkpointer lets a read run, so after a restart the index never built and search / the Ask box found only live
+    channels. Now: the rankings' channels first (in memory, instant), then sc_channels in short batches by rowid, each
+    its own quick read; a batch that fails is tried again, and the index is never left empty."""
     if _SIDX["busy"]:
         return
     _SIDX["busy"] = True
     try:
+        from tracker import ranks
         t30 = time.time() - 30 * 86400
-        from tracker import ranks             # best peaks from the rankings (7 Dec: a MAX(peak) over all of sc_daily, 8 GB,
-        R = ranks._R.get("rows") or {}        # was cut off by the WAL checkpointer every time, so after a restart the
-        peak = {sid: x.get("peak_all") or 0 for sid, x in R.items()}   # index never built: search and Ask found
-        with store.reading():                 # only channels live at that moment)
-            c = _db()
-            rows = []
-            for r in c.execute("SELECT sid, name, platform, url, logo, last_live, game, title, COALESCE(india,1) FROM sc_channels"):
-                if not r[1]:
+        R = ranks._R.get("rows") or {}
+        by = {}
+        for sid, x in R.items():              # 1. the rankings: every channel that streamed to 10+ viewers
+            if x.get("name"):
+                by[sid] = (sid, x["name"], x["name"].lower(), "", x.get("platform") or sid.split(":")[0], x.get("url"),
+                           x.get("logo") or "", None, x.get("game") or "", "", 1 if x.get("country") in ("IN", "") else 0,
+                           x.get("peak_all") or 0)
+        old = {r[0]: r for r in _SIDX.get("rows") or []}
+        if by and not _SIDX.get("ts"):        # nothing built yet: publish this much straight away
+            _publish(by, R)
+        last, tries, done = 0, 0, True        # 2. every channel ever seen, in short reads
+        while True:
+            try:
+                with store.reading():
+                    chunk = _db().execute("SELECT rowid, sid, name, platform, url, logo, last_live, game, title, COALESCE(india,1) "
+                                          "FROM sc_channels WHERE rowid>? ORDER BY rowid LIMIT ?", (last, SEARCH_CHUNK)).fetchall()
+            except Exception as e:
+                tries += 1
+                if tries > 5:
+                    print(f"Search index: sc_channels after rowid {last}: {str(e)[:120]}")
+                    _SIDX["failed"] = _SIDX.get("failed", 0) + 1
+                    done = False
+                    break
+                time.sleep(2)
+                continue
+            if not chunk:
+                break
+            tries = 0
+            for r in chunk:
+                if not r[2]:
                     continue
-                recent = (r[5] or 0) >= t30
-                rows.append((r[0], r[1], r[1].lower(), (r[7] or "").lower() if recent else "", r[2], r[3], r[4], r[5],
-                             r[6], r[7] if recent else "", r[8], peak.get(r[0]) or 0))
-        games = {x.get("game") for x in R.values() if x.get("game")} | set(_SIDX.get("games") or [])
-        rows.sort(key=lambda x: -x[11])                  # biggest first, so the first matches are the ones to show
-        _SIDX.update(rows=rows, games=sorted(set(games) | {g for g, _ in GAMES}), ts=time.time())
+                recent = (r[6] or 0) >= t30
+                by[r[1]] = (r[1], r[2], r[2].lower(), (r[8] or "").lower() if recent else "", r[3], r[4], r[5], r[6],
+                            r[7], r[8] if recent else "", r[9], (by.get(r[1]) or (0,) * 12)[11] or (R.get(r[1]) or {}).get("peak_all") or 0)
+            last = chunk[-1][0]
+        if not done:                          # keep what the last full build had for channels not read this time
+            for sid, r in old.items():
+                by.setdefault(sid, r)
+        _publish(by, R)
     except Exception as e:
         print(f"Search index: {str(e)[:150]}")
         _SIDX["failed"] = _SIDX.get("failed", 0) + 1
     finally:
         _SIDX["busy"] = False
+
+
+def _publish(by: dict, R: dict):
+    rows = sorted(by.values(), key=lambda x: -(x[11] or 0))   # biggest first, so the first matches are the ones to show
+    games = {x.get("game") for x in R.values() if x.get("game")} | set(_SIDX.get("games") or [])
+    _SIDX.update(rows=rows, games=sorted(set(g for g in games if g) | {g for g, _ in GAMES}), ts=time.time())
 
 
 def search_index_loop():
