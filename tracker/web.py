@@ -1685,6 +1685,10 @@ def _warm_rankings():
                     ranks.warm_days()
                 except Exception as e:
                     print(f"Day warm: {str(e)[:120]}")
+                try:                                  # Ask's most asked rankings lists
+                    __import__("tracker.ask_tools", fromlist=["x"]).warm_top()
+                except Exception as e:
+                    print(f"Ask rankings warm: {str(e)[:120]}")
                 n = _warm_rankings_once(at)
                 if n >= 0:
                     done_at = at
