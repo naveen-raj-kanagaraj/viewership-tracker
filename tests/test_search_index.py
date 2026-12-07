@@ -10,7 +10,7 @@ c = store.main()
 c.executemany("INSERT INTO sc_channels (sid, platform, name, india, country) VALUES (?,?,?,1,'IN')",
               [("yt:UCsnax", "youtube", "Snax Gaming"), ("yt:UCtiny", "youtube", "Snax Fan")])
 c.commit()
-ranks._R["rows"] = {"yt:UCsnax": {"peak_all": 152878, "size": 2740000, "game": "PUBG Mobile", "live_30d": 9000}}
+ranks._R["rows"] = {"yt:UCsnax": {"name": "Snax Gaming", "platform": "youtube", "country": "IN", "peak_all": 152878, "size": 2740000, "game": "PUBG Mobile", "live_30d": 9000}}
 seen = []
 _ex = store._reader
 class Spy:
@@ -29,3 +29,15 @@ assert "PUBG Mobile" in scene._SIDX["games"]
 assert [x["name"] for x in scene.search("snax", "global")["channels"]][0] == "Snax Gaming"
 assert A.find_channel("snax gaming")["matches"][0]["sid"] == "yt:UCsnax"
 print("SEARCH INDEX OK")
+
+# sc_channels can't be read at all (the server on 7 Dec): the rankings' channels are still found
+scene._SIDX.update(ts=0, rows=[], busy=False)
+class Broken:
+    def execute(self, *a): raise __import__("sqlite3").OperationalError("interrupted")
+scene._db, _real = (lambda: Broken()), scene._db
+scene.time.sleep, _sl = (lambda s: None), scene.time.sleep
+scene._search_build()
+scene._db, scene.time.sleep = _real, _sl
+assert scene._SIDX["ts"] and scene._SIDX["failed"] >= 1 and [r[1] for r in scene._SIDX["rows"]] == ["Snax Gaming"], scene._SIDX
+assert A.find_channel("snax")["matches"][0]["sid"] == "yt:UCsnax"
+print("SEARCH INDEX WITHOUT SC_CHANNELS OK")
