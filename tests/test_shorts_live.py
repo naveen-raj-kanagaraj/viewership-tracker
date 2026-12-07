@@ -56,8 +56,25 @@ assert P[0]["peak"] == 21000 and P[0]["mins"] == 60 and P[0]["shorts"] and not P
 assert not ranks.feed_live("GTA RP", 0, 400000, 5000, 480) and ranks.feed_live("GTA 5 LIVE", 0, 2000000, 20000, 45)
 v = [r["sid"] for r in ranks.top("youtube", "views_all", "IN")["rows"]]
 assert "yt:UCloop" not in v and "yt:UCnovid" not in v and "yt:UCreal" in v, v
-p = [r["sid"] for r in ranks.top("youtube", "peak_7d", "IN")["rows"]]
+p = [r["sid"] for r in ranks.top("youtube", "peak_7d", "IN")["rows"]]      # out of peak / hours by default (owner, 6 Dec)
+assert "yt:UCreal" in p and "yt:UCloop" not in p and "yt:UCnovid" not in p, p
+p = [r["sid"] for r in ranks.top("youtube", "peak_7d", "IN", shorts=True)["rows"]]   # 'Include Shorts lives'
 assert {"yt:UCloop", "yt:UCreal", "yt:UCnovid"} <= set(p), p
+v = [r["sid"] for r in ranks.top("youtube", "views_all", "IN", shorts=True)["rows"]]  # never in the views lists
+assert "yt:UCloop" not in v, v
+r_ = [r["sid"] for r in ranks.top_range("youtube", "peak", "IN", "", day(3), day(0))["rows"]]
+assert "yt:UCreal" in r_ and "yt:UCloop" not in r_, r_
+assert "yt:UCloop" in [r["sid"] for r in ranks.top_range("youtube", "peak", "IN", "", day(3), day(0), shorts=True)["rows"]]
+from tracker import web, auth
+auth.ENABLED = False
+with web.app.test_client() as cl:
+    a = [x["sid"] for x in cl.get("/api/topch?platform=youtube&metric=peak_7d&country=IN").json["rows"]]
+    b = [x["sid"] for x in cl.get("/api/topch?platform=youtube&metric=peak_7d&country=IN&shorts=1").json["rows"]]
+    assert "yt:UCloop" not in a and "yt:UCloop" in b, (a, b)
+    e = cl.get("/api/topch?platform=youtube&metric=peak_7d&country=IN&q=naitik").json
+    assert not e["rows"] and "Shorts feed" in e["elsewhere"][0]["why"], e
+from tracker import rankpage
+assert 'id="cshorts"' in rankpage.build_html("in")
 assert ranks.SHORTS_RX.search("Live 🔥 Playing Indian Bike Driving 3D #VerticalLive") and not ranks.SHORTS_RX.search("Short break, back soon")
 L = scene._lives("yt:UCloop")
 assert len(L) == 3 and L[0]["shorts"] and L[2]["shorts"] and L[0]["title"].startswith("GTA 5 LIVE"), L

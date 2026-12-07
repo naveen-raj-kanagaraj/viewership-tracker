@@ -1460,23 +1460,24 @@ def api_topch():
         limit = 100
     d0, d1 = g("from") or "", g("to") or ""
     q = (g("q") or "").strip().lower()[:60]
+    sh = g("shorts") == "1"                   # include Shorts-feed lives (owner, 6 Dec: out by default)
     if q:                                     # a channel by name, at its place in this ranking (owner, 1 Dec)
-        return _topch_search(plat, (g("metric") or "peak") if d0 or d1 else metric, country, category, game, d0, d1, q)
+        return _topch_search(plat, (g("metric") or "peak") if d0 or d1 else metric, country, category, game, d0, d1, q, sh)
     if d0 or d1:                              # any dates (owner, 29 Nov): peak / average / hours watched only
-        return _topch_range(plat, (g("metric") or "peak").split("_")[0], country, category, game, limit, d0, d1)
+        return _topch_range(plat, (g("metric") or "peak").split("_")[0], country, category, game, limit, d0, d1, sh)
     if not _auth.full() and not _auth.default_ranking(plat, metric, country, category, game):
         return _json({"platform": plat, "metric": metric, "rows": [], "updated": int(ranks._R.get("at") or 1), "total": 0,
                       "categories": [], "countries": [], "locked": _auth.lock_info("filters")})   # visitors: the default view only
     from tracker import scene as sc_
     # the rankings' own time is in the key: new rankings are served the moment they exist, never a copy of the old ones
     # (23 Nov: fresh rankings were ready but the page kept the pre-restart copy while the rebuild queue was busy)
-    key = _topch_key(plat, metric, country, category, game, limit)
-    if len(_TOPCH_USED) < 2000 or (plat, metric, country, category, game, limit) in _TOPCH_USED:
+    key = _topch_key(plat, metric, country, category, game, limit) + (":shorts" if sh else "")
+    if not sh and len(_TOPCH_USED) < 2000 or (plat, metric, country, category, game, limit) in _TOPCH_USED:
         _TOPCH_USED[(plat, metric, country, category, game, limit)] = time.time()   # rebuilt ahead after new rankings
     hit = _MEMO.get(key)
     if hit and b'"updated":0,' in hit[1] and ranks._R["at"]:
         _MEMO.pop(key, None)                  # built before the rankings loaded: never serve that empty answer again
-    r = _gate(key, 1800, lambda: ranks.top(plat, metric, country, category, limit=limit, game=game),   # the key changes
+    r = _gate(key, 1800, lambda: ranks.top(plat, metric, country, category, limit=limit, game=game, shorts=sh),   # the key changes
                                                                                                     # with new rankings
               lambda d: _auth.trim_rows(d))
     if b'"updated":0,' in (_MEMO.get(key) or (0, b""))[1]:
@@ -1485,7 +1486,7 @@ def api_topch():
     return r
 
 
-def _topch_search(plat, metric, country, category, game, d0, d1, q):
+def _topch_search(plat, metric, country, category, game, d0, d1, q, sh=False):
     """The whole ranking, then the channels whose name (or id) has q, with their real place. Members only."""
     from tracker import ranks
     if not _auth.full():
@@ -1497,9 +1498,9 @@ def _topch_search(plat, metric, country, category, game, d0, d1, q):
         b = min(d1, _dt.now(events.REPORT_TZ).strftime("%Y-%m-%d"))
         base = (metric or "peak").split("_")[0]
         base = base if base in ranks.RANGE_BASES + ranks.MONTH_BASES else "peak"
-        d = ranks.top_range(plat, base, country, category, d0, b, limit=10 ** 6, game=game)
+        d = ranks.top_range(plat, base, country, category, d0, b, limit=10 ** 6, game=game, shorts=sh)
     else:
-        d = ranks.top(plat, metric, country, category, limit=10 ** 6, game=game)
+        d = ranks.top(plat, metric, country, category, limit=10 ** 6, game=game, shorts=sh)
     hits = [r for r in d.get("rows") or [] if q in (r.get("name") or "").lower() or q in r["sid"].lower()]
     other = []                                # the same name elsewhere, and why it isn't in this list
     if len(hits) < 5:
@@ -1520,13 +1521,15 @@ def _topch_search(plat, metric, country, category, game, d0, d1, q):
                 why = f"ranked under {r['country_name'] or 'no country'}"
             elif category and r["category"] != category:
                 why = f"ranked under {r['category'] or 'no category'}"
+            elif r.get("shorts_live") and not sh:
+                why = "streams in the YouTube Shorts feed: shown with 'Include Shorts lives'"
             else:
                 why = "no number for this metric in this period"
             other.append({"sid": sid, "name": name, "platform": pf, "why": why})
     return _json({**d, "rows": hits[:50], "matches": len(hits), "q": q, "elsewhere": other})
 
 
-def _topch_range(plat, base, country, category, game, limit, d0, d1):
+def _topch_range(plat, base, country, category, game, limit, d0, d1, sh=False):
     from tracker import ranks, events
     from datetime import datetime as _dt
     today = _dt.now(events.REPORT_TZ).date()
@@ -1542,9 +1545,9 @@ def _topch_range(plat, base, country, category, game, limit, d0, d1):
         return _json({"platform": plat, "metric": base + "_range", "rows": [], "updated": int(ranks._R.get("at") or 1),
                       "total": 0, "categories": [], "countries": [], "locked": _auth.lock_info("filters")})
     a, b = a.strftime("%Y-%m-%d"), b.strftime("%Y-%m-%d")
-    key = f"/api/topch:range:{plat}:{base}:{country}:{category}:{game}:{limit}:{a}:{b}:{int(ranks._R['at'])}"
+    key = f"/api/topch:range:{plat}:{base}:{country}:{category}:{game}:{limit}:{a}:{b}:{int(ranks._R['at'])}:{int(sh)}"
     return _memo(key, 300 if b >= today.strftime("%Y-%m-%d") else 1800,
-                 _jdump(lambda: ranks.top_range(plat, base, country, category, a, b, limit=limit, game=game)), "application/json")
+                 _jdump(lambda: ranks.top_range(plat, base, country, category, a, b, limit=limit, game=game, shorts=sh)), "application/json")
 
 
 def _topch_key(plat, metric, country, category, game, limit):
