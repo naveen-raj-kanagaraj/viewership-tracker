@@ -5,7 +5,7 @@ os.environ["TRACKER_DB"] = tempfile.mkdtemp() + "/s.db"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from datetime import timedelta
 from tracker import store, scene, ranks, ytextra, profiles, events
-ranks.FEED_RATIO = 40                                    # the rule itself (off on the site until calibrated)
+ranks.FEED_PER_HOUR = 60                                 # the rule itself (off on the site until calibrated)
 from datetime import datetime
 scene._db(); ytextra._db(); profiles._db()
 c = store.main()
@@ -28,18 +28,19 @@ c.executemany("INSERT INTO yt_videos (vid, sid, ts, title, live, short) VALUES (
 c.execute("INSERT INTO sc_channels (sid, platform, name, last_live, india, country, title) VALUES ('yt:UCpaji','youtube','PAJI IS LIVE',?,1,'IN','GTA 5 LIVE')", (now,))
 c.execute("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", (day(1), "yt:UCpaji", "GTA V", 20000, 0, 60, 20000))
 c.execute("INSERT OR REPLACE INTO sc_chstats VALUES (?,?,?,?,?,?)", (day(1), "yt:UCpaji", 857000, 90000000, None, 0))
-for i, (views, peak) in enumerate([(3500000, 21000), (2100000, 18000), (90000, 20000)]):
+for i, (views, peak) in enumerate([(3500000, 21000), (2100000, 18000), (90000, 20000)]):   # 1-hour lives
     c.execute("INSERT INTO yt_videos (vid, sid, ts, title, live, short, views) VALUES (?,?,?,?,1,0,?)", (f"p{i}", "yt:UCpaji", now - 7200 * i, "GTA 5 LIVE #gta5 #gtav", views))
     c.execute("INSERT INTO sc_vstreams (vid, sid, first_ts, last_ts, peak) VALUES (?,?,?,?,?)", (f"p{i}", "yt:UCpaji", now - 7200 * i, now - 7200 * i + 3600, peak))
 c.execute("UPDATE yt_videos SET views=? WHERE vid='b1'", (400000,))     # a real stream: 400K views
-c.execute("INSERT INTO sc_vstreams (vid, sid, first_ts, last_ts, peak) VALUES ('b1','yt:UCreal',?,?,50000)", (now, now))
+c.execute("INSERT INTO sc_vstreams (vid, sid, first_ts, last_ts, peak) VALUES ('b1','yt:UCreal',?,?,5000)", (now - 8 * 3600, now))   # 8 hours: 10/h
 c.commit()
 ranks.compute()
 R = ranks._R["rows"]
 assert R["yt:UCloop"]["shorts_live"] and R["yt:UCnovid"]["shorts_live"] and not R["yt:UCreal"]["shorts_live"]
 assert R["yt:UCpaji"]["shorts_live"]                    # 2 of 3 lives at 100x+ views per peak viewer
 P = scene._lives("yt:UCpaji")
-assert P[0]["peak"] == 21000 and P[0]["shorts"] and not P[2]["shorts"], P
+assert P[0]["peak"] == 21000 and P[0]["mins"] == 60 and P[0]["shorts"] and not P[2]["shorts"], P
+assert not ranks.feed_live("GTA RP", 0, 400000, 5000, 480) and ranks.feed_live("GTA 5 LIVE", 0, 2000000, 20000, 45)
 v = [r["sid"] for r in ranks.top("youtube", "views_all", "IN")["rows"]]
 assert "yt:UCloop" not in v and "yt:UCnovid" not in v and "yt:UCreal" in v, v
 p = [r["sid"] for r in ranks.top("youtube", "peak_7d", "IN")["rows"]]
