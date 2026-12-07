@@ -5114,12 +5114,22 @@ def _game_hw(c, region: str, d0: str, today: str, stale: int = 24 * 3600) -> dic
     return out
 
 
+CAT_TIMING = {}           # the games list's stages, seconds (health page)
+
+
 def categories(region: str = "global", limit: int = 60, rng: str = "1m", only: str = "", lite: bool = False) -> dict:
     """Games and categories like a player-count chart: watching now, change against 24 hours earlier, the last 48
     hours, daily peaks for 30 days, 30-day peak and hours watched. Trending = biggest rise in 24 hours among
     categories big enough to matter. only=<game>: just that game. lite: no 48-hour chart (Ask doesn't show it)."""
     region = _region(region)
+    tm, t_ = {}, time.time()
+
+    def mark(k):
+        nonlocal t_
+        tm[k] = round(time.time() - t_, 2)
+        t_ = time.time()
     lv = _live_part(None, region)
+    mark("live")
     cur = {g: dict(x) for g, x in lv["_by_game"].items() if g and g != ALL}
     top = sorted(cur.values(), key=lambda x: -x["viewers"])[:limit]
     if only:
@@ -5133,6 +5143,7 @@ def categories(region: str = "global", limit: int = 60, rng: str = "1m", only: s
     with store.reading():
         c = _db()
         first = _first_ts(c, tbl, w, a, now)
+        mark("first")
         n = CAT_RANGES[rng]
         start_day = (date(today.year, 1, 1) if n is None else today - timedelta(days=n - 1) if n else
                      datetime.fromtimestamp(first, events.REPORT_TZ).date())
@@ -5146,6 +5157,7 @@ def categories(region: str = "global", limit: int = 60, rng: str = "1m", only: s
             d30 = datetime.fromtimestamp(t30, events.REPORT_TZ).strftime("%Y-%m-%d")
         ago = dict(c.execute(f"SELECT game, MAX(viewers) FROM {tbl} WHERE ts BETWEEN ? AND ?{w} AND game IN ({q}) GROUP BY game",
                              (now - 86400 - 900, now - 86400 + 900, *a, *names)).fetchall())
+        mark("ago")
         h48 = [] if lite else c.execute(f"SELECT game, CAST(ts/3600 AS INT) h, MAX(viewers) FROM {tbl} WHERE ts>=?{w} "
                                         f"AND game IN ({q}) GROUP BY game, h", (now - 48 * 3600, *a, *names)).fetchall()
         if n == -1 or not _regday_ok():
@@ -5159,12 +5171,14 @@ def categories(region: str = "global", limit: int = 60, rng: str = "1m", only: s
                 if v > dk.get((g_, k_), -1):
                     dk[(g_, k_)] = v
             d = [(g_, k_, v) for (g_, k_), v in dk.items()]
+        mark("days")
         hwq = """SELECT d.game, SUM(d.hw) FROM sc_daily d""" + (" JOIN sc_channels c ON c.sid=d.sid AND COALESCE(c.india,0)=1" if region == "in" else "")
         if n == -1:                                  # hours watched in 24 h: each reading stands for one scan interval
             hw = dict(c.execute(f"SELECT game, SUM(viewers) * {SCENE_SEC} / 3600.0 FROM {tbl} WHERE ts>=?{w} AND game IN ({q}) GROUP BY game",
                                 (t30, *a, *names)).fetchall())
         else:
             hw = _game_hw(c, region, d30, today.strftime("%Y-%m-%d"))
+        mark("hours")
     s48, s30 = {}, {}
     for g, h, v in h48:
         s48.setdefault(g, {})[h] = v
@@ -5183,6 +5197,8 @@ def categories(region: str = "global", limit: int = 60, rng: str = "1m", only: s
                      "h48": [s48.get(g, {}).get(h, 0) for h in range(h0, h0 + 49)],
                      "d30": [s30.get(g, {}).get(k, 0) for k in range(nb)],
                      "peak30": max(s30.get(g, {}).values(), default=x["viewers"]), "hw30": round(hw.get(g) or 0)})
+    mark("rows")
+    CAT_TIMING[f"{region}:{rng}:{'lite' if lite else 'full'}:{'one' if only else len(names)}"] = {**tm, "at": round(time.time())}
     for p in reversed(pinned()):            # pinned categories on top, even before their first live stream
         hit = next((r for r in rows if r["game"] == p), None)
         if hit:
