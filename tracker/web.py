@@ -2305,6 +2305,25 @@ def _title_hold():                            # once: channels the 8 Dec title r
 
 
 threading.Thread(target=_title_hold, daemon=True, name="title-hold").start()
+
+
+def _pubg_india_loop():                       # Indian Kick / Twitch 'PUBG Mobile' days = BGMI: daily, its own thread
+    from tracker import scene as sc_, ranks as rk_
+    time.sleep(120)
+    while True:
+        while not rk_._R.get("rows"):
+            time.sleep(60)
+        try:
+            moved = sc_.refile_pubg_india(pace=sc_.overloaded)
+            if moved:
+                print(f"PUBG Mobile -> BGMI (India, Kick / Twitch): {moved} channel days")
+        except Exception as e:
+            sc_.REFILE_STATUS["pubg_india"] = {"at": time.time(), "error": str(e)[:120]}
+            print(f"PUBG India refile: {str(e)[:120]}")
+        time.sleep(86400)
+
+
+threading.Thread(target=_pubg_india_loop, daemon=True, name="pubg-india").start()
 threading.Thread(target=lambda: __import__("tracker.askeval", fromlist=["x"]).sched_loop(), daemon=True, name="ask-sched").start()
 
 
@@ -2753,13 +2772,6 @@ def run():
                 print(f"GTA 6 game cards: {str(e)[:120]}")
             def refile():                    # every stream's game from YouTube's card: 30 days once, then 3 days daily
                 while True:
-                    try:
-                        moved = sc_.refile_pubg_india(pace=sc_.overloaded)   # Indian Kick / Twitch 'PUBG Mobile' = BGMI
-                        if moved:                     # first: the card refile below can take hours (8 Dec: never got here)
-                            print(f"PUBG Mobile -> BGMI (India, Kick / Twitch): {moved} channel days")
-                    except Exception as e:
-                        sc_.REFILE_STATUS["pubg_india"] = {"at": time.time(), "error": str(e)[:120]}
-                        print(f"PUBG India refile: {str(e)[:120]}")
                     try:
                         full = not store.kv_get("games_refile_v2")    # v2 (4 Dec): titles read the new way, 30 days again
                         sc_.refile_games(30 if full else 3, 2500 if full else 600, pace=sc_.overloaded)

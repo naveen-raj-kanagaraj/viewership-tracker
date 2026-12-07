@@ -2213,19 +2213,22 @@ def refile_pubg_india(pace=None) -> int:
     Mobile event (PMGC, PMWC ...) stays PUBG Mobile. Uses the rankings' day sums (62 days). Every move is logged in
     sc_refile_log (job 'pubg_india') and can be undone (undo_refile)."""
     from tracker import ranks
+    REFILE_STATUS["pubg_india"] = {"started": time.time()}
     pd, R = ranks._days(), ranks._R.get("rows") or {}
-    if not pd:
+    if not pd or not R:
+        REFILE_STATUS["pubg_india"].update(skipped="no rankings day sums yet" if not pd else "no rankings yet")
         return 0
     todo = [(sid, d, "BGMI", "PUBG Mobile") for d, per in pd["days"].items() for sid, gs in per.items()
             if "PUBG Mobile" in gs and not sid.startswith("yt:") and (R.get(sid) or {}).get("country") == "IN"]
     if not todo:
+        REFILE_STATUS["pubg_india"].update(at=time.time(), candidates=0, moved=0)
         return 0
     with store.reading():
         ev = {(sid, d) for tour, sid, d in store.conn().execute(
             "SELECT tour, sid, day FROM sc_tour_ch WHERE day>=?", (pd["from"],)) if pubg_event_tour(tour)}
     todo = [t for t in todo if (t[0], t[1]) not in ev]
     n = _move_days(todo, pace, job="pubg_india")
-    REFILE_STATUS["pubg_india"] = {"at": time.time(), "candidates": len(todo), "moved": n, "event_days_kept": len(ev)}
+    REFILE_STATUS["pubg_india"].update(at=time.time(), candidates=len(todo), moved=n, event_days_kept=len(ev))
     return n
 
 
