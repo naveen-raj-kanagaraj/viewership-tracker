@@ -5066,7 +5066,7 @@ _GDAY = {}               # (region, day) -> (built at, {game: hours watched}): f
 _GDAY_LOCK = threading.Lock()
 
 
-def _game_hw(c, region: str, d0: str, today: str) -> dict:
+def _game_hw(c, region: str, d0: str, today: str, stale: int = 24 * 3600) -> dict:
     """{game: hours watched} from d0 to today, every game: one small query per day, finished days kept for 6 hours
     (a refile clears them), today and yesterday for 2 minutes. Was one 30-day SUM over sc_daily on every call: 20 s
     for a game question in Ask (8 Dec)."""
@@ -5082,7 +5082,7 @@ def _game_hw(c, region: str, d0: str, today: str) -> dict:
         if dy > today:
             break
         e = _GDAY.get((region, dy))
-        if not e or now - e[0] > (120 if dy >= yday else 6 * 3600):
+        if not e or now - e[0] > (120 if dy >= yday else stale):    # pages: a finished day up to a day old; the loop: 6 h
             t1 = time.time()
             e = (now, {g: h or 0 for g, h in c.execute(q, (dy,)).fetchall()})
             GAME_HW_STATUS["last_day_s"] = round(time.time() - t1, 2)
@@ -5092,7 +5092,7 @@ def _game_hw(c, region: str, d0: str, today: str) -> dict:
             out[g] = out.get(g, 0) + h
         dd += timedelta(days=1)
     with _GDAY_LOCK:
-        for k in [k for k, v in _GDAY.items() if now - v[0] > 12 * 3600]:
+        for k in [k for k, v in _GDAY.items() if now - v[0] > 30 * 3600]:
             _GDAY.pop(k, None)
     return out
 
@@ -5323,10 +5323,43 @@ def _search_quick():
                         x.get("peak_all") or 0) for sid, x in R.items() if x.get("name")}, R)
 
 
+def _gday_path():
+    return os.path.join(os.path.dirname(os.path.abspath(store.DB_PATH)), "game_hw.pkl")   # beside the database
+
+
+def _gday_save():
+    import pickle
+    try:
+        with _GDAY_LOCK:
+            d = dict(_GDAY)
+        tmp = _gday_path() + ".tmp"
+        with open(tmp, "wb") as f:
+            pickle.dump(d, f, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, _gday_path())
+    except Exception as e:
+        print(f"Game day totals save: {str(e)[:100]}")
+
+
+def _gday_load():
+    """Finished days from the last run, so a restart (every update) doesn't mean minutes of slow game questions."""
+    import pickle
+    try:
+        with open(_gday_path(), "rb") as f:
+            d = pickle.load(f)
+        yday = (datetime.now(events.REPORT_TZ).date() - timedelta(days=1)).strftime("%Y-%m-%d")
+        with _GDAY_LOCK:
+            for k, v in d.items():
+                if k[1] < yday and k not in _GDAY:
+                    _GDAY[k] = v
+    except Exception:
+        pass
+
+
 def game_hw_loop():
     """Keeps the games' day totals (India and worldwide, 31 days) built, so a game question or the games page never
-    waits on 30 days of sc_daily: finished days once per 6 hours, today and yesterday every 2 minutes."""
-    time.sleep(90)
+    waits on 30 days of sc_daily: finished days once per 6 hours, today and yesterday every 2 minutes. Kept on disk."""
+    _gday_load()
+    time.sleep(20)
     while True:
         t0 = time.time()
         GAME_HW_STATUS.update(started=t0)
@@ -5335,8 +5368,9 @@ def game_hw_loop():
             d0 = (today - timedelta(days=31)).strftime("%Y-%m-%d")
             for region in ("in", "global"):
                 with store.reading():
-                    _game_hw(_db(), region, d0, today.strftime("%Y-%m-%d"))
+                    _game_hw(_db(), region, d0, today.strftime("%Y-%m-%d"), stale=6 * 3600)
             GAME_HW_STATUS.update(at=time.time(), took=round(time.time() - t0, 1), days=len(_GDAY), error=None)
+            _gday_save()
         except Exception as e:
             GAME_HW_STATUS.update(error=str(e)[:120])
         time.sleep(120)
