@@ -41,6 +41,28 @@ assert scene.refile_pubg_india() == 1                            # day(2) only
 g1 = {gm for (gm,) in c.execute("SELECT game FROM sc_daily WHERE day=? AND sid='kick:mrspikeyt'", (day(1),))}
 assert "PUBG Mobile" in g1, g1
 
+# a day whose broadcast title names a PUBG Mobile event stays; an official PUBG Mobile channel is never moved; a
+# channel no longer judged Indian is left
+scene.undo_refile("pubg_india"); c.execute("DELETE FROM sc_tour_ch"); c.commit()
+c.executemany("INSERT INTO sc_channels (sid, platform, name, india, country) VALUES (?,?,?,?,?)",
+              [("twitch:pubgmobilept", "twitch", "pubgmobilePT", 1, "IN"), ("kick:hrishavv", "kick", "hrishavv", 1, "IN")])
+for n in (1, 2):
+    c.executemany("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", [(day(n), s_, "PUBG Mobile", 300, 0, 60, 100)
+                  for s_ in ("twitch:pubgmobilept", "kick:hrishavv")])
+ts1 = int(datetime.combine(T - timedelta(days=1), datetime.min.time(), events.REPORT_TZ).timestamp()) + 3600
+c.execute("INSERT INTO yt_videos (vid, sid, ts, title) VALUES ('kv1', 'kick:mrspikeyt', ?, 'PMGC LAST CHANCE DAY 2 WATCHPARTY')", (ts1,))
+c.commit()
+ranks.compute()
+ranks._R["rows"]["kick:hrishavv"]["country"] = "IN"
+scene._KNOWN["at"] = 0; scene.india_known()
+assert scene.refile_pubg_india() == 1, scene.REFILE_STATUS        # mrspikeyt day(2) only
+st = scene.REFILE_STATUS["pubg_india"]
+assert "kick:hrishavv" in st["not_indian"] and "twitch:pubgmobilept" in st["not_indian"], st
+left = {(s_, d) for s_, d in c.execute("SELECT sid, day FROM sc_daily WHERE game='PUBG Mobile'")}
+assert ("kick:mrspikeyt", day(1)) in left and ("kick:mrspikeyt", day(2)) not in left and ("twitch:pubgmobilept", day(1)) in left
+assert scene.pubg_india_redo_v2() == 1 and scene.pubg_india_redo_v2() == -1
+assert ("kick:mrspikeyt", day(2)) in {(s_, d) for s_, d in c.execute("SELECT sid, day FROM sc_daily WHERE game='PUBG Mobile'")}
+
 # the live rule (owner, 8 Dec): only Kick / Twitch channels confirmed Indian, or YouTube titles that say BGMI;
 # never a PUBG Mobile event's watch party or an official PUBG Mobile channel
 L = lambda pf, title, india=True, name="someone", tour=None, hint=False: scene.pubg_is_bgmi(

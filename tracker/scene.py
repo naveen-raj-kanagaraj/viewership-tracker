@@ -362,7 +362,7 @@ def india_hint(x: dict) -> bool:
 PUBG_EVENT = re.compile(r"\b(pm(gc|wc|gl|sl|pl|co|go|wi|rc|nc|cc|ec|ps|dc|ac|ml|jl|kc|tc)|pubg ?m(obile)? ?(global|world|"
                         r"super league|pro league|championship|club|esports|national|campus|invitational|cup)|"
                         r"esports world cup|ewc)\b", re.I)
-PUBG_OFFICIAL = re.compile(r"^\s*pubg ?mobile\b|\bpubg ?mobile ?(esports|official)\b", re.I)
+PUBG_OFFICIAL = re.compile(r"^\s*pubg ?mobile|\bpubg ?mobile ?(esports|official)\b", re.I)
 # What says a YouTube 'PUBG Mobile' stream is really BGMI: the game's own names and India-only events / scrims
 BGMI_SIGNAL = re.compile(r"\b(bgmi\w*|battlegrounds mobile india|bgis|bmps|bmsd|bmic|bmoc|bgms|bmwl|#?bgmilive)\b", re.I)
 
@@ -2223,12 +2223,46 @@ def refile_pubg_india(pace=None) -> int:
     if not todo:
         REFILE_STATUS["pubg_india"].update(at=time.time(), candidates=0, moved=0)
         return 0
+    sids = sorted({t[0] for t in todo})
+    known = india_known(wait=False)
+    day = lambda ts: datetime.fromtimestamp(ts, events.REPORT_TZ).strftime("%Y-%m-%d")
     with store.reading():
-        ev = {(sid, d) for tour, sid, d in store.conn().execute(
+        c = store.conn()
+        ev = {(sid, d) for tour, sid, d in c.execute(
             "SELECT tour, sid, day FROM sc_tour_ch WHERE day>=?", (pd["from"],)) if pubg_event_tour(tour)}
-    todo = [t for t in todo if (t[0], t[1]) not in ev]
+        ch = {r[0]: r for r in c.execute("SELECT sid, platform, name, title, country, language, game, tags FROM sc_channels "
+                                         "WHERE sid IN (%s)" % ",".join("?" * len(sids)), sids)}
+        t0 = int(datetime.fromisoformat(pd["from"]).replace(tzinfo=events.REPORT_TZ).timestamp()) - 86400
+        titles = {}                           # each day's broadcast titles (their past broadcasts list)
+        if c.execute("SELECT 1 FROM sqlite_master WHERE name='yt_videos'").fetchone():
+            for sid, ts, tt in c.execute("SELECT sid, ts, title FROM yt_videos WHERE sid IN (%s) AND ts>=?"
+                                         % ",".join("?" * len(sids)), (*sids, t0)):
+                if ts:
+                    titles.setdefault((sid, day(ts)), []).append(tt or "")
+    ok_sid = {}
+    for sid in sids:                          # still judged Indian today, and not an official PUBG Mobile channel
+        r = ch.get(sid)
+        x = {"sid": sid, "platform": sid.split(":")[0], "name": (r[2] if r else "") or "", "title": (r[3] if r else "") or "",
+             "language": (r[5] if r else "") or "", "game": (r[6] if r else "") or "", "tags": (r[7] if r else "") or ""}
+        ok_sid[sid] = bool(r) and india_why(x, None, known)[0] and not PUBG_OFFICIAL.search(x["name"]) \
+            and not PUBG_OFFICIAL.search(sid.split(":", 1)[1])
+    ev_t = {(s_, d) for (s_, d), ts_ in titles.items() if any(PUBG_EVENT.search(t) or tournament(t, "PUBG Mobile") for t in ts_)}
+    n0 = len(todo)
+    todo = [t for t in todo if ok_sid.get(t[0]) and (t[0], t[1]) not in ev and (t[0], t[1]) not in ev_t]
     n = _move_days(todo, pace, job="pubg_india")
-    REFILE_STATUS["pubg_india"].update(at=time.time(), candidates=len(todo), moved=n, event_days_kept=len(ev))
+    REFILE_STATUS["pubg_india"].update(at=time.time(), candidates=n0, moved=n, kept_event_days=n0 - len(todo),
+                                       not_indian=sorted(s_ for s_, v in ok_sid.items() if not v)[:20])
+    return n
+
+
+def pubg_india_redo_v2() -> int:
+    """Once (8 Dec): undo the first PUBG Mobile -> BGMI run (it moved mafianinja's PMGC watch-party days and
+    pubgmobilePT), so the run with the day-title check starts clean."""
+    if store.kv_get("pubg_india_redo_v2"):
+        return -1
+    n = undo_refile("pubg_india")
+    store.kv_set("pubg_india_redo_v2", time.time())
+    REFILE_STATUS["pubg_india_redo_v2"] = {"at": time.time(), "undone": n}
     return n
 
 
