@@ -609,7 +609,10 @@ def _title_foreign(t: str) -> bool:
         return True
     if len(_FOREIGN_LATIN.findall((t or "").lower())) >= 2:
         return True
-    return len(set(re.findall(r"[a-z]+", (t or "").lower())) & _FOREIGN_WORDS) >= 2
+    low = (t or "").lower()
+    if any(p_ in low for p_ in (" en direct", "na żywo", " en vivo", " ao vivo", "truc tiep", "canlı yayın")):
+        return True                           # 'live' in French / Polish / Spanish / Portuguese / Vietnamese / Turkish
+    return len(set(re.findall(r"[a-z]+", low)) & _FOREIGN_WORDS) >= 2
 
 
 def title_hold_sort(limit_unsure: int = 50) -> dict:
@@ -672,14 +675,15 @@ def india_window(t0: int, t1: int) -> dict:
     check the minutes when the stricter title rule was live (8 Dec) left no trace."""
     with store.reading():
         c = store.conn()
-        tot = c.execute("SELECT ts, viewers FROM sc_cat WHERE game=? AND ts BETWEEN ? AND ? ORDER BY ts", (ALL, t0, t1)).fetchall()
+        tot = [[int(a_), int(b_ or 0)] for a_, b_ in c.execute("SELECT ts, viewers FROM sc_cat WHERE game=? AND ts BETWEEN ? AND ? "
+                                                             "ORDER BY ts", (ALL, t0, t1))]
     hold = sorted(title_hold())
     off = []
     with store.reading():
         c = store.conn()
         for i in range(0, len(hold), 500):
             part = hold[i:i + 500]
-            off += [r[0] for r in c.execute("SELECT sid FROM sc_channels WHERE COALESCE(india,0)=0 AND sid IN (%s)"
+            off += [str(r[0]) for r in c.execute("SELECT sid FROM sc_channels WHERE COALESCE(india,0)=0 AND sid IN (%s)"
                                             % ",".join("?" * len(part)), part)]
     return {"totals": tot, "held_not_flagged": off[:200], "held_not_flagged_n": len(off)}
 
