@@ -5135,11 +5135,11 @@ def _lives(sid: str) -> list:
     lives (owner, 6 Dec)."""
     from tracker import ytextra, ranks
     with store.reading():
-        rs = ytextra._db().execute("SELECT y.title, y.ts, y.secs, y.views, y.short, v.peak FROM yt_videos y INDEXED BY yt_videos_sid "
+        rs = ytextra._db().execute("SELECT y.title, y.ts, y.secs, y.views, y.short, v.peak, (v.last_ts - v.first_ts) / 60.0 FROM yt_videos y INDEXED BY yt_videos_sid "
                                    "LEFT JOIN sc_vstreams v ON v.vid=y.vid WHERE y.sid=? AND y.live=1 ORDER BY y.ts DESC LIMIT 12",
                                    (sid,)).fetchall()
-    return [{"title": r[0], "ts": r[1], "secs": r[2], "views": r[3], "peak": r[5],
-             "shorts": ranks.feed_live(r[0], r[4], r[3], r[5])} for r in rs]
+    return [{"title": r[0], "ts": r[1], "secs": r[2], "views": r[3], "peak": r[5], "mins": round(r[6]) if r[6] else None,
+             "shorts": ranks.feed_live(r[0], r[4], r[3], r[5], r[6])} for r in rs]
 
 
 def _yt_extra(sid: str) -> dict:
