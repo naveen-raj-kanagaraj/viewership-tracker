@@ -5034,7 +5034,13 @@ def _first_ts(c, tbl, w, a, now):
     hit = _FIRST.get(k)
     if hit and time.time() - hit[1] < 3600:
         return hit[0]
-    v = c.execute(f"SELECT MIN(ts) FROM {tbl} WHERE 1=1{w}", a).fetchone()[0] or now
+    kk = f"first_ts:{tbl}:{','.join(map(str, a))}"
+    v = store.kv_get(kk)                     # the first record never moves: found once, kept (8 Dec: MIN(ts) over the
+    if not v:                                # worldwide totals has no index, 2 minutes after every restart)
+        v = c.execute(f"SELECT MIN(ts) FROM {tbl} WHERE 1=1{w}", a).fetchone()[0]
+        if v:
+            store.kv_set(kk, v)
+        v = v or now
     _FIRST[k] = (v, time.time())
     return v
 
@@ -5360,6 +5366,13 @@ def game_hw_loop():
     waits on 30 days of sc_daily: finished days once per 6 hours, today and yesterday every 2 minutes. Kept on disk."""
     _gday_load()
     time.sleep(20)
+    for region in ("global", "in"):          # when each region's records begin: found once, then kept in kv
+        try:
+            tbl, w, a = _totals_sql(region)
+            with store.reading():
+                _first_ts(_db(), tbl, w, a, time.time())
+        except Exception as e:
+            print(f"First record: {str(e)[:100]}")
     while True:
         t0 = time.time()
         GAME_HW_STATUS.update(started=t0)

@@ -504,6 +504,31 @@ def superchats(period: str = "7d", date_from: str = "", date_to: str = "", month
             "note": "Super Chats are read only on the channels the site follows closely (the biggest Indian YouTube streamers)."}
 
 
+_TOP = {}
+
+
+def _top(platform, key, country, category, g):
+    """ranks.top's whole list, kept until the next set of rankings (8 Dec: 'top streamers this week' took 9 s: every
+    question re-sorted ~150,000 channels)."""
+    k = (platform, key, country, category, g, ranks._R.get("at"))
+    hit = _TOP.get(k)
+    if hit is not None:
+        return hit
+    d = ranks.top(platform, key, country, category, limit=10 ** 6, game=g)
+    if len(_TOP) > 200:
+        _TOP.clear()
+    _TOP[k] = d
+    return d
+
+
+def warm_top():
+    """Right after each set of rankings: the lists people ask about most (hours / peak, 24 hours / 7 / 30 days,
+    worldwide and India, every platform)."""
+    for key in ("live_7d", "peak_7d", "live_30d", "peak_30d", "live_24h", "peak_24h"):
+        for country in ("", "IN"):
+            _top("all", key, country, "", "")
+
+
 def rankings(metric: str = "hours", period: str = "7d", platform: str = "all", country: str = "", category: str = "",
              game: str = "", date_from: str = "", date_to: str = "", month: str = "", name: str = "", limit: int = 10,
              _wait: float = None) -> dict:
@@ -536,7 +561,7 @@ def rankings(metric: str = "hours", period: str = "7d", platform: str = "all", c
     else:
         period = "24h" if period == "today" else period if period in PERIODS else "30d"
         key = base if base == "size" else f"{base}_{period}"
-        d = ranks.top(platform, key, country, category, limit=10 ** 6, game=g)
+        d = _top(platform, key, country, category, g)
         when = "now" if base == "size" else {"24h": "last 24 hours", "3d": "last 3 days", "7d": "last 7 days",
                                               "30d": "last 30 days", "3m": "last 3 months", "6m": "last 6 months",
                                               "ytd": "this year", "1y": "last 12 months", "all": "all time"}[period]
