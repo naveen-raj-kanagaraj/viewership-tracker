@@ -470,7 +470,7 @@ def game_rankings(metric: str = "hours", period: str = "7d", region: str = "in",
     region = "in" if region in ("in", "india", "IN") else "global"
     rng = {"24h": "24h", "today": "24h", "7d": "7d", "30d": "1m", "1m": "1m", "3m": "3m", "6m": "6m", "ytd": "ytd",
            "1y": "1y", "all": "all"}.get(period, "7d")
-    d = scene.categories(region, limit=200, rng=rng, lite=True)
+    d = scene.categories_cached(region, rng)
     key = {"hours": "hw30", "peak": "peak30", "viewers_now": "viewers"}.get(metric, "hw30")
     india = region == "in"
     rows = sorted((r for r in d.get("rows") or [] if r.get(key)), key=lambda r: -(r.get(key) or 0))

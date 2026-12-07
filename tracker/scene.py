@@ -5115,6 +5115,19 @@ def _game_hw(c, region: str, d0: str, today: str, stale: int = 24 * 3600) -> dic
 
 
 CAT_TIMING = {}           # the games list's stages, seconds (health page)
+_CATM = {}                # Ask's games lists: (region, rng) -> (built at, result), kept 5 minutes, built ahead
+
+
+def categories_cached(region: str, rng: str) -> dict:
+    """The whole games list (200, no 48-hour chart) for Ask, at most 5 minutes old (8 Dec: 2 to 17 s per question,
+    the daily peaks read under load). game_hw_loop keeps the common ones built."""
+    k = (_region(region), rng)
+    hit = _CATM.get(k)
+    if hit and time.time() - hit[0] < 300:
+        return hit[1]
+    d = categories(region, limit=200, rng=rng, lite=True)
+    _CATM[k] = (time.time(), d)
+    return d
 
 
 def categories(region: str = "global", limit: int = 60, rng: str = "1m", only: str = "", lite: bool = False) -> dict:
@@ -5411,6 +5424,9 @@ def game_hw_loop():
                     _game_hw(_db(), region, d0, today.strftime("%Y-%m-%d"), stale=6 * 3600)
             GAME_HW_STATUS.update(at=time.time(), took=round(time.time() - t0, 1), days=len(_GDAY), error=None)
             _gday_save()
+            for k in (("global", "1m"), ("in", "1m"), ("global", "7d"), ("in", "7d")):   # Ask's games lists
+                if time.time() - (_CATM.get(k) or (0,))[0] > 200:
+                    _CATM[k] = (time.time(), categories(k[0], limit=200, rng=k[1], lite=True))
         except Exception as e:
             GAME_HW_STATUS.update(error=str(e)[:120])
         time.sleep(120)
