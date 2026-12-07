@@ -102,6 +102,11 @@ ALIASES = {               # nicknames people type -> the channel name the site k
 _NIDX = {"ts": None, "rows": [], "by": {}}
 
 
+def _ALIASES_N() -> dict:
+    """ALIASES keyed by the cleaned name too: 'Jonathan Gaming' and 'jonathan_gaming' are 'jonathan'."""
+    return {norm_name(k): v for k, v in ALIASES.items() if norm_name(k)}
+
+
 def _norm_index() -> dict:
     """The search index's names, cleaned once per rebuild (about 150,000: cleaning them per question took ~1 s)."""
     if not scene._SIDX.get("ts"):
@@ -253,14 +258,16 @@ def resolve(name: str, platform: str = "") -> dict:
     sid = (getattr(_TL, "picks", None) or {}).get(nq) or _aliases().get(nq)
     if sid and (not pfx or sid.startswith(pfx)) and row_of(sid):
         return done("picked" if (getattr(_TL, "picks", None) or {}).get(nq) else "alias", info(row_of(sid), 0, True))
-    target = ALIASES.get(ql)                  # nicknames: the biggest channel with exactly that name
-    if target:
+    target = ALIASES.get(ql) or _ALIASES_N().get(nq)   # nicknames (also 'Jonathan Gaming', 'mortal_yt'): the biggest
+    if target:                                          # channel with exactly that name
         nt = norm_name(target)
         rs = [info(r, 0, True) for r in idx["by"].get(nt, []) if not pfx or r[0].startswith(pfx)]
         rs = [c for c in rs if c["name"].lower() == target.lower()] or rs
         if rs:
             rs.sort(key=lambda c: -(c["subs"] or 0))
             return done("alias", rs[0])
+        if norm_name(target) != nq:           # a nickname for a channel this site hasn't seen: say so, don't guess
+            return {**done("none"), "note": f"{target} isn't on this site"}   # (7 Dec: 'scout' gave Scouter, 158 peak)
 
     word = re.compile(r"(?<![a-z0-9])" + re.escape(ql) + r"(?![a-z0-9])") if len(ql) >= 3 else None
     cands = []
@@ -320,7 +327,7 @@ def find_channel(name: str, platform: str = "", limit: int = 6) -> dict:
     if r["choices"]:
         return {"query": r["query"], "matches": [detail(c) for c in r["choices"][:limit]], "choices": r["choices"],
                 "as_of": as_of(), "note": "Not sure which channel: the person is shown these to pick from."}
-    return {"query": r["query"], "matches": [], "as_of": as_of(), "note": "No channel by that name on the site."}
+    return {"query": r["query"], "matches": [], "as_of": as_of(), "note": r.get("note") or "No channel by that name on the site."}
 
 
 # ---------- live now ---------------------------------------------------------------------------------------------------
@@ -552,8 +559,24 @@ def _indian_tracker(key, ev):
     return "bgmi" in g or "battlegrounds mobile" in g or bool(events.PRESETS.get(key, {}).get("all_watch"))
 
 
+TOUR_ALIASES = {          # long names people type -> the site's tournament name (7 Dec: 'PUBG India Challenge 2026')
+    "pubg india challenge": "PIC", "pubg india cup": "PIC", "battlegrounds mobile india series": "BGIS",
+    "battlegrounds mobile india pro series": "BMPS", "battlegrounds mobile india showdown": "BMSD",
+    "battlegrounds mobile international cup": "BMIC", "pubg mobile global championship": "PMGC",
+    "pubg mobile world cup": "PMWC", "free fire world series": "FFWS", "battlegrounds mobile india international cup": "BMIC",
+}
+
+
+def _tour_q(q: str) -> str:
+    """'PUBG India Challenge 2026' -> 'pic 2026'; anything else unchanged."""
+    for long, short in TOUR_ALIASES.items():
+        if long in q:
+            return re.sub(r"\s+", " ", q.replace(long, short.lower())).strip()
+    return q
+
+
 def find_tournament(name: str):
-    q = (name or "").lower().strip()
+    q = _tour_q((name or "").lower().strip())
     best, score = None, 0
     seen = []
     for region in ("global", "in"):

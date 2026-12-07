@@ -10,6 +10,7 @@ out from the database when the run starts, by the same lookups the pages use:
   names     channel names the reply must use (nicknames and typos resolved)
   kind      the reply's kind: answer / clarify / offtopic / nodata
   contains_any  one of these words in the reply
+  not_contains  none of these words in the reply
 Every reply is also grounded: each number of 100 or more in it must appear in what the lookups returned in that reply
 (live numbers move every 2 seconds, so they're checked against the same snapshot the model saw).
 """
@@ -118,6 +119,9 @@ def check(item: dict, res: dict, trace: list, exp: dict) -> tuple:
         return False, f"missing rank {exp['rank']}"
     if e.get("contains_any") and not any(w.lower() in text.lower() for w in e["contains_any"]):
         return False, "missing " + " / ".join(e["contains_any"])
+    bad = [w for w in e.get("not_contains") or [] if w.lower() in text.lower()]
+    if bad:
+        return False, "says " + " / ".join(bad)
     seen = set()
     for t in trace:
         seen |= digits(json.dumps(t, ensure_ascii=False))
