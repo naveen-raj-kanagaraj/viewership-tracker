@@ -31,6 +31,11 @@ screenshots unless a page can't be read as text. Don't change any code: only `ov
   "GTA 6 launch day / world premiere" streams, and match / TV restreams. A channel whose YouTube label says Gaming but
   whose 30-day titles are matches, trading, talks or news is not Gaming: read the titles, not the label. Titles in
   Portuguese / Turkish / German / Urdu, or a bio naming Nepal / Bangladesh / Pakistan -> not_india.
+- Looped Shorts-feed "lives" (owner, 6 Dec: NAITIK 09, SANGU IS LIVE and BOSS GAMING passed this review on 30 Nov): one
+  recorded clip restreamed again and again as "LIVE" in the YouTube Shorts feed. Signs: the same title and thumbnail on
+  every stream ("GTA 5 LIVE 🔥 #shortsfeed #shorts"), 20-60 minutes each, several a day, 7-day views 20x+ the
+  subscribers, spam Super Chats (diamond sellers). Block. A real person playing in a vertical / Shorts live (titles and
+  games change, facecam, talks to chat) stays.
 - Twitch: followers need the owner's Twitch login (/admin/twitch-connect). Until then the code drops Twitch channels averaging
   50+ viewers that aren't affiliates; TV / Bigg Boss restreams on 'study' or 'watchparty' channels -> block. Tournament broadcasts (CEGC, BMSD ...) are Esports on Kick / Twitch.
 
