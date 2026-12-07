@@ -14,6 +14,7 @@ Country: YouTube's channel country, or India for channels detected as Indian. Ca
 """
 import os
 import pickle
+import re
 import threading
 import time
 from datetime import datetime, timedelta
@@ -83,6 +84,28 @@ def _tuples(c, sql, args=()):
     return cur.execute(sql, args)
 
 
+# Shorts-feed lives (owner, 6 Dec): vertical "lives" YouTube pushes into the Shorts feed count every swipe as a view,
+# so their views can't be compared with real streams. Marked SHORTS LIVE and left out of the views lists; peak and
+# hours stay.
+SHORTS_RX = re.compile(r"#\s*(yt|youtube)?shorts?\b|#?shorts?\s*(feed|live)\b|#shortfeed|vertical\s*live|\bshorts\s+live", re.I)
+
+
+def _shorts_live(c, now: float) -> set:
+    """YouTube channels whose lives in the last 30 days were mostly Shorts-feed ones (2+ of them, half or more); a
+    channel with no recorded live video goes by its last live title."""
+    cut = int(now) - 30 * 86400
+    n, k = {}, {}
+    for sid, title, short in _tuples(c, "SELECT sid, title, short FROM yt_videos WHERE live=1 AND ts>=?", (cut,)):
+        n[sid] = n.get(sid, 0) + 1
+        if short or SHORTS_RX.search(title or ""):
+            k[sid] = k.get(sid, 0) + 1
+    out = {sid for sid, m in n.items() if k.get(sid, 0) >= max(2, .5 * m)}
+    for sid, title in _tuples(c, "SELECT sid, title FROM sc_channels WHERE platform='youtube' AND last_live>=?", (cut,)):
+        if sid not in n and SHORTS_RX.search(title or ""):
+            out.add(sid)
+    return out
+
+
 def _rows():
     from tracker import scene, ytextra
     today = datetime.now(events.REPORT_TZ).date()
@@ -90,6 +113,11 @@ def _rows():
     with store.reading():
         c = scene._db()
         ytextra._db()
+        try:
+            shorts = _shorts_live(c, time.time())
+        except Exception as e:
+            print(f"Shorts lives: {str(e)[:100]}")
+            shorts = set()
         # One straight read of sc_chstats: each channel's latest reading and its first reading since each period start.
         # (Seven GROUP BY queries each walked the whole (sid, day) index: 2+ minutes apiece on 23 Nov.)
         starts = {p: period_start(p).strftime("%Y-%m-%d") for p in PERIODS if p not in ("24h", "all")}
@@ -329,7 +357,7 @@ def _rows():
                      "country": ct[0] if ct else "", "country_name": ct[2] if ct else "", "category": overrides.category(sid) or cat or "", "game": g,
                      "size": size, "views": views, "vday": vday, "v7": v7, "growth": growth, "live": round(live),
                      "eng": (eng.get(sid) or (None,))[0], "likes": (eng.get(sid) or (None, None))[1],
-                     "medv": (eng.get(sid) or (None, None, None))[2]})
+                     "medv": (eng.get(sid) or (None, None, None))[2], "shorts_live": sid in shorts})
     # the month's other numbers (owner, 1 Dec: "in the month view why is there no views, avg views ..."): views and
     # subscribers / followers gained (the readings at the month's start and end, same checks as the periods), Kick /
     # Twitch past stream views, and the month's posts' engagement, like rate and typical views
@@ -825,7 +853,9 @@ def top(platform: str = "youtube", metric: str = "size", country: str = "", cate
                 if gv.get(metric) and (not category or r["category"] == category) and plays(r["sid"], game, gv, r, metric.partition("_")[2]):
                     rows.append({**r, **gv})
         else:
+            nov = metric.split("_")[0] in VIEWS_BASES
             rows = [r for r in base if _keep(r, metric) and _streamed(r, metric) and (not category or r["category"] == category)
+                    and not (nov and r.get("shorts_live"))
                     and (not game or r["game"] == game or (r["sid"] in gl and plays(r["sid"], game, gl[r["sid"]], r)))]
             if game:                          # one stream of the game is enough to be in its list (owner, 18 Nov)
                 rows = [{**r, "game": game} for r in rows]
@@ -858,6 +888,7 @@ def top(platform: str = "youtube", metric: str = "size", country: str = "", cate
 # ---- any dates (owner, 29 Nov: "give an option to choose the dates") -------------------------------------------------
 
 RANGE_BASES = ("peak", "avg", "live")
+VIEWS_BASES = ("views", "vday", "v7", "growth")      # Shorts-feed lives left out of these
 MONTH_BASES = ("views", "subs", "eng", "likes", "medv")      # whole months only (the rankings job's pass)
 
 
@@ -997,7 +1028,8 @@ def top_range(platform: str, base: str, country: str, category: str, d0: str, d1
         rows = []
         for r in _subset(platform, ctry, at):
             v, xm = vals.get(r["sid"]), mxx.get(r["sid"])
-            if not (v or (xm and base in MONTH_BASES)) or (cat and r["category"] != cat) or r["sid"] in nb:
+            if not (v or (xm and base in MONTH_BASES)) or (cat and r["category"] != cat) or r["sid"] in nb \
+                    or (base in VIEWS_BASES and r.get("shorts_live")):
                 continue
             x = _range_row(r, v, xm)
             if not x[metric] or (game and scene.not_in_game(r.get("name"), game, r["sid"])):
