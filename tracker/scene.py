@@ -532,6 +532,9 @@ def india_why(x: dict, country: str = None, allow: set = frozenset()) -> tuple:
     if travel and not (_ind_script(t) or _hindi_words(t) >= 2):
         return False, "travel stream: being in India isn't being Indian"
     sig = title_signals(t, n)
+    sole = next((x for x in sig if x.startswith("written in") or SOLE_RX.fullmatch(x.strip("'"))), None)
+    if sole:
+        return True, "title: " + sole
     if len(sig) >= 2:
         return True, "title: " + ", ".join(sig[:3])
     if sig and sid in _title_repeat():
@@ -582,6 +585,15 @@ def title_only_india(limit: int = 400) -> dict:
                  "the next time they are judged (Kick / Twitch: within the hour; YouTube: next time live)"}
     _TREV.update(at=time.time(), v=v)
     return v
+
+
+# Signs that decide alone (8 Dec review: 1,601 channels would have left India, Bhakthi TV, NDTV Marathi, Sunil Gaming
+# among them): an Indian script, a regional language only India speaks, an India-only game / server / show. 'India',
+# 'Hindi', Hindi words, a city, the flag or the channel name need a second sign (travellers, cricket reactions,
+# Pakistanis writing Hindi / Urdu, 'PUBG MOBILE Mongolia').
+SOLE_RX = re.compile(r"(tamil|telugu|kannada|malayalam|marathi|gujarati|assamese|bhojpuri|haryanvi|bgmi|bmps|bgis|bmsd|bmic|"
+                     r"cegc|soulcity|lifeinsoulcity|yatrarp|yatra rp|showtown|s8ul|upthrust|battlin|sc[o0]ut ?op|bigg ?boss|"
+                     r"bigg?bos\w*|big boss (20|19|tamil|telugu|kannada|malayalam|marathi)|weekend ka vaar)", re.I)
 
 
 def title_signals(t: str, n: str = "") -> list:

@@ -22,7 +22,8 @@ for t in ("GTA 5 RP | Hindi", "aaj ka stream", "Live from Mumbai", "Minecraft wi
     assert not ok and (why.startswith("one sign") or why == "nothing Indian found"), (t, why)
 # two signs: Indian
 for t in ("BGMI LIVE IN TAMIL", "GTA 5 RP | Hindi | aaj ka stream", "Hindi stream from Mumbai", "BGMI rank push aaj bhai",
-          "🇮🇳 Hindi gaming"):
+          "🇮🇳 Hindi gaming", "Bhakthi TV Live | Telugu Devotional Channel Live", "NDTV Marathi News LIVE 24 x 7",
+          "GTA 5 LIVE | Train vs 100 Luxury Cars कौन बचेगा"):
     ok, why = V(t)
     assert ok and why.startswith("title"), (t, why)
 # YouTube's country wins
@@ -44,7 +45,7 @@ assert not R("kick:midnight")[0]           # one stream over midnight, same titl
 
 # the review list: Indian only from one title sign -> listed as dropped
 c.executemany("INSERT INTO sc_channels (sid, platform, name, title, india, country) VALUES (?,?,?,?,?,?)",
-              [("yt:UCone", "youtube", "One", "Minecraft with bhai", 1, None),
+              [("yt:UCone", "youtube", "One", "Live from Mumbai", 1, None),
                ("yt:UCtwo", "youtube", "Two", "BGMI LIVE IN TAMIL", 1, None),
                ("yt:UCin", "youtube", "Ctry", "anything", 1, "IN")])
 c.commit()
