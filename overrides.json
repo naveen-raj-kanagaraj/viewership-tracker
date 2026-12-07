@@ -96,7 +96,11 @@
   "yt:UCAZyWkorQfPFn7Kz4lei4kw",
   "yt:UCujcfB5yDHpfTDNJI5P--6A",
   "yt:UCdOxfbsuF8aUvefKn5EGvJA",
-  "yt:UCaBIVVpHjq6j3tSyxwTE-8Q"
+  "yt:UCaBIVVpHjq6j3tSyxwTE-8Q",
+  "yt:UCs5fG1UaCllkb8EJYvOoeFg",
+  "kick:sane1oo",
+  "twitch:hrkbond007",
+  "yt:UC-DZN9o_dY0zQOZJKL-rSOQ"
  ],
  "block": [
   "twitch:sazof36",
@@ -205,7 +209,8 @@
   "yt:UCGRBy7V7q8kzJWDc3ra2F3Q",
   "yt:UCPkqR7hSey_U1w4Kcd06gyw",
   "yt:UC4LXCXjcThGeIKd5HMyFKGQ",
-  "yt:UCGEZON6HL8o0pAIlwg0BApQ"
+  "yt:UCGEZON6HL8o0pAIlwg0BApQ",
+  "yt:UCs5fG1UaCllkb8EJYvOoeFg"
  ],
  "category": {
   "yt:UCIsEhwBMPkRHsEgqYAPQHsA": "Sports",
@@ -443,7 +448,7 @@
   "twitch:xpulkit": "2026-11-30",
   "twitch:itsmg14": "2026-11-30",
   "twitch:thor_sd": "2026-11-30",
-  "twitch:hrkbond007": "2026-11-30",
+  "twitch:hrkbond007": "2026-12-08",
   "twitch:caliberon": "2026-11-30",
   "twitch:avikrahn": "2026-11-30",
   "kick:eaglegaming": "2026-11-30",
@@ -898,7 +903,10 @@
   "yt:UCAZyWkorQfPFn7Kz4lei4kw": "2026-12-08",
   "yt:UCujcfB5yDHpfTDNJI5P--6A": "2026-12-08",
   "yt:UCdOxfbsuF8aUvefKn5EGvJA": "2026-12-08",
-  "yt:UCaBIVVpHjq6j3tSyxwTE-8Q": "2026-12-08"
+  "yt:UCaBIVVpHjq6j3tSyxwTE-8Q": "2026-12-08",
+  "yt:UCs5fG1UaCllkb8EJYvOoeFg": "2026-12-08",
+  "kick:sane1oo": "2026-12-08",
+  "yt:UC-DZN9o_dY0zQOZJKL-rSOQ": "2026-12-08"
  },
  "notes": {
   "twitch:sazof36": "634 followers, 17,184 peak: viewbots",
@@ -1125,7 +1133,7 @@
   "twitch:xpulkit": "checked 30 Nov from site data: ok",
   "twitch:itsmg14": "checked 30 Nov from site data: ok",
   "twitch:thor_sd": "checked 30 Nov from site data: ok",
-  "twitch:hrkbond007": "checked 30 Nov from site data: ok",
+  "twitch:hrkbond007": "HRKBOND007: nothing Indian in titles or chat; not Indian (owner, 8 Dec)",
   "twitch:caliberon": "checked 30 Nov from site data: ok",
   "twitch:avikrahn": "checked 30 Nov from site data: ok",
   "kick:eaglegaming": "checked 30 Nov from site data: ok",
@@ -1566,6 +1574,9 @@
   "yt:UCAZyWkorQfPFn7Kz4lei4kw": "Waqeel Sarwar: Karachi, Pakistan; not Indian (8 Dec title review, owner)",
   "yt:UCujcfB5yDHpfTDNJI5P--6A": "KAPESO Talk's: Filipino; not Indian (8 Dec title review, owner)",
   "yt:UCdOxfbsuF8aUvefKn5EGvJA": "La Table de Gaya: French ('est en direct'); not Indian (8 Dec title review, owner)",
-  "yt:UCaBIVVpHjq6j3tSyxwTE-8Q": "WTA: the women's tennis tour's own channel; not Indian (8 Dec title review, owner)"
+  "yt:UCaBIVVpHjq6j3tSyxwTE-8Q": "WTA: the women's tennis tour's own channel; not Indian (8 Dec title review, owner)",
+  "yt:UCs5fG1UaCllkb8EJYvOoeFg": "DriftCore: 24/7 'Time in India now' clock stream, not a creator: blocked from every list (owner, 8 Dec)",
+  "kick:sane1oo": "sane1oo: title uses an anti-Indian slur as a joke, not an Indian signal; not Indian (owner, 8 Dec)",
+  "yt:UC-DZN9o_dY0zQOZJKL-rSOQ": "Maidan Live: 'Memon Premier League', India or Pakistan: country unknown, so not counted in India (owner, 8 Dec)"
  }
 }
