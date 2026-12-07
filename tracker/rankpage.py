@@ -29,7 +29,15 @@ h1{font:700 38px/1.05 "Barlow Condensed",sans-serif;margin:6px 0 4px;text-transf
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;align-items:center}
 .seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);background:var(--card)}.seg button{background:none;border:0;color:var(--muted);font:600 13px "Barlow Condensed",sans-serif;letter-spacing:.04em;padding:7px 11px;cursor:pointer}.seg button.on{background:var(--lime);color:#0b0b12}
 select,.dt input,#cq{background:var(--card);border:1px solid var(--line);color:var(--ink);font:500 14px "Barlow",sans-serif;padding:6px 9px;max-width:220px}#cq::placeholder{color:var(--muted)}
-.dt{display:inline-flex;align-items:center;border:1px solid var(--line);background:var(--card)}.dt input{border:0;color-scheme:dark}.dt button{background:none;border:0;color:var(--ink);font-size:16px;padding:4px 10px;cursor:pointer}.dt button:disabled{opacity:.3;cursor:default}
+.dt{display:inline-flex;align-items:center;border:1px solid var(--line);background:var(--card)}
+#crbtn{background:none;border:0;color:var(--ink);font:600 13px "Barlow",sans-serif;letter-spacing:.04em;padding:7px 10px;cursor:pointer;white-space:nowrap}#crbtn::after{content:"";display:inline-block;margin-left:8px;border:4px solid transparent;border-top-color:currentColor;vertical-align:-1px}
+#cal{position:absolute;top:calc(100% + 6px);left:-1px;z-index:60;background:#15151f;border:1px solid var(--line);padding:10px;width:280px;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+#cal .calh{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}#cal .calh b{font:600 15px "Barlow",sans-serif}#cal .calh button{background:none;border:0;color:var(--ink);font-size:20px;line-height:1;padding:4px 12px;cursor:pointer}#cal .calh button:disabled{opacity:.25;cursor:default}
+#cal .calg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}#cal .calg i{font-style:normal;font-size:11px;color:var(--muted);padding:4px 0}
+#cal .calg button{background:none;border:0;color:var(--ink);font:500 14px "Barlow",sans-serif;padding:8px 0;cursor:pointer}#cal .calg button:hover:not(:disabled){box-shadow:inset 0 0 0 1px var(--lime)}
+#cal .calg button.in{background:rgba(198,255,61,.14)}#cal .calg button.sel{background:var(--lime);color:#0b0b12;font-weight:700}#cal .calg button.td:not(.sel){text-decoration:underline;text-underline-offset:3px}#cal .calg button:disabled{opacity:.22;cursor:default}
+#cal .calf{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--muted);margin-top:8px}#cal .calf button{background:none;border:0;color:var(--lime);font:600 12.5px "Barlow",sans-serif;cursor:pointer;padding:0}
+@media(max-width:600px){#cal{position:fixed;left:50%;top:auto;bottom:16px;transform:translateX(-50%);width:min(330px,calc(100vw - 32px))}}.dt input{border:0;color-scheme:dark}.dt button{background:none;border:0;color:var(--ink);font-size:16px;padding:4px 10px;cursor:pointer}.dt button:disabled{opacity:.3;cursor:default}
 .span{color:var(--muted);font-size:13px;margin-top:10px}
 .podium{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr) minmax(0,1fr);gap:10px;margin-top:14px;align-items:end}
 .pd{min-width:0;background:var(--card);border:1px solid var(--line);padding:16px 12px 14px;text-align:center;text-decoration:none;position:relative;cursor:pointer;transition:transform .2s,border-color .2s}
@@ -69,7 +77,7 @@ __PANEL_CSS__
 <h1>Top streamers <em>__WHERE__</em></h1>
 
 <div class="filters"><div class="seg" id="mode"></div></div>
-<div class="filters" id="cf" style="display:none"><div class="seg" id="cplat"></div><div class="seg" id="cmetric"></div><select id="cper" aria-label="Period"></select><input id="cq" type="search" placeholder="Search channel" aria-label="Search channel" autocomplete="off" style="min-width:160px"><span class="dt" id="crng" style="display:none"><input type="date" id="cfrom" aria-label="From"><span style="padding:0 2px;color:var(--muted);font-size:13px">to</span><input type="date" id="cto" aria-label="To"></span>
+<div class="filters" id="cf" style="display:none"><div class="seg" id="cplat"></div><div class="seg" id="cmetric"></div><select id="cper" aria-label="Period"></select><input id="cq" type="search" placeholder="Search channel" aria-label="Search channel" autocomplete="off" style="min-width:160px"><span class="dt" id="crng" style="display:none;position:relative"><button type="button" id="crbtn" aria-haspopup="dialog" aria-label="Pick dates">DATES</button><div id="cal" role="dialog" aria-label="Pick dates" style="display:none"></div></span>
  <select id="ccat"><option value="">All categories</option></select><span style="position:relative;display:inline-block"><input id="cgame" placeholder="All games (type to search)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="background:var(--card,#16161f);color:inherit;border:1px solid #2a2a3a;border-radius:8px;padding:8px 10px;font:inherit;min-width:220px;width:100%;box-sizing:border-box"><div id="cgsug" style="display:none;position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:50;background:#16161f;border:1px solid #2a2a3a;border-radius:8px;max-height:280px;overflow-y:auto;-webkit-overflow-scrolling:touch"></div></span><datalist id="cgames"></datalist><select id="cctry"><option value="">All countries</option></select>
  <select id="srange" title="Which ranks to share"></select><button class="btn" id="cshare">SHARE</button></div>
 <div class="filters" id="lf">
@@ -141,7 +149,7 @@ let ADM=false;
 const MONS=()=>{const out=[],t=ISTD(),[ty,tm]=t.split('-').map(Number);for(let k=0;k<12;k++){const d=new Date(Date.UTC(ty,tm-1-k,1)),y=d.getUTCFullYear(),m=d.getUTCMonth()+1,mm=String(m).padStart(2,'0'),
   last=new Date(Date.UTC(y,m,0)).getUTCDate(),f=`${y}-${mm}-01`,e=`${y}-${mm}-${String(last).padStart(2,'0')}`;if(e<(CR&&CR.history_from||'2026-09-01'))break;
   out.push({v:'mon:'+y+'-'+mm,from:f,to:e>t?t:e,label:d.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'})+(e>t?' (so far)':'')})}return out};
-const MONOF=()=>C.per==='range'&&MONS().find(m=>m.from===C.from&&m.to===C.to)||null;
+const MONOF=()=>C.per==='range'&&!C.custom&&MONS().find(m=>m.from===C.from&&m.to===C.to)||null;   // dates picked by hand stay dates, even when they happen to match a month (6 Dec: 1-7 Dec looked like "December" and hid the dates)
 const PLAB=p=>p==='range'?(MONOF()?MONOF().label.toUpperCase():RLAB()):(PERS.find(x=>x[0]===p)||[])[2]||'';
 const CML=m=>{const [b,p]=m.split('_'),L=PLAB(p);if(b==='views')return YT()?(p==='all'?'TOTAL VIEWS':'VIEWS, '+L):(p==='all'?'PAST STREAM VIEWS':'PAST STREAM VIEWS, '+L);if(b==='subs')return p==='all'?(YT()?'SUBSCRIBERS':'FOLLOWERS'):(YT()?'SUBS GAINED, ':'FOLLOWERS GAINED, ')+L;
  if(b==='live')return 'HOURS WATCHED, '+L;if(b==='peak')return 'PEAK LIVE VIEWERS, '+L;if(b==='avg')return 'AVG LIVE VIEWERS, '+L;return ({eng:'ENGAGEMENT',likes:'LIKE RATE',medv:'TYPICAL VIEWS'})[b]+', '+L};
@@ -151,6 +159,27 @@ const CMV=(m,v)=>{if(v==null)return '-';const [b,p]=m.split('_');if(b==='eng'||b
 const OTHERS=()=>{const p=C.per,b=C.base;if(b==='peak')return ['avg_'+p,'live_'+p];if(b==='avg')return ['peak_'+p,'live_'+p];if(b==='live')return ['peak_'+p,'avg_'+p];return b==='views'&&!YT()?['subs_'+p,'live_'+p]:b==='views'?['subs_'+p,'views_all']:b==='subs'?(YT()?['views_'+p,'subs_all']:['views_'+p,'live_'+p]):b==='views'&&!YT()?['subs_'+p,'live_'+p]:b==='eng'?['likes_'+p,'medv_'+p]:b==='likes'?['eng_'+p,'medv_'+p]:b==='medv'?['eng_'+p,'subs_all']:['subs_'+p,'subs_all']};
 function setMode(m){m='channels';MODE=m;document.querySelector('h1').innerHTML=(m==='live'?'Top streamers ':'Top channels ')+`<em>${WHERE}</em>`;document.getElementById('lf').style.display=m==='live'?'':'none';document.getElementById('cf').style.display=m==='channels'?'':'none';document.querySelector('.lth .lc').textContent=m==='live'?'STREAMER':'CHANNEL';
  document.getElementById('mode').style.display='none';m==='live'?go():goCh()}
+// a calendar for "Pick dates" (owner, 6 Dec): first tap the first day, then the last; days without data are greyed out
+let CAL=null,OPENCAL=false;
+const P2=n=>String(n).padStart(2,'0');
+function calOpen(){const [y,m]=(C.from||ISTD()).split('-').map(Number);CAL={y,m,a:C.from||'',b:C.to||'',pick:0};calDraw();document.getElementById('cal').style.display=''}
+function calClose(){const el=document.getElementById('cal');if(el)el.style.display='none';CAL=null}
+function calDraw(){const el=document.getElementById('cal'),mn=CR&&CR.history_from||'2026-09-01',mx=ISTD(),ym=CAL.y+'-'+P2(CAL.m);
+ const first=new Date(Date.UTC(CAL.y,CAL.m-1,1)),n=new Date(Date.UTC(CAL.y,CAL.m,0)).getUTCDate(),off=(first.getUTCDay()+6)%7,lo=CAL.a,hi=CAL.b||CAL.a;
+ let h=`<div class="calh"><button type="button" data-n="-1" aria-label="Earlier month"${ym<=mn.slice(0,7)?' disabled':''}>&#8249;</button><b>${first.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'})}</b><button type="button" data-n="1" aria-label="Later month"${ym>=mx.slice(0,7)?' disabled':''}>&#8250;</button></div><div class="calg">`
+  +['M','T','W','T','F','S','S'].map(x=>`<i>${x}</i>`).join('')+'<span></span>'.repeat(off);
+ for(let d=1;d<=n;d++){const s=ym+'-'+P2(d),c=[(s===lo||s===hi)&&lo?'sel':'',lo&&s>lo&&s<hi?'in':'',s===mx?'td':''].join(' ').trim();
+  h+=`<button type="button" data-d="${s}"${c?` class="${c}"`:''}${s<mn||s>mx?' disabled':''}>${d}</button>`}
+ h+=`</div><div class="calf"><span>${CAL.pick?'Now tap the last day':'Tap the first day'}</span>${CAL.pick?'<button type="button" data-one="1">Just this day</button>':''}</div>`;el.innerHTML=h}
+function calSet(a,b){if(b<a)[a,b]=[b,a];calClose();C.per='range';C.custom=true;if(a===C.from&&b===C.to)return;C.from=a;C.to=b;goCh()}
+document.addEventListener('click',e=>{const t=e.target;
+ if(t.closest&&t.closest('#crbtn')){CAL?calClose():calOpen();return}
+ const cal=t.closest&&t.closest('#cal');if(!cal){if(CAL)calClose();return}
+ const b=t.closest('button');if(!b||b.disabled||!CAL)return;
+ if(b.dataset.n){CAL.m+=+b.dataset.n;if(CAL.m<1){CAL.m=12;CAL.y--}if(CAL.m>12){CAL.m=1;CAL.y++}calDraw();return}
+ if(b.dataset.one){calSet(CAL.a,CAL.a);return}
+ const d=b.dataset.d;if(!d)return;if(!CAL.pick){CAL.a=d;CAL.b='';CAL.pick=1;calDraw()}else calSet(CAL.a,d)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&CAL)calClose()});
 async function goCh(){if(!CMS().some(x=>x[0]===C.base))C.base=CMS()[0][0];C.metric=C.base+'_'+C.per;
  const p=new URLSearchParams({platform:C.platform,metric:C.metric});if(C.per==='range'){p.set('from',C.from);p.set('to',C.to)}if(C.country)p.set('country',C.country);if(C.category)p.set('category',C.category);if(C.game)p.set('game',C.game);
  history.replaceState(null,'',location.pathname+'?'+new URLSearchParams({mode:'channels',...Object.fromEntries(p)}));
@@ -164,11 +193,10 @@ async function goCh(){if(!CMS().some(x=>x[0]===C.base))C.base=CMS()[0][0];C.metr
  seg('cmetric',CMS(),C.base,v=>{C.base=v;goCh()});
  const cpe=document.getElementById('cper'),MO=MONOF();cpe.innerHTML=PERS.map(([v,l])=>`<option value="${v}"${v===C.per&&!MO?' selected':''}>${l}</option>`).join('')
   +(ADM?'<optgroup label="Months">'+MONS().map(m=>`<option value="${m.v}"${MO&&MO.v===m.v?' selected':''}>${esc(m.label)}</option>`).join('')+'</optgroup>':'');
- cpe.onchange=e=>{const v=e.target.value,mo=MONS().find(m=>m.v===v);if(mo){C.per='range';C.from=mo.from;C.to=mo.to;goCh();return}
-  C.per=v;if(C.per==='range'&&!(C.from&&C.to)){C.to=ISTD();C.from=ISTD(-6)}goCh()};
- {const cr=document.getElementById('crng'),cf=document.getElementById('cfrom'),ctt=document.getElementById('cto');cr.style.display=C.per==='range'&&!MO?'':'none';
-  if(C.per==='range'){const mx=ISTD(),mn=CR.history_from||'';[cf,ctt].forEach(i=>{i.max=mx;i.min=mn});cf.value=C.from;ctt.value=C.to;
-   const set=()=>{let a=cf.value,b=ctt.value;if(!a||!b)return;if(a>b)[a,b]=[b,a];if(a===C.from&&b===C.to)return;C.from=a;C.to=b;goCh()};cf.onchange=set;ctt.onchange=set}}
+ cpe.onchange=e=>{const v=e.target.value,mo=MONS().find(m=>m.v===v);if(mo){C.per='range';C.custom=false;C.from=mo.from;C.to=mo.to;goCh();return}
+  const was=C.per;C.per=v;if(v==='range'){C.custom=true;if(!(C.from&&C.to)||was!=='range'){C.to=ISTD();C.from=ISTD(-6)}OPENCAL=true}goCh()};
+ {const cr=document.getElementById('crng');cr.style.display=C.per==='range'&&!MO?'':'none';document.getElementById('crbtn').textContent=RLAB();
+  if(OPENCAL&&C.per==='range'&&!MO){OPENCAL=false;calOpen()}}
  const cc=document.getElementById('ccat');cc.innerHTML=`<option value="">${YT()?'All YouTube categories':'All sections'}</option>`+(CR.categories||[]).map(x=>`<option${x===C.category?' selected':''}>${esc(x)}</option>`).join('');
  if(C.gslug){const sl=x=>x.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');const g=(CR.games||[]).find(x=>sl(x)===C.gslug);delete C.gslug;if(g){C.game=g;return goCh()}}
  const cg=document.getElementById('cgame');if(C.game&&!(CR.games||[]).includes(C.game)&&!(CR.games||[]).length){C.game=''}
