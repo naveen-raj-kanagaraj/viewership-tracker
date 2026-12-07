@@ -90,7 +90,7 @@ def _tuples(c, sql, args=()):
 SHORTS_RX = re.compile(r"#\s*(yt|youtube)?shorts?\b|#?shorts?\s*(feed|live)\b|#shortfeed|vertical\s*live|\bshorts\s+live", re.I)
 
 
-FEED_RATIO = 40          # a live's views 40x+ its peak viewers: watched in the Shorts feed (swipes), not by an audience.
+FEED_RATIO = 0           # off (6 Dec: real long streams reach 40-90x too, MortaL 86x); was: a live's views 40x+ its peak viewers: watched in the Shorts feed (swipes), not by an audience.
 FEED_MIN_VIEWS = 50000   # Real streams finish at about 1-15x (owner, 6 Dec: PAJI IS LIVE, 2-5M views on ~20K peaks,
                          # untagged titles)
 
@@ -98,7 +98,7 @@ FEED_MIN_VIEWS = 50000   # Real streams finish at about 1-15x (owner, 6 Dec: PAJ
 def feed_live(title, short, views, peak) -> bool:
     """One YouTube live that ran in the Shorts feed: marked as a Short, tagged so, or far more views than viewers."""
     return bool(short or SHORTS_RX.search(title or "")
-                or (peak and views and views >= FEED_MIN_VIEWS and views >= FEED_RATIO * peak))
+                or (FEED_RATIO and peak and views and views >= FEED_MIN_VIEWS and views >= FEED_RATIO * peak))
 
 
 def _shorts_live(c, now: float) -> set:
