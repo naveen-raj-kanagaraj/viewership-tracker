@@ -37,8 +37,12 @@ JS = r"""
 const box=document.getElementById('ask');if(!box)return;
 const inp=document.getElementById('askq'),ans=document.getElementById('aska'),st=document.getElementById('asks'),lk=document.getElementById('askk'),go=document.getElementById('askgo');
 const RG=box.dataset.region;let hist=[],busy=false,S=null,lastQ='';
-const STEP={find_channel:'Finding the channel',live_now:'Reading who is live',rankings:'Reading the rankings',channel_stats:'Reading the channel',
- compare:'Comparing',rising:'Reading who is rising',game_stats:'Reading the game',tournament_summary:'Reading the tournament',watch_parties:'Reading watch parties',site_info:'Reading how the site works'};
+const STEP={find_channel:'Finding the channel',live_now:'Checking who is live',rankings:'Reading the rankings',channel_stats:'Reading the channel',compare:'Comparing channels',rising:'Checking who is rising',game_stats:'Reading the game',game_rankings:'Ranking the games',superchats:'Adding up Super Chats',tournament_summary:'Reading the tournament',watch_parties:'Checking watch parties',site_info:'Checking how the site works'};
+const LBL=u=>{const p=u.replace('https://live.letsgrowesports.com','').split('?')[0];const g=p.replace(/^\/(india|global)/,'');
+ if(/^\/ch\//.test(g))return 'Channel page';if(/^\/c\//.test(g))return 'Game page';if(/^\/e\//.test(g))return 'Tournament page';
+ if(/^\/rankings/.test(g))return /from=|month=/.test(u)?'Rankings for these dates':'Rankings';if(/^\/games/.test(g))return 'Games';
+ if(/^\/events/.test(g)||/^\/tournaments/.test(g))return 'Tournaments';if(/^\/predict/.test(g))return 'Predict & Win';
+ return p.startsWith('/india')?'India live':'Live now'};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function left(n,signed){st.innerHTML=n==null?'':`Questions left: <b>${n}</b>${signed||n>0?'':''}`}
 function lock(l){if(!l){lk.classList.remove('on');inp.disabled=false;go.disabled=false;return}
@@ -51,7 +55,7 @@ function render(t,final){
  for(const L of lines){const s=L.trim();if(/^https:\/\/live\.letsgrowesports\.com\S*$/.test(s))links.push(s);else if(/^As of /i.test(s))asof=s;else body.push(L)}
  const m=body.join('\n').trim().match(/^(.*?)(As of [0-9: ]+IST\.?)\s*$/s);let txt=body.join('\n').trim();if(m){txt=m[1].trim();asof=m[2]}
  let h=esc(txt);if(asof)h+=`<span class="asof">${esc(asof)}</span>`;
- if(links.length)h+='<div class="askl">'+links.slice(0,3).map(u=>`<a href="${esc(u)}">${esc(u.replace('https://live.letsgrowesports.com','')||'/')}</a>`).join('')+'</div>';
+ if(links.length)h+='<div class="askl">'+links.slice(0,3).map(u=>`<a href="${esc(u)}">${esc(LBL(u))} &rarr;</a>`).join('')+'</div>';
  if(!final)h+='<span class="askdot"></span>';ans.innerHTML=h;ans.classList.add('on')}
 async function state(){try{S=await fetch('/api/ask/state',{credentials:'same-origin'}).then(r=>r.json())}catch(e){return}
  if(!S.enabled){box.style.display='none';return}box.style.display='';left(S.left,S.signed_in);lock(S.locked)}

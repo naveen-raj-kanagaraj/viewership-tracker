@@ -2024,6 +2024,19 @@ def refile_games(days: int = 30, max_vids: int = 2500, pace=None) -> int:
     return moved + moved2
 
 
+def refile_pubg_india(pace=None) -> int:
+    """Days of Indian Kick / Twitch channels filed as PUBG Mobile are BGMI (owner, 8 Dec: Kick's 'PUBG Mobile' category,
+    mrspikeyt, mafianinja, s8ul_sid, kept India's BGMI hours low). YouTube is left: there 'PUBG Mobile' is PMGC watch
+    parties, and the scan already files other Indian streams of it as BGMI. Uses the rankings' day sums (62 days)."""
+    from tracker import ranks
+    pd, R = ranks._days(), ranks._R.get("rows") or {}
+    if not pd:
+        return 0
+    todo = [(sid, d, "BGMI", "PUBG Mobile") for d, per in pd["days"].items() for sid, gs in per.items()
+            if "PUBG Mobile" in gs and not sid.startswith("yt:") and (R.get(sid) or {}).get("country") == "IN"]
+    return _move_days(todo, pace)
+
+
 def _move_days(todo, pace=None) -> int:
     """[(sid, day, to_game[, from_game])]: merge that day's rows of other games (or just from_game) into to_game."""
     moved = 0
@@ -2752,8 +2765,9 @@ def cycle(now: float = None) -> dict:
             lp = tournament_info(x["tour"])           # a Liquipedia tournament's game, for streams with no category
             if lp and lp["game"] != "Fighting games":
                 x["game"] = "BGMI" if lp["game"] == "BGMI" else lp["game"]
-        if x["india"] and x["game"] == "PUBG Mobile" and not x["tour"]:
-            x["game"] = "BGMI"                        # PUBG Mobile is banned in India; Indian streams of it are BGMI
+        if (x["india"] or x.get("india_hint")) and x["game"] == "PUBG Mobile" and not x["tour"]:
+            x["game"] = "BGMI"                        # PUBG Mobile is banned in India; Indian streams of it are BGMI (8 Dec:
+                                                      # Kick channels still being confirmed Indian count too)
         if not x.get("logo"):                 # the channel's real picture: YouTube channel page / Kick / Twitch
             x["logo"] = events.avatar(sid[3:]) if x["platform"] == "youtube" else platforms.logo(sid)
         x["seen"] = now

@@ -2699,6 +2699,9 @@ def run():
                         sc_.refile_games(30 if full else 3, 2500 if full else 600, pace=sc_.overloaded)
                         if full:
                             store.kv_set("games_refile_v2", time.time())
+                        moved = sc_.refile_pubg_india(pace=sc_.overloaded)   # Indian Kick / Twitch 'PUBG Mobile' = BGMI
+                        if moved:
+                            print(f"PUBG Mobile -> BGMI (India, Kick / Twitch): {moved} channel days")
                     except Exception as e:
                         print(f"Game refile: {str(e)[:120]}")
                     time.sleep(86400)
