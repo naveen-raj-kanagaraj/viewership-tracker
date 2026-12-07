@@ -37,7 +37,7 @@ assert scene.undo_refile("pubg_india") == 0                     # nothing left t
 # a day the channel co-streamed a PUBG Mobile event stays PUBG Mobile
 c.execute("INSERT INTO sc_tour_ch (tour, sid, day, peak, peak_at, mins, hw, india) VALUES ('PMGC 2026', 'kick:mrspikeyt', ?, 4000, 0, 120, 6000, 1)", (day(1),))
 c.commit()
-assert scene.refile_pubg_india() == 1                            # day(2) only
+assert scene.refile_pubg_india() == 0                            # event day kept; untitled day(2) too (co-streamer)
 g1 = {gm for (gm,) in c.execute("SELECT game FROM sc_daily WHERE day=? AND sid='kick:mrspikeyt'", (day(1),))}
 assert "PUBG Mobile" in g1, g1
 
@@ -55,15 +55,18 @@ c.commit()
 ranks.compute()
 ranks._R["rows"]["kick:hrishavv"]["country"] = "IN"
 scene._KNOWN["at"] = 0; scene.india_known()
-assert scene.refile_pubg_india() == 1, scene.REFILE_STATUS        # mrspikeyt day(2) only
+assert scene.refile_pubg_india() == 0, scene.REFILE_STATUS        # mrspikeyt co-streams PMGC: untitled day(2) kept
 st = scene.REFILE_STATUS["pubg_india"]
-assert "kick:hrishavv" in st["not_indian"] and "twitch:pubgmobilept" in st["not_indian"], st
+assert "kick:hrishavv" in st["not_indian"] and "twitch:pubgmobilept" in st["not_indian"] and "kick:mrspikeyt" in st["costreamers"], st
 left = {(s_, d) for s_, d in c.execute("SELECT sid, day FROM sc_daily WHERE game='PUBG Mobile'")}
-assert ("kick:mrspikeyt", day(1)) in left and ("kick:mrspikeyt", day(2)) not in left and ("twitch:pubgmobilept", day(1)) in left
-assert scene.pubg_india_redo_v2() == 1 and scene.pubg_india_redo_v2() == 1    # waiting for fresh rankings
-ranks.compute(); scene.refile_pubg_india(); scene.undo_refile("pubg_india")
-assert scene.pubg_india_redo_v2() == 0
-assert ("kick:mrspikeyt", day(2)) in {(s_, d) for s_, d in c.execute("SELECT sid, day FROM sc_daily WHERE game='PUBG Mobile'")}
+assert {("kick:mrspikeyt", day(1)), ("kick:mrspikeyt", day(2)), ("twitch:pubgmobilept", day(1))} <= left
+assert scene.pubg_india_redo_v2() == 1 and scene.pubg_india_redo_v2() == 1    # undone; waiting for fresh rankings
+ranks.compute()
+assert scene.refile_pubg_india() == 0 and scene.pubg_india_redo_v2() == 0
+c.execute("INSERT INTO yt_videos (vid, sid, ts, title) VALUES ('kv2', 'kick:mrspikeyt', ?, 'BGMI RANK PUSH')", (ts1 - 86400,))
+c.commit()
+assert scene.refile_pubg_india() == 1                             # a day whose title says BGMI moves
+assert ("kick:mrspikeyt", day(2)) not in {(s_, d) for s_, d in c.execute("SELECT sid, day FROM sc_daily WHERE game='PUBG Mobile'")}
 
 # the live rule (owner, 8 Dec): only Kick / Twitch channels confirmed Indian, or YouTube titles that say BGMI;
 # never a PUBG Mobile event's watch party or an official PUBG Mobile channel

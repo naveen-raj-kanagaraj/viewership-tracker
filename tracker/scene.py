@@ -2247,26 +2247,34 @@ def refile_pubg_india(pace=None) -> int:
         ok_sid[sid] = bool(r) and india_why(x, None, known)[0] and not PUBG_OFFICIAL.search(x["name"]) \
             and not PUBG_OFFICIAL.search(sid.split(":", 1)[1])
     ev_t = {(s_, d) for (s_, d), ts_ in titles.items() if any(PUBG_EVENT.search(t) or tournament(t, "PUBG Mobile") for t in ts_)}
+    # A channel that co-streams PUBG Mobile events (any event day, or its title now): a day moves only when that day's
+    # titles say BGMI. With no titles, its PUBG Mobile days may be watch parties (8 Dec: mafianinja, 23 days with no
+    # titles, 13 of them in PMGC's Gauntlet, title now 'PMGC LAST CHANCE DAY 2 WATCHPARTY').
+    costream = {s_ for s_, _ in ev | ev_t} | {s_ for s_, r in ch.items() if PUBG_EVENT.search((r[3] or ""))}
+    bgmi_t = {k for k, ts_ in titles.items() if any(BGMI_SIGNAL.search(t) for t in ts_)}
     n0 = len(todo)
-    todo = [t for t in todo if ok_sid.get(t[0]) and (t[0], t[1]) not in ev and (t[0], t[1]) not in ev_t]
+    todo = [t for t in todo if ok_sid.get(t[0]) and (t[0], t[1]) not in ev and (t[0], t[1]) not in ev_t
+            and (t[0] not in costream or (t[0], t[1]) in bgmi_t)]
     n = _move_days(todo, pace, job="pubg_india")
-    if store.kv_get("pubg_india_redo_v2") and not store.kv_get("pubg_india_redo_v2_ran") \
-            and (ranks.STATUS.get("done") or 0) > float(store.kv_get("pubg_india_redo_v2")):
-        store.kv_set("pubg_india_redo_v2_ran", time.time())
-    REFILE_STATUS["pubg_india"].update(at=time.time(), candidates=n0, moved=n, kept_event_days=n0 - len(todo),
+    if store.kv_get("pubg_india_redo_v3") and not store.kv_get("pubg_india_redo_v3_ran") \
+            and (ranks.STATUS.get("done") or 0) > float(store.kv_get("pubg_india_redo_v3")):
+        store.kv_set("pubg_india_redo_v3_ran", time.time())
+    REFILE_STATUS["pubg_india"].update(at=time.time(), candidates=n0, moved=n, kept=n0 - len(todo),
+                                       costreamers=sorted(costream)[:30],
                                        not_indian=sorted(s_ for s_, v in ok_sid.items() if not v)[:20])
     return n
 
 
 def pubg_india_redo_v2() -> int:
-    """Once (8 Dec): undo the first PUBG Mobile -> BGMI run (it moved mafianinja's PMGC watch-party days and
-    pubgmobilePT), so the run with the day-title check starts clean."""
-    if store.kv_get("pubg_india_redo_v2"):
-        return 0 if store.kv_get("pubg_india_redo_v2_ran") else 1   # undone, but the redo hasn't seen fresh rankings yet
+    """Once (8 Dec, v3): undo the earlier PUBG Mobile -> BGMI runs (they moved PMGC watch-party days: mafianinja,
+    pubgmobilePT), so the run with the day-title and co-streamer checks starts clean. 1 while waiting for rankings
+    that see the undone days, 0 after."""
+    if store.kv_get("pubg_india_redo_v3"):
+        return 0 if store.kv_get("pubg_india_redo_v3_ran") else 1
     n = undo_refile("pubg_india")
-    store.kv_set("pubg_india_redo_v2", time.time())
-    REFILE_STATUS["pubg_india_redo_v2"] = {"at": time.time(), "undone": n}
-    return n
+    store.kv_set("pubg_india_redo_v3", time.time())
+    REFILE_STATUS["pubg_india_redo"] = {"at": time.time(), "undone": n}
+    return 1
 
 
 REFILE_STATUS = {}
