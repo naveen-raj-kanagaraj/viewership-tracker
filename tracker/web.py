@@ -2314,6 +2314,7 @@ def _pubg_india_loop():                       # Indian Kick / Twitch 'PUBG Mobil
         while not rk_._R.get("rows"):
             time.sleep(60)
         try:
+            sc_.pubg_india_redo_v2()
             moved = sc_.refile_pubg_india(pace=sc_.overloaded)
             if moved:
                 print(f"PUBG Mobile -> BGMI (India, Kick / Twitch): {moved} channel days")
