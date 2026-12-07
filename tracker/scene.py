@@ -5130,10 +5130,21 @@ def _other_extra(sid: str) -> dict:
         return {"superchats": None, "top_superchats": [], "stats": None}
 
 
+def _lives(sid: str) -> list:
+    """The channel's last 12 live streams (title, start, length, views, Shorts feed) for checking loops and Shorts
+    lives (owner, 6 Dec)."""
+    from tracker import ytextra, ranks
+    with store.reading():
+        rs = ytextra._db().execute("SELECT title, ts, secs, views, short FROM yt_videos INDEXED BY yt_videos_sid "
+                                   "WHERE sid=? AND live=1 ORDER BY ts DESC LIMIT 12", (sid,)).fetchall()
+    return [{"title": r[0], "ts": r[1], "secs": r[2], "views": r[3],
+             "shorts": bool(r[4] or ranks.SHORTS_RX.search(r[0] or ""))} for r in rs]
+
+
 def _yt_extra(sid: str) -> dict:
     from tracker import ytextra
     try:
-        return {**ytextra.channel_extra(sid), "views": ytextra.views_series(sid)}
+        return {**ytextra.channel_extra(sid), "views": ytextra.views_series(sid), "lives": _lives(sid)}
     except Exception as e:
         print(f"Channel extras for {sid}: {str(e)[:120]}")
         return {"superchats": None, "top_superchats": [], "stats": None}

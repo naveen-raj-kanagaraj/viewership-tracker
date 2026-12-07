@@ -1,0 +1,37 @@
+"""Shorts-feed lives (owner, 6 Dec): marked, left out of the views lists, kept in peak / hours.
+Run: python3 tests/test_shorts_live.py"""
+import os, sys, tempfile, time
+os.environ["TRACKER_DB"] = tempfile.mkdtemp() + "/s.db"
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from datetime import timedelta
+from tracker import store, scene, ranks, ytextra, profiles, events
+from datetime import datetime
+scene._db(); ytextra._db(); profiles._db()
+c = store.main()
+T = datetime.now(events.REPORT_TZ).date()
+day = lambda n: (T - timedelta(days=n)).strftime("%Y-%m-%d")
+now = int(time.time())
+ch = [("yt:UCloop", "youtube", "NAITIK 09", now), ("yt:UCreal", "youtube", "Real Streamer", now),
+      ("yt:UCnovid", "youtube", "Vertical Guy", now)]
+c.executemany("INSERT INTO sc_channels (sid, platform, name, last_live, india, country, title) VALUES (?,?,?,?,1,'IN',?)",
+              [x + ("GTA 5 LIVE #shortslive" if x[0] == "yt:UCnovid" else "GTA 5 LIVE",) for x in ch])
+for sid, *_ in ch:
+    c.execute("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", (day(1), sid, "GTA V", 5000, 0, 60, 5000))
+    c.execute("INSERT OR REPLACE INTO sc_chstats VALUES (?,?,?,?,?,?)", (day(1), sid, 400000, 90000000, None, 0))
+vids = [("a1", "yt:UCloop", "GTA 5 LIVE 🔥 #shortsfeed #shorts #grandtheftauto5", 0), ("a2", "yt:UCloop", "GTA 5 LIVE 🔥 #shortsfeed #shorts", 0),
+        ("a3", "yt:UCloop", "GTA 5 LIVE", 1), ("b1", "yt:UCreal", "GTA RP day 40 | Soul City", 0),
+        ("b2", "yt:UCreal", "GTA RP day 41 #shorts", 0), ("b3", "yt:UCreal", "GTA RP day 42", 0)]
+c.executemany("INSERT INTO yt_videos (vid, sid, ts, title, live, short) VALUES (?,?,?,?,1,?)",
+              [(v, s, now - 3600 * i, t, sh) for i, (v, s, t, sh) in enumerate(vids)])
+c.commit()
+ranks.compute()
+R = ranks._R["rows"]
+assert R["yt:UCloop"]["shorts_live"] and R["yt:UCnovid"]["shorts_live"] and not R["yt:UCreal"]["shorts_live"]
+v = [r["sid"] for r in ranks.top("youtube", "views_all", "IN")["rows"]]
+assert "yt:UCloop" not in v and "yt:UCnovid" not in v and "yt:UCreal" in v, v
+p = [r["sid"] for r in ranks.top("youtube", "peak_7d", "IN")["rows"]]
+assert {"yt:UCloop", "yt:UCreal", "yt:UCnovid"} <= set(p), p
+assert ranks.SHORTS_RX.search("Live 🔥 Playing Indian Bike Driving 3D #VerticalLive") and not ranks.SHORTS_RX.search("Short break, back soon")
+L = scene._lives("yt:UCloop")
+assert len(L) == 3 and L[0]["shorts"] and L[2]["shorts"] and L[0]["title"].startswith("GTA 5 LIVE"), L
+print("SHORTS LIVE OK")
