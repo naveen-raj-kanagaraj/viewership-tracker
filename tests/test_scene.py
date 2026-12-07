@@ -22,7 +22,7 @@ SEARCH = {"contents": {"twoColumnSearchResultsRenderer": {"primaryContents": {"s
         vr("v3", "Soul Aman", "UCaman", "BGMI second cam", 2000),
         vr("v4", "Tiny", "UCtiny", "bgmi live", 5),
         vr("v6", "Citizen TV Kenya", "UCkenya", "Citizen Live news", 9000),
-        vr("v7", "Desi Vlogs", "UCnoctry", "हिंदी लाइव", 800),
+        vr("v7", "Desi Vlogs", "UCnoctry", "हिंदी लाइव | aaj ka vlog", 800),
         vr("v8", "Mystery Gamer", "UCnoctry2", "ranked grind", 700),
         {"videoRenderer": {"videoId": "v5", "title": {"runs": [{"text": "replay"}]}, "viewCountText": {"simpleText": "1.2M views"},
                            "ownerText": {"runs": [{"text": "X", "navigationEndpoint": {"browseEndpoint": {"browseId": "UCx"}}}]}}}]}}]}}}}}
@@ -41,7 +41,7 @@ def pget(url, params=None, headers=None, **k):
     if url.endswith("/public/v1/channels"):
         return R({"data": [{"slug": "skyesports", "stream_title": "BMIC qualifiers", "stream": {"is_live": True, "viewer_count": 3200}, "category": {"name": "PUBG Mobile"}}]})
     if url.endswith("/helix/streams"):
-        return R({"data": [{"type": "live", "user_login": "indiavalo", "user_name": "IndiaValo", "title": "ranked | hindi", "viewer_count": 1500, "game_name": "VALORANT", "language": "hi"},
+        return R({"data": [{"type": "live", "user_login": "indiavalo", "user_name": "IndiaValo", "title": "ranked | hindi | aaj grind", "viewer_count": 1500, "game_name": "VALORANT", "language": "hi"},
                            {"type": "live", "user_login": "smallguy", "user_name": "small", "title": "x", "viewer_count": 3, "game_name": "Minecraft", "language": "hi"}]})
     if url.endswith("/helix/users"): return R({"data": [{"login": "indiavalo", "profile_image_url": "https://t/iv.png"}]})
     raise AssertionError(url)
@@ -59,7 +59,8 @@ _names = {x["name"] for x in scene.data("today")["live"]}
 assert "Citizen TV Kenya" not in _names and "Mystery Gamer" not in _names and "Desi Vlogs" in _names, _names
 for x, ctry, exp in [({"platform": "youtube", "title": "FREE FIRE rush", "name": "TG"}, "IN", True),
                      ({"platform": "youtube", "title": "IND vs PAK live", "name": "PTV"}, "PK", False),
-                     ({"platform": "youtube", "title": "BGMI live", "name": "x"}, "-", True),
+                     ({"platform": "youtube", "title": "BGMI live", "name": "x", "game": "BGMI"}, "-", True),
+                     ({"platform": "youtube", "title": "BGMI live", "name": "x"}, "-", False),   # one title sign (8 Dec)
                      ({"platform": "twitch", "title": "ranked", "name": "a", "language": "en"}, None, False),
                      ({"platform": "twitch", "title": "ranked", "name": "a", "language": "hi"}, None, False),   # Hindi alone: no (Pakistan)
                      ({"platform": "twitch", "title": "ranked", "name": "a", "language": "ta"}, None, True),

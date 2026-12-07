@@ -651,6 +651,9 @@ def _health() -> dict:
                          "failed": __import__("tracker.scene", fromlist=["x"])._SIDX.get("failed", 0),
                          "busy": __import__("tracker.scene", fromlist=["x"])._SIDX.get("busy"),
                          "read": __import__("tracker.scene", fromlist=["x"])._SIDX.get("read", 0)},
+        "game_hw": __import__("tracker.scene", fromlist=["x"]).GAME_HW_STATUS,
+        "refile": __import__("tracker.scene", fromlist=["x"]).REFILE_STATUS,
+        "rank_days_warm": __import__("tracker.ranks", fromlist=["x"]).WARM_STATUS,
         "rankings": {"updated_min_ago": round((now - (__import__("tracker.ranks", fromlist=["x"])._R.get("at") or 0)) / 60),
                      **{k: (round((now - v) / 60) if k in ("started", "done", "failed") and v else v)
                         for k, v in __import__("tracker.ranks", fromlist=["x"]).STATUS.items()}},
@@ -1085,6 +1088,7 @@ def ask_post():
 
     def gen():
         qq = queue.Queue()
+        who["abandoned"] = threading.Event()   # set when the box gives up: the answer, if it comes, isn't counted
 
         def work():
             try:
@@ -1094,12 +1098,22 @@ def ask_post():
                 fin = {"error": ask.MSG_ERROR}
             qq.put(("done", fin))
         threading.Thread(target=work, daemon=True).start()
+        t0, last_tool, texting = time.time(), "", False
         while True:
+            # No reply text after ASK_TIMEOUT seconds: give up with a page to open instead of a frozen box (owner,
+            # 8 Dec). Once text is coming, it gets up to 150 s to finish.
+            wait = (150 if texting else ask.ASK_TIMEOUT) - (time.time() - t0)
             try:
-                ev, d = qq.get(timeout=150)
+                ev, d = qq.get(timeout=max(0.1, wait))
             except queue.Empty:
-                yield f"event: done\ndata: {json.dumps({'error': ask.MSG_ERROR})}\n\n"
+                who["abandoned"].set()
+                url, label = ask.timeout_page(last_tool, region)
+                yield f"event: done\ndata: {json.dumps({'timeout': True, 'error': ask.MSG_TIMEOUT, 'url': url, 'label': label})}\n\n"
                 return
+            if ev == "status":
+                last_tool = d
+            elif ev == "delta":
+                texting = True
             yield f"event: {ev}\ndata: {json.dumps(d, ensure_ascii=False)}\n\n"
             if ev == "done":
                 return
@@ -1135,6 +1149,35 @@ def admin_ask_eval():
             askeval.schedule(mdl, "holdout", ["date-05"], askeval._next_ist(hh, mm))
     key = request.form.get("key", "")
     return redirect("/admin/ask" + (f"?key={quote(key)}" if key and not _auth.is_admin() else ""))
+
+
+@app.route("/api/india/titles")
+def api_india_titles():
+    """Channels counted as Indian only from their titles, for review (full access only)."""
+    if not _auth.full():
+        return Response("{}", status=403, mimetype="application/json")
+    return _json(__import__("tracker.scene", fromlist=["x"]).title_only_india())
+
+
+@app.route("/api/refile/log")
+def api_refile_log():
+    """What a refile job moved (?job=pubg_india&days=30): channel, day, games, hours (full access only)."""
+    if not _auth.full():
+        return Response("{}", status=403, mimetype="application/json")
+    d = request.args.get("days", "30")
+    return _json(__import__("tracker.scene", fromlist=["x"]).refile_log(request.args.get("job", "pubg_india")[:30],
+                                                                       int(d) if d.isdigit() else 30))
+
+
+@app.route("/admin/refile/undo", methods=["POST"])
+def admin_refile_undo():
+    """Owner-only: put a refile job's logged moves back (one run, one channel, or all of the job)."""
+    if not _owner():
+        return Response("Not found", status=404, mimetype="text/plain")
+    run, sid = request.form.get("run", ""), request.form.get("sid", "")[:120] or None
+    n = __import__("tracker.scene", fromlist=["x"]).undo_refile(request.form.get("job", "pubg_india")[:30],
+                                                               int(run) if run.isdigit() else None, sid)
+    return _json({"undone": n})
 
 
 @app.route("/api/ask/evalrun")
@@ -1638,6 +1681,10 @@ def _warm_rankings():
             at = int(ranks._R.get("at") or 0)
             if at and at != done_at:
                 t0 = time.time()
+                try:                                  # today's and yesterday's rankings (Ask: 'top streamer yesterday')
+                    ranks.warm_days()
+                except Exception as e:
+                    print(f"Day warm: {str(e)[:120]}")
                 n = _warm_rankings_once(at)
                 if n >= 0:
                     done_at = at
@@ -2246,6 +2293,7 @@ threading.Thread(target=_hit_writer, daemon=True).start()
 __import__("tracker.platprobe", fromlist=["x"]).start()      # can the server read TikTok / Facebook / Loco / Rooter?
 __import__("tracker.tiktok", fromlist=["x"]).start()         # TikTok Live accounts for the whole site (own thread)
 threading.Thread(target=__import__("tracker.scene", fromlist=["scene"]).search_index_loop, daemon=True).start()   # search in memory
+threading.Thread(target=__import__("tracker.scene", fromlist=["scene"]).game_hw_loop, daemon=True, name="game-hw").start()   # games' day totals
 threading.Thread(target=lambda: __import__("tracker.askeval", fromlist=["x"]).sched_loop(), daemon=True, name="ask-sched").start()
 
 
@@ -2695,13 +2743,17 @@ def run():
             def refile():                    # every stream's game from YouTube's card: 30 days once, then 3 days daily
                 while True:
                     try:
+                        moved = sc_.refile_pubg_india(pace=sc_.overloaded)   # Indian Kick / Twitch 'PUBG Mobile' = BGMI
+                        if moved:                     # first: the card refile below can take hours (8 Dec: never got here)
+                            print(f"PUBG Mobile -> BGMI (India, Kick / Twitch): {moved} channel days")
+                    except Exception as e:
+                        sc_.REFILE_STATUS["pubg_india"] = {"at": time.time(), "error": str(e)[:120]}
+                        print(f"PUBG India refile: {str(e)[:120]}")
+                    try:
                         full = not store.kv_get("games_refile_v2")    # v2 (4 Dec): titles read the new way, 30 days again
                         sc_.refile_games(30 if full else 3, 2500 if full else 600, pace=sc_.overloaded)
                         if full:
                             store.kv_set("games_refile_v2", time.time())
-                        moved = sc_.refile_pubg_india(pace=sc_.overloaded)   # Indian Kick / Twitch 'PUBG Mobile' = BGMI
-                        if moved:
-                            print(f"PUBG Mobile -> BGMI (India, Kick / Twitch): {moved} channel days")
                     except Exception as e:
                         print(f"Game refile: {str(e)[:120]}")
                     time.sleep(86400)

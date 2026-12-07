@@ -1040,6 +1040,22 @@ def _range_vals(d0: str, d1: str, game: str = "") -> dict:
     return out
 
 
+WARM_STATUS = {}
+
+
+def warm_days():
+    """Right after each set of rankings: load the rankings job's day sums and sum today and yesterday, so a
+    single-date question ('top streamer yesterday') answers at once. The first one after each build took 19 s, every
+    morning (owner, 8 Dec)."""
+    t0 = time.time()
+    d = datetime.now(events.REPORT_TZ).date()
+    pd = _days()
+    for x in (d, d - timedelta(days=1)):
+        s_ = x.strftime("%Y-%m-%d")
+        _range_base(s_, s_)
+    WARM_STATUS.update(at=time.time(), took=round(time.time() - t0, 1), days_loaded=bool(pd))
+
+
 def warm_last_month():
     """The last calendar month (the monthly recap; the rankings job sums it in its own pass, so this is normally a
     cache hit) and the last 7 finished days, built ahead after each set of rankings so the date view answers at once.

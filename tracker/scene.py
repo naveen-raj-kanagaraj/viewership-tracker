@@ -262,9 +262,13 @@ def mark_known_india() -> int:
         rows = store.conn().execute("SELECT sid, name, title, country, language, COALESCE(india,0), game, tags FROM sc_channels "
                                     "WHERE platform IN ('kick','twitch') AND COALESCE(title,'')<>''").fetchall()
     _PREV_IND["set"] = frozenset(r[0] for r in rows if r[5])
+    held = 0
     for sid, nm, tt, ct, lg, ind, gm, tg in rows:   # known ones too: a clearly foreign title beats an old BGMI stream
-        v = verdict({"sid": sid, "platform": sid.split(":")[0], "name": nm or "", "title": tt or "", "language": lg or "",
-                     "game": gm or "", "tags": tg or ""}, ct, known)
+        v, why = india_why({"sid": sid, "platform": sid.split(":")[0], "name": nm or "", "title": tt or "", "language": lg or "",
+                            "game": gm or "", "tags": tg or ""}, ct, known)
+        if ind and not v and why.startswith("one sign") and _old_title_india(tt or "", nm or "", sid.split(":")[0]):
+            held += 1                         # Indian before 8 Dec from one title sign: left for the owner's review
+            continue                          # (/api/india/titles), not dropped here; a live scan re-judges it
         if ind and not v:
             wrong.append(sid)
         elif v and not ind:
@@ -288,10 +292,15 @@ def mark_known_india() -> int:
     wrong += [s for s in ov_no if flags.get(s) == 1 and s not in wrong]
     right = [s for s in right if s not in ov_no] + [s for s in ov_yes if flags.get(s) == 0 and s not in right and s not in ov_no]
     wrong = [s for s in wrong if s not in ov_yes or s in ov_no]
+    with store.reading():                     # a YouTube channel's own country beats every other sign (owner, 8 Dec)
+        fr = store.conn().execute("SELECT sid, COALESCE(india,0) FROM sc_channels WHERE platform='youtube' AND "
+                                  "COALESCE(country,'-') NOT IN ('-','','IN')").fetchall()
+    foreign = {r[0] for r in fr} - set(ov_yes)
+    wrong += [r[0] for r in fr if r[1] and r[0] in foreign and r[0] not in wrong]
     n = 0
     with store._lock:
         c = store.main()
-        L = sorted(set(known) - set(wrong) - set(ov_no) - {r[0] for r in rows if r[5] == 0 and r[0] not in right})
+        L = sorted(set(known) - set(wrong) - set(ov_no) - foreign - {r[0] for r in rows if r[5] == 0 and r[0] not in right})
         for i in range(0, len(L), 500):
             part = L[i:i + 500]
             n += c.execute(f"UPDATE sc_channels SET india=1 WHERE COALESCE(india,0)=0 AND sid IN ({','.join('?' * len(part))})",
@@ -346,6 +355,32 @@ def india_hint(x: dict) -> bool:
     return bool(_INDW.search(s_) or _hindi_words(s_) or INDIA_STRONG.search(s_) or INDIA_WEAK.search(s_)
                 or "\U0001F1EE\U0001F1F3" in s_ or (x.get("language") or "").lower() in IND_LANGS
                 or x.get("sid") in _PREV_IND["set"])
+
+
+# PUBG Mobile esports: an event, a league, an official channel. Indian watch parties of these are PUBG Mobile, not
+# BGMI (owner, 8 Dec: 'must not turn PUBG Mobile esports streams into BGMI'; PMGC ran to 7 Dec).
+PUBG_EVENT = re.compile(r"\b(pm(gc|wc|gl|sl|pl|co|go|wi|rc|nc|cc|ec|ps|dc|ac|ml|jl|kc|tc)|pubg ?m(obile)? ?(global|world|"
+                        r"super league|pro league|championship|club|esports|national|campus|invitational|cup)|"
+                        r"esports world cup|ewc)\b", re.I)
+PUBG_OFFICIAL = re.compile(r"^\s*pubg ?mobile\b|\bpubg ?mobile ?(esports|official)\b", re.I)
+# What says a YouTube 'PUBG Mobile' stream is really BGMI: the game's own names and India-only events / scrims
+BGMI_SIGNAL = re.compile(r"\b(bgmi\w*|battlegrounds mobile india|bgis|bmps|bmsd|bmic|bmoc|bgms|bmwl|#?bgmilive)\b", re.I)
+
+
+def pubg_is_bgmi(x: dict) -> bool:
+    """A live stream filed as PUBG Mobile that is really BGMI. Kick / Twitch: confirmed Indian channels (their
+    'PUBG Mobile' category is the only one BGMI players get; 8 Dec mrspikeyt, mafianinja). Not a channel only
+    suspected Indian (india_hint): Pakistani PUBG Mobile streamers would become BGMI, then 'streamed BGMI' would mark
+    them Indian for good. YouTube: an Indian channel's stream whose title says BGMI. Never a tournament stream, a
+    PUBG Mobile event's watch party or an official PUBG Mobile channel."""
+    if x.get("game") != "PUBG Mobile" or x.get("tour") or not x.get("india"):
+        return False
+    t, n = x.get("title") or "", x.get("name") or ""
+    if PUBG_EVENT.search(t) or PUBG_OFFICIAL.search(n):
+        return False
+    if x.get("platform") in ("kick", "twitch"):
+        return True
+    return x.get("platform") == "youtube" and bool(BGMI_SIGNAL.search(t))
 
 
 _PREV_IND = {"set": frozenset()}         # channels flagged Indian in the database (refreshed hourly)
@@ -496,19 +531,107 @@ def india_why(x: dict, country: str = None, allow: set = frozenset()) -> tuple:
     travel = (x.get("category") or x.get("game") or "").lower() in ("irl", "travel & outdoors")
     if travel and not (_ind_script(t) or _hindi_words(t) >= 2):
         return False, "travel stream: being in India isn't being Indian"
+    sig = title_signals(t, n)
+    if len(sig) >= 2:
+        return True, "title: " + ", ".join(sig[:3])
+    if sig and sid in _title_repeat():
+        return True, f"title: {sig[0]}, and Indian titles on {_TREP['n'].get(sid, 2)} different days"
+    return False, ("one sign in the title so far (" + sig[0] + "): needs a second, or Indian titles on another day"
+                   if sig else "nothing Indian found")
+
+
+def _old_title_india(t: str, n: str, platform: str) -> bool:
+    """The title rule before 8 Dec (one sign was enough), kept only to list what the stricter rule changes."""
+    if _ind_script(t + " " + n) or DIASPORA.search(t) or INDIA_STRONG.search(t) or "\U0001F1EE\U0001F1F3" in t + n \
+            or _name_india(n):
+        return True
+    weak, hw = bool(INDIA_WEAK.search(t)), _hindi_words(t)
+    return (weak or hw >= 1) if platform == "youtube" else (hw >= 2 or (weak and hw >= 1))
+
+
+_TREV = {"at": 0, "v": None}
+
+
+def title_only_india(limit: int = 400) -> dict:
+    """Channels counted as Indian only because of their titles (owner, 8 Dec: 'list any other channels marked Indian
+    only from titles so I can review them'): those the stricter rule keeps (2+ signs, or signs on 2+ days) and those
+    it drops (one sign), biggest first by hours watched in 30 days. Cached 10 minutes."""
+    if _TREV["v"] and time.time() - _TREV["at"] < 600:
+        return _TREV["v"]
+    from tracker import ranks
+    R = ranks._R.get("rows") or {}
+    known = india_known(wait=False)
+    with store.reading():
+        rows = store.conn().execute("SELECT sid, platform, name, title, country, language, game, tags FROM sc_channels "
+                                    "WHERE COALESCE(india,0)=1").fetchall()
+    keep, drop = [], []
+    for sid, pf, nm, tt, ct, lg, gm, tg in rows:
+        x = {"sid": sid, "platform": pf, "name": nm or "", "title": tt or "", "language": lg or "", "game": gm or "", "tags": tg or ""}
+        ok, why = india_why(x, _norm_country(ct) if ct else None, known)
+        title_based = why.startswith(("title", "one sign", "nothing Indian"))
+        if not title_based or (not ok and not _old_title_india(tt or "", nm or "", pf)):
+            continue
+        r = R.get(sid) or {}
+        e = {"sid": sid, "name": nm, "platform": pf, "title": (tt or "")[:120], "why": why,
+             "hours_30d": round(r.get("live_30d") or 0), "page": f"/india/ch/{sid}"}
+        (keep if ok else drop).append(e)
+    for L in (keep, drop):
+        L.sort(key=lambda e: -e["hours_30d"])
+    v = {"kept_two_signs": keep[:limit], "dropped_one_sign": drop[:limit], "kept_n": len(keep), "dropped_n": len(drop),
+         "note": "dropped: Indian now only because of one sign in one title; the stricter rule takes them out of India "
+                 "the next time they are judged (Kick / Twitch: within the hour; YouTube: next time live)"}
+    _TREV.update(at=time.time(), v=v)
+    return v
+
+
+def title_signals(t: str, n: str = "") -> list:
+    """Each separate sign of India in a title (and the channel name): an Indian script, each different Indian word
+    ('bgmi', 'tamil', 'hindi' ...), India's flag, a name that says India, Hindi words (one sign for 2+; one word only
+    counts next to another sign), an Indian city. One sign alone doesn't make a channel Indian: it needs two in a
+    title, or signs on 2+ different days (owner, 8 Dec, after 'PUBG MOBILE Mongolia' was filed as Indian)."""
+    out = []
     if _ind_script(t + " " + n):
-        return True, "title written in an Indian script"
-    m = DIASPORA.search(t) or INDIA_STRONG.search(t)
-    if m:
-        return True, f"title: '{m.group(0)}'"
+        out.append("written in an Indian script")
+    seen = set()
+    for m in list(DIASPORA.finditer(t)) + list(INDIA_STRONG.finditer(t)):
+        w = m.group(0).lower()
+        k = "bgmi" if w.startswith(("bgmi", "bigg", "big boss")) else w
+        if k not in seen:
+            seen.add(k)
+            out.append(f"'{m.group(0)}'")
     if "\U0001F1EE\U0001F1F3" in t + n:
-        return True, "India's flag in the title / name"
+        out.append("India's flag")
     if _name_india(n):
-        return True, "channel name"
-    weak = bool(INDIA_WEAK.search(t))
+        out.append("channel name")
     hw = _hindi_words(t)
-    ok = (weak or hw >= 1) if x.get("platform") == "youtube" else (hw >= 2 or (weak and hw >= 1))
-    return ok, (f"{hw} Hindi words in the title" if ok else "nothing Indian found")
+    if hw >= 2:
+        out.append(f"{hw} Hindi words")
+    c_ = INDIA_WEAK.search(t)
+    if c_:
+        out.append(f"'{c_.group(0)}'")
+    if hw == 1 and out:
+        out.append("a Hindi word")
+    return out
+
+
+_TREP = {"at": 0, "set": frozenset(), "n": {}}
+_TSEEN = []               # (sid, day, title) with one sign of India, written with the next scan
+
+
+def _title_repeat() -> frozenset:
+    """Channels with a sign of India in their titles on 2+ different days (sc_india_title, written by the scan)."""
+    if time.time() - _TREP["at"] < 600:
+        return _TREP["set"]
+    _TREP["at"] = time.time()
+    try:
+        with store.reading():
+            n = dict(store.conn().execute("SELECT sid, COUNT(DISTINCT day) FROM sc_india_title GROUP BY sid HAVING "
+                                          "COUNT(DISTINCT day) >= 3 OR (COUNT(DISTINCT day) >= 2 AND COUNT(DISTINCT title) >= 2)"
+                                          ).fetchall())
+        _TREP.update(set=frozenset(n), n=n)
+    except Exception:
+        pass
+    return _TREP["set"]
 
 
 _CUR = {"at": 0, "set": frozenset()}
@@ -1343,6 +1466,10 @@ def _schema(c):
     CREATE TABLE IF NOT EXISTS sc_cat (ts INTEGER, game TEXT, viewers INTEGER, streams INTEGER, PRIMARY KEY (game, ts));
     CREATE TABLE IF NOT EXISTS sc_reg (ts INTEGER, region TEXT, game TEXT, viewers INTEGER, streams INTEGER,
         PRIMARY KEY (region, game, ts));
+    CREATE TABLE IF NOT EXISTS sc_refile_log (ts INTEGER, job TEXT, sid TEXT, day TEXT, from_game TEXT, to_game TEXT,
+        peak INTEGER, peak_at INTEGER, mins REAL, hw REAL, undone INTEGER DEFAULT 0);
+    CREATE INDEX IF NOT EXISTS sc_refile_log_job ON sc_refile_log(job, ts);
+    CREATE TABLE IF NOT EXISTS sc_india_title (sid TEXT, day TEXT, title TEXT, PRIMARY KEY (sid, day));
     """)
     if not _COLS and not store.kv_get("scene_mig_pubg"):
         for t in ("sc_samples", "sc_daily", "sc_cat", "sc_reg", "sc_channels"):
@@ -2027,29 +2154,53 @@ def refile_games(days: int = 30, max_vids: int = 2500, pace=None) -> int:
 def refile_pubg_india(pace=None) -> int:
     """Days of Indian Kick / Twitch channels filed as PUBG Mobile are BGMI (owner, 8 Dec: Kick's 'PUBG Mobile' category,
     mrspikeyt, mafianinja, s8ul_sid, kept India's BGMI hours low). YouTube is left: there 'PUBG Mobile' is PMGC watch
-    parties, and the scan already files other Indian streams of it as BGMI. Uses the rankings' day sums (62 days)."""
+    parties, and the scan already files Indian streams that say BGMI as BGMI. A day the channel co-streamed a PUBG
+    Mobile event (PMGC, PMWC ...) stays PUBG Mobile. Uses the rankings' day sums (62 days). Every move is logged in
+    sc_refile_log (job 'pubg_india') and can be undone (undo_refile)."""
     from tracker import ranks
     pd, R = ranks._days(), ranks._R.get("rows") or {}
     if not pd:
         return 0
     todo = [(sid, d, "BGMI", "PUBG Mobile") for d, per in pd["days"].items() for sid, gs in per.items()
             if "PUBG Mobile" in gs and not sid.startswith("yt:") and (R.get(sid) or {}).get("country") == "IN"]
-    return _move_days(todo, pace)
+    if not todo:
+        return 0
+    with store.reading():
+        ev = {(sid, d) for tour, sid, d in store.conn().execute(
+            "SELECT tour, sid, day FROM sc_tour_ch WHERE day>=?", (pd["from"],)) if pubg_event_tour(tour)}
+    todo = [t for t in todo if (t[0], t[1]) not in ev]
+    n = _move_days(todo, pace, job="pubg_india")
+    REFILE_STATUS["pubg_india"] = {"at": time.time(), "candidates": len(todo), "moved": n, "event_days_kept": len(ev)}
+    return n
 
 
-def _move_days(todo, pace=None) -> int:
-    """[(sid, day, to_game[, from_game])]: merge that day's rows of other games (or just from_game) into to_game."""
+REFILE_STATUS = {}
+
+
+def pubg_event_tour(tour: str) -> bool:
+    """A tournament of PUBG Mobile esports (not BGMI's own)."""
+    t = tour or ""
+    return TOUR_GAME.get(t) == "PUBG Mobile" or bool(PUBG_EVENT.search(t)) or "pubg mobile" in t.lower()
+
+
+def _move_days(todo, pace=None, job: str = "") -> int:
+    """[(sid, day, to_game[, from_game])]: merge that day's rows of other games (or just from_game) into to_game.
+    With a job name, each moved row is written to sc_refile_log first, so it can be reviewed and undone."""
     moved = 0
     for i in range(0, len(todo), 20):
         while pace and pace():
             time.sleep(30)
         with store._lock:
             c = store.main()
+            now = int(time.time())
             for t in todo[i:i + 20]:
                 sid, d, g = t[:3]
                 other = c.execute("SELECT game, peak, peak_at, mins, hw FROM sc_daily WHERE day=? AND sid=? AND game!=?"
                                   + (" AND game=?" if len(t) > 3 else ""), (d, sid, g, *t[3:])).fetchall()
                 for og, pk, pat, mn, hw in other:
+                    if job:
+                        c.execute("INSERT INTO sc_refile_log (ts, job, sid, day, from_game, to_game, peak, peak_at, mins, hw) "
+                                  "VALUES (?,?,?,?,?,?,?,?,?,?)", (now, job, sid, d, og, g, pk, pat, mn, hw))
                     c.execute("""INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?) ON CONFLICT(day, sid, game) DO UPDATE SET
                                  peak_at=CASE WHEN excluded.peak>sc_daily.peak THEN excluded.peak_at ELSE sc_daily.peak_at END,
                                  peak=MAX(sc_daily.peak, excluded.peak), mins=sc_daily.mins+excluded.mins, hw=sc_daily.hw+excluded.hw""",
@@ -2057,7 +2208,57 @@ def _move_days(todo, pace=None) -> int:
                     c.execute("DELETE FROM sc_daily WHERE day=? AND sid=? AND game=?", (d, sid, og))
                     moved += 1
             c.commit()
+    if moved:
+        _GDAY.clear()                          # the games' day totals changed
     return moved
+
+
+def refile_log(job: str = "pubg_india", days: int = 30) -> dict:
+    """The moves a refile job made: each channel's days and hours, newest first (owner, 8 Dec: 'log every change the
+    daily BGMI job makes so it can be reviewed and undone')."""
+    since = int(time.time()) - days * 86400
+    with store.reading():
+        rows = store.conn().execute("SELECT ts, sid, day, from_game, to_game, ROUND(hw), mins, peak, undone FROM sc_refile_log "
+                                    "WHERE job=? AND ts>=? ORDER BY ts DESC, hw DESC LIMIT 5000", (job, since)).fetchall()
+        names = dict(store.conn().execute("SELECT sid, name FROM sc_channels WHERE sid IN (%s)" % ",".join("?" * len({r[1] for r in rows})),
+                                          sorted({r[1] for r in rows})).fetchall()) if rows else {}
+    by = {}
+    for ts, sid, d, fg, tg, hw, mn, pk, un in rows:
+        b = by.setdefault(sid, {"sid": sid, "name": names.get(sid) or sid, "days": 0, "hours_watched": 0, "moves": []})
+        b["days"] += 1
+        b["hours_watched"] += int(hw or 0) if not un else 0
+        b["moves"].append({"run": ts, "day": d, "from": fg, "to": tg, "hours_watched": int(hw or 0), "minutes_live": round(mn or 0),
+                           "peak": pk, "undone": bool(un)})
+    chans = sorted(by.values(), key=lambda b: -b["hours_watched"])
+    return {"job": job, "days": days, "runs": sorted({r[0] for r in rows}, reverse=True), "channels": chans,
+            "total_hours_watched": sum(b["hours_watched"] for b in chans), "status": REFILE_STATUS.get(job)}
+
+
+def undo_refile(job: str, run: int = None, sid: str = None) -> int:
+    """Put logged moves back: the moved row is recreated under its old game and its hours / minutes taken off the
+    game it was merged into (the merged row's peak stays: a peak can't be split). One run, one channel, or all."""
+    q, a = "SELECT rowid, sid, day, from_game, to_game, peak, peak_at, mins, hw FROM sc_refile_log WHERE job=? AND undone=0", [job]
+    if run:
+        q, a = q + " AND ts=?", a + [int(run)]
+    if sid:
+        q, a = q + " AND sid=?", a + [sid]
+    n = 0
+    with store._lock:
+        c = store.main()
+        for rid, s_, d, fg, tg, pk, pat, mn, hw in c.execute(q, a).fetchall():
+            c.execute("UPDATE sc_daily SET mins=MAX(0, mins-?), hw=MAX(0, hw-?) WHERE day=? AND sid=? AND game=?",
+                      (mn or 0, hw or 0, d, s_, tg))
+            c.execute("DELETE FROM sc_daily WHERE day=? AND sid=? AND game=? AND COALESCE(mins,0)<=0 AND COALESCE(hw,0)<=0",
+                      (d, s_, tg))
+            c.execute("""INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?) ON CONFLICT(day, sid, game) DO UPDATE SET
+                         peak=MAX(sc_daily.peak, excluded.peak), mins=sc_daily.mins+excluded.mins, hw=sc_daily.hw+excluded.hw""",
+                      (d, s_, fg, pk, pat, mn, hw))
+            c.execute("UPDATE sc_refile_log SET undone=1 WHERE rowid=?", (rid,))
+            n += 1
+        c.commit()
+    if n:
+        _GDAY.clear()
+    return n
 
 
 def cards_once(limit: int = 150) -> int:
@@ -2750,6 +2951,10 @@ def cycle(now: float = None) -> dict:
                 x["category"] = card
         x["game"] = classify(x.get("category", ""), x.get("title", ""))   # first pass (BGMI streams are Indian)
         x["india"] = verdict(x, x["country"], allow)
+        if not x["india"] and x["platform"] in ("youtube", "kick", "twitch") and x["country"] in (None, "", "-"):
+            sg = title_signals(x.get("title") or "", x.get("name") or "")
+            if len(sg) == 1:                  # one sign today: two different days of it will count (title_signals)
+                _TSEEN.append((sid, datetime.fromtimestamp(now, events.REPORT_TZ).strftime("%Y-%m-%d"), (x.get("title") or "")[:150]))
         if x["platform"] in ("kick", "twitch"):
             x["india_hint"] = bool(x["india"]) or india_hint(x)     # its chat is read to confirm or rule it out
         if not x["india"] and x["viewers"] < GLOBAL_MIN and not swept and not x.get("india_hint"):
@@ -2765,9 +2970,8 @@ def cycle(now: float = None) -> dict:
             lp = tournament_info(x["tour"])           # a Liquipedia tournament's game, for streams with no category
             if lp and lp["game"] != "Fighting games":
                 x["game"] = "BGMI" if lp["game"] == "BGMI" else lp["game"]
-        if (x["india"] or x.get("india_hint")) and x["game"] == "PUBG Mobile" and not x["tour"]:
-            x["game"] = "BGMI"                        # PUBG Mobile is banned in India; Indian streams of it are BGMI (8 Dec:
-                                                      # Kick channels still being confirmed Indian count too)
+        if pubg_is_bgmi(x):
+            x["game"] = "BGMI"                        # PUBG Mobile is banned in India; Indian streams of it are BGMI
         if not x.get("logo"):                 # the channel's real picture: YouTube channel page / Kick / Twitch
             x["logo"] = events.avatar(sid[3:]) if x["platform"] == "youtube" else platforms.logo(sid)
         x["seen"] = now
@@ -2974,6 +3178,9 @@ def _store(rows, now, last):
                 _CHSIG[x["sid"]] = (sig, now)
         if len(_CHSIG) > 400000:
             _CHSIG.clear()
+        if _TSEEN:
+            seen_, _TSEEN[:] = list(_TSEEN), []
+            c.executemany("INSERT OR IGNORE INTO sc_india_title VALUES (?,?,?)", seen_)
         c.executemany("""INSERT INTO sc_channels (sid, platform, name, url, logo, first_seen, last_live, title, game,
                          country, india, language, tags) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(sid) DO UPDATE SET
                          name=excluded.name, url=excluded.url,
@@ -4748,14 +4955,47 @@ def backfill_reg_day():
         print(f"Category daily peaks: {str(e)[:120]}")
 
 
-def categories(region: str = "global", limit: int = 60, rng: str = "1m") -> dict:
+_GDAY = {}               # (region, day) -> (built at, {game: hours watched}): finished days don't change
+_GDAY_LOCK = threading.Lock()
+
+
+def _game_hw(c, region: str, d0: str, today: str) -> dict:
+    """{game: hours watched} from d0 to today, every game: one small query per day, finished days kept for 6 hours
+    (a refile clears them), today and yesterday for 2 minutes. Was one 30-day SUM over sc_daily on every call: 20 s
+    for a game question in Ask (8 Dec)."""
+    yday = (date.fromisoformat(today) - timedelta(days=1)).strftime("%Y-%m-%d")
+    q = "SELECT d.game, SUM(d.hw) FROM sc_daily d" + (" JOIN sc_channels c ON c.sid=d.sid AND COALESCE(c.india,0)=1"
+                                                     if region == "in" else "") + " WHERE d.day=? GROUP BY d.game"
+    out, now = {}, time.time()
+    dd = date.fromisoformat(d0)
+    while True:
+        dy = dd.strftime("%Y-%m-%d")
+        if dy > today:
+            break
+        e = _GDAY.get((region, dy))
+        if not e or now - e[0] > (120 if dy >= yday else 6 * 3600):
+            e = (now, {g: h or 0 for g, h in c.execute(q, (dy,)).fetchall()})
+            with _GDAY_LOCK:
+                _GDAY[(region, dy)] = e
+        for g, h in e[1].items():
+            out[g] = out.get(g, 0) + h
+        dd += timedelta(days=1)
+    with _GDAY_LOCK:
+        for k in [k for k, v in _GDAY.items() if now - v[0] > 12 * 3600]:
+            _GDAY.pop(k, None)
+    return out
+
+
+def categories(region: str = "global", limit: int = 60, rng: str = "1m", only: str = "", lite: bool = False) -> dict:
     """Games and categories like a player-count chart: watching now, change against 24 hours earlier, the last 48
     hours, daily peaks for 30 days, 30-day peak and hours watched. Trending = biggest rise in 24 hours among
-    categories big enough to matter."""
+    categories big enough to matter. only=<game>: just that game. lite: no 48-hour chart (Ask doesn't show it)."""
     region = _region(region)
     lv = _live_part(None, region)
     cur = {g: dict(x) for g, x in lv["_by_game"].items() if g and g != ALL}
     top = sorted(cur.values(), key=lambda x: -x["viewers"])[:limit]
+    if only:
+        top = [x for x in cur.values() if x["game"].lower() == only.lower()][:1]
     names = [x["game"] for x in top]
     tbl, w, a = _totals_sql(region)
     now = time.time()
@@ -4778,8 +5018,8 @@ def categories(region: str = "global", limit: int = 60, rng: str = "1m") -> dict
             d30 = datetime.fromtimestamp(t30, events.REPORT_TZ).strftime("%Y-%m-%d")
         ago = dict(c.execute(f"SELECT game, MAX(viewers) FROM {tbl} WHERE ts BETWEEN ? AND ?{w} AND game IN ({q}) GROUP BY game",
                              (now - 86400 - 900, now - 86400 + 900, *a, *names)).fetchall())
-        h48 = c.execute(f"SELECT game, CAST(ts/3600 AS INT) h, MAX(viewers) FROM {tbl} WHERE ts>=?{w} AND game IN ({q}) GROUP BY game, h",
-                        (now - 48 * 3600, *a, *names)).fetchall()
+        h48 = [] if lite else c.execute(f"SELECT game, CAST(ts/3600 AS INT) h, MAX(viewers) FROM {tbl} WHERE ts>=?{w} "
+                                        f"AND game IN ({q}) GROUP BY game, h", (now - 48 * 3600, *a, *names)).fetchall()
         if n == -1 or not _REGDAY_OK.get(store.DB_PATH):
             d = c.execute(f"SELECT game, CAST((ts-?)/? AS INT) dd, MAX(viewers) FROM {tbl} WHERE ts>=?{w} AND game IN ({q}) GROUP BY game, dd",
                           (t30, span, t30, *a, *names)).fetchall()
@@ -4796,7 +5036,7 @@ def categories(region: str = "global", limit: int = 60, rng: str = "1m") -> dict
             hw = dict(c.execute(f"SELECT game, SUM(viewers) * {SCENE_SEC} / 3600.0 FROM {tbl} WHERE ts>=?{w} AND game IN ({q}) GROUP BY game",
                                 (t30, *a, *names)).fetchall())
         else:
-            hw = dict(c.execute(hwq + f" WHERE d.day>=? AND d.game IN ({q}) GROUP BY d.game", (d30, *names)).fetchall())
+            hw = _game_hw(c, region, d30, today.strftime("%Y-%m-%d"))
     s48, s30 = {}, {}
     for g, h, v in h48:
         s48.setdefault(g, {})[h] = v
@@ -4970,6 +5210,27 @@ def _search_quick():
         _publish({sid: (sid, x["name"], x["name"].lower(), "", x.get("platform") or sid.split(":")[0], x.get("url"),
                         x.get("logo") or "", None, x.get("game") or "", "", 1 if x.get("country") in ("IN", "") else 0,
                         x.get("peak_all") or 0) for sid, x in R.items() if x.get("name")}, R)
+
+
+def game_hw_loop():
+    """Keeps the games' day totals (India and worldwide, 31 days) built, so a game question or the games page never
+    waits on 30 days of sc_daily: finished days once per 6 hours, today and yesterday every 2 minutes."""
+    time.sleep(90)
+    while True:
+        t0 = time.time()
+        try:
+            today = datetime.now(events.REPORT_TZ).date()
+            d0 = (today - timedelta(days=31)).strftime("%Y-%m-%d")
+            for region in ("in", "global"):
+                with store.reading():
+                    _game_hw(_db(), region, d0, today.strftime("%Y-%m-%d"))
+            GAME_HW_STATUS.update(at=time.time(), took=round(time.time() - t0, 1), days=len(_GDAY), error=None)
+        except Exception as e:
+            GAME_HW_STATUS.update(error=str(e)[:120])
+        time.sleep(120)
+
+
+GAME_HW_STATUS = {}
 
 
 def search_index_loop():
