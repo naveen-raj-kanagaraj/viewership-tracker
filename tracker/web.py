@@ -652,6 +652,7 @@ def _health() -> dict:
                          "busy": __import__("tracker.scene", fromlist=["x"])._SIDX.get("busy"),
                          "read": __import__("tracker.scene", fromlist=["x"])._SIDX.get("read", 0)},
         "game_hw": __import__("tracker.scene", fromlist=["x"]).GAME_HW_STATUS,
+        "cat_timing": __import__("tracker.scene", fromlist=["x"]).CAT_TIMING,
         "refile": __import__("tracker.scene", fromlist=["x"]).REFILE_STATUS,
         "rank_days_warm": __import__("tracker.ranks", fromlist=["x"]).WARM_STATUS,
         "rankings": {"updated_min_ago": round((now - (__import__("tracker.ranks", fromlist=["x"])._R.get("at") or 0)) / 60),
