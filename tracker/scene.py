@@ -4885,9 +4885,11 @@ def _search_build():
     _SIDX["busy"] = True
     try:
         t30 = time.time() - 30 * 86400
-        with store.reading():
+        from tracker import ranks             # best peaks from the rankings (7 Dec: a MAX(peak) over all of sc_daily, 8 GB,
+        R = ranks._R.get("rows") or {}        # was cut off by the WAL checkpointer every time, so after a restart the
+        peak = {sid: x.get("peak_all") or 0 for sid, x in R.items()}   # index never built: search and Ask found
+        with store.reading():                 # only channels live at that moment)
             c = _db()
-            peak = dict(c.execute("SELECT sid, MAX(peak) FROM sc_daily GROUP BY sid").fetchall())
             rows = []
             for r in c.execute("SELECT sid, name, platform, url, logo, last_live, game, title, COALESCE(india,1) FROM sc_channels"):
                 if not r[1]:
@@ -4895,12 +4897,12 @@ def _search_build():
                 recent = (r[5] or 0) >= t30
                 rows.append((r[0], r[1], r[1].lower(), (r[7] or "").lower() if recent else "", r[2], r[3], r[4], r[5],
                              r[6], r[7] if recent else "", r[8], peak.get(r[0]) or 0))
-            d0 = (datetime.now(events.REPORT_TZ).date() - timedelta(days=120)).strftime("%Y-%m-%d")
-            games = [g for (g,) in c.execute("SELECT DISTINCT game FROM sc_daily WHERE day>=? AND game!=''", (d0,))]
+        games = {x.get("game") for x in R.values() if x.get("game")} | set(_SIDX.get("games") or [])
         rows.sort(key=lambda x: -x[11])                  # biggest first, so the first matches are the ones to show
         _SIDX.update(rows=rows, games=sorted(set(games) | {g for g, _ in GAMES}), ts=time.time())
     except Exception as e:
         print(f"Search index: {str(e)[:150]}")
+        _SIDX["failed"] = _SIDX.get("failed", 0) + 1
     finally:
         _SIDX["busy"] = False
 
@@ -4908,7 +4910,7 @@ def _search_build():
 def search_index_loop():
     while True:
         _search_build()
-        time.sleep(SEARCH_EVERY)
+        time.sleep(SEARCH_EVERY if _SIDX.get("ts") else 20)   # not built yet: try again soon
 
 
 def search(q: str, region: str = "in", limit: int = 20) -> dict:
