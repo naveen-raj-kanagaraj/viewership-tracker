@@ -517,6 +517,7 @@ def rankings(metric: str = "hours", period: str = "7d", platform: str = "all", c
     country = (country or "").upper()[:2]
     g = _game_name(game) if game else ""
     india = country == "IN"
+    rounded = metric == "subs_gained" and platform in ("youtube", "all")
     d0, d1 = _dates(period, date_from, date_to, month)
     if d0 and start and d1 < start:           # before the site's daily data begins: say so, never 0 (7 Dec holdout)
         return {"error": f"no data for {d0} to {d1}: the site's daily numbers begin on {start}", "tracking_from": start,
@@ -561,6 +562,9 @@ def rankings(metric: str = "hours", period: str = "7d", platform: str = "all", c
             out["note"] = "Not in this list: the rankings are streamers only (live streams to 10+ viewers), filtered as above."
     else:
         out["top"] = [row(r) for r in rows[:max(1, min(limit, 25))]]
+    if rounded:                               # YouTube shows subscriber counts rounded (7 Dec holdout: mark gains '~')
+        out["note"] = ((out.get("note") or "") + " YouTube rounds public subscriber counts, so these gains are approximate: "
+                       "write them with ~ (for example ~10,00,000).").strip()
     return out
 
 

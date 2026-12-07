@@ -253,6 +253,8 @@ def _next_ist(hh: int, mm: int) -> int:
 def schedule(mdl: str, file: str, only: list, at: int):
     with ask._lock:
         c = _tables()
+        if c.execute("SELECT 1 FROM eval_sched WHERE done=0 AND at=? AND file=? AND only=?", (at, file, json.dumps(only))).fetchone():
+            return                            # already waiting (7 Dec: each holdout start added another copy)
         c.execute("INSERT INTO eval_sched (at, model, file, only) VALUES (?,?,?,?)", (at, mdl, file, json.dumps(only)))
         c.commit()
 

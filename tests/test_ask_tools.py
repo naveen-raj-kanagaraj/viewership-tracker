@@ -145,3 +145,5 @@ assert A.superchats("24h", sid="yt:UCmortal")["super_chats"]["count"] == 12
 assert A.superchats("24h", sid="yt:UCnobody")["super_chats"] is None
 assert {"game_rankings", "superchats"} <= {t["name"] for t in A.TOOLS} and set(A._FN) == {t["name"] for t in A.TOOLS}
 print("HOLDOUT FIXES OK")
+assert "approximate" in A.rankings("subs_gained", "30d", country="IN").get("note", "")
+print("ROUNDED GAINS OK")
