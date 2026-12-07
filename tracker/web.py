@@ -648,7 +648,9 @@ def _health() -> dict:
         "youtube_2s": sc_._YTF.get("last"),
         "search_index": {"channels": len(__import__("tracker.scene", fromlist=["x"])._SIDX.get("rows") or []),
                          "built_min_ago": round((now - (__import__("tracker.scene", fromlist=["x"])._SIDX.get("ts") or 0)) / 60),
-                         "failed": __import__("tracker.scene", fromlist=["x"])._SIDX.get("failed", 0)},
+                         "failed": __import__("tracker.scene", fromlist=["x"])._SIDX.get("failed", 0),
+                         "busy": __import__("tracker.scene", fromlist=["x"])._SIDX.get("busy"),
+                         "read": __import__("tracker.scene", fromlist=["x"])._SIDX.get("read", 0)},
         "rankings": {"updated_min_ago": round((now - (__import__("tracker.ranks", fromlist=["x"])._R.get("at") or 0)) / 60),
                      **{k: (round((now - v) / 60) if k in ("started", "done", "failed") and v else v)
                         for k, v in __import__("tracker.ranks", fromlist=["x"]).STATUS.items()}},
