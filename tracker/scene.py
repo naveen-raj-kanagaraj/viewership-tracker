@@ -5045,6 +5045,17 @@ def _first_ts(c, tbl, w, a, now):
     return v
 
 
+def _regday_ok() -> bool:
+    """sc_reg_day is filled: the flag, or the stored marker (8 Dec: after a restart the flag waited minutes behind the
+    startup chain, and the games list scanned 30 days of raw readings: 74 s)."""
+    if _REGDAY_OK.get(store.DB_PATH):
+        return True
+    if store.kv_get("reg_day_v1"):
+        _REGDAY_OK[store.DB_PATH] = True
+        return True
+    return False
+
+
 def backfill_reg_day():
     """Once: each day's peak per category from the per-scan totals already stored (sc_reg_day is then kept up by
     every scan). Runs in the background at start; until it finishes the category page reads the raw totals."""
@@ -5137,7 +5148,7 @@ def categories(region: str = "global", limit: int = 60, rng: str = "1m", only: s
                              (now - 86400 - 900, now - 86400 + 900, *a, *names)).fetchall())
         h48 = [] if lite else c.execute(f"SELECT game, CAST(ts/3600 AS INT) h, MAX(viewers) FROM {tbl} WHERE ts>=?{w} "
                                         f"AND game IN ({q}) GROUP BY game, h", (now - 48 * 3600, *a, *names)).fetchall()
-        if n == -1 or not _REGDAY_OK.get(store.DB_PATH):
+        if n == -1 or not _regday_ok():
             d = c.execute(f"SELECT game, CAST((ts-?)/? AS INT) dd, MAX(viewers) FROM {tbl} WHERE ts>=?{w} AND game IN ({q}) GROUP BY game, dd",
                           (t30, span, t30, *a, *names)).fetchall()
         else:                                        # from each day's stored peak: 30 rows a game instead of 21,600
