@@ -2081,6 +2081,11 @@ def blocked() -> set:
     return set(store.kv_get("scene_blocked") or []) | set(overrides.get()["block"])   # YouTube channels stayed on boards)
 
 
+def _overrides():
+    from tracker import overrides
+    return overrides
+
+
 def not_india_ids() -> set:
     """The owner's / daily review's 'not Indian' ids: kept out of India's boards even before the stored flag catches
     up (YouTube's self-set country 'India' made Nepal's HORAA channels Indian, 29 Nov)."""
@@ -4809,8 +4814,8 @@ def data(period: str = "today", cat: str = "", region: str = "in", sec: str = ""
         g["hw"] += r["hw"]
         g["peak_stream"] = max(g["peak_stream"], r["peak"])
         g["channels"] += 1
-        if (r["peak"] or 0) < RANK_MIN_PEAK:  # tiny streams count in the totals above, not in the boards
-            continue
+        if (r["peak"] or 0) < RANK_MIN_PEAK or _overrides().stream_kind(r["sid"]):
+            continue                          # tiny streams and 24/7 clocks / loops count in the totals above, not in the boards
         x = ch.setdefault(r["sid"], {"sid": r["sid"], "name": r["name"] or r["sid"], "platform": r["platform"] or "",
                                       "url": r["url"] or "", "logo": _logo({"sid": r["sid"], "logo": r["logo"]}),
                                       "peak": 0, "mins": 0.0, "hw": 0.0, "games": {}, "last_live": r["last_live"]})
@@ -4988,8 +4993,8 @@ def rankings(region="global", metric="hw", period="day", date="", cat="", countr
         for r in rows:
             sid, g = r["sid"], r["game"]
             if sid in blk or (region == "in" and (not r["india"] or sid in ni)) or (game and g != game) \
-                    or (platform in platforms.NAMES and r["platform"] != platform):
-                continue
+                    or (platform in platforms.NAMES and r["platform"] != platform) or _overrides().stream_kind(sid):
+                continue                      # 24/7 clocks and loops: no place in a creator leaderboard (owner, 8 Dec)
             if sec:
                 if g not in secs:
                     secs[g] = section_of(g)

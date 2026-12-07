@@ -66,6 +66,18 @@ def _pfx(region: str) -> str:
     return "/india" if region == "in" else ""
 
 
+STREAM_TYPE = {"loop": "24/7 loop (reruns / playlist / looping songs): hidden from creator rankings by default",
+               "clock": "24/7 clock / countdown / tracker: not a creator, never in creator rankings"}
+
+
+def _stype(sid: str) -> dict:
+    """{'stream_type': ...} for a channel tagged as a 24/7 stream (owner, 8 Dec: 'Ask answers should say when a stream
+    is a 24/7 loop'), else {}."""
+    from tracker import overrides
+    k = overrides.stream_kind(sid or "")
+    return {"stream_type": STREAM_TYPE[k]} if k else {}
+
+
 def ch_page(sid: str, region: str = "global") -> str:
     return f"{SITE}{_pfx(region)}/ch/{sid}"
 
@@ -242,7 +254,7 @@ def resolve(name: str, platform: str = "", about: str = "") -> dict:
         last = max(r[7] or 0, up.get(sid) or 0)
         return {"sid": sid, "name": r[1], "platform": r[4], "logo": r[6] or "", "subs": subs, "subs_text": _compact(subs),
                 "last": last, "seen": _seen(last, sid in live), "hours": x.get("live") or 0, "hours_30d": x.get("live_30d") or 0,
-                "tier": tier, "exact": exact, "india": x.get("country") == "IN",
+                "tier": tier, "exact": exact, "india": x.get("country") == "IN", **_stype(sid),
                 "page": ch_page(sid, "in" if x.get("country") == "IN" else "global")}
 
     def done(how, pick=None, choices=()):
@@ -336,7 +348,7 @@ def find_channel(name: str, platform: str = "", limit: int = 6, about: str = "")
         return {"sid": c["sid"], "name": c["name"], "platform": c["platform"], "country": x.get("country_name") or "",
                 "category": x.get("category") or "", "game": x.get("game") or "", "followers": _num(c["subs"], india),
                 "peak_30d": _num(x.get("peak_30d"), india), "hours_watched_30d": _num(x.get("live_30d"), india),
-                "in_rankings": bool(x), "page": c["page"]}
+                "in_rankings": bool(x), **_stype(c["sid"]), "page": c["page"]}
     if r["pick"]:
         return {"query": r["query"], "matches": [detail(r["pick"])], "how": r["how"], "as_of": as_of(), "note": ""}
     if r["choices"]:
@@ -363,7 +375,7 @@ def live_now(region: str = "global", platform: str = "", game: str = "", limit: 
             "top_games": [{"game": c["game"], **_num(c["viewers"], india)} for c in (d.get("categories") or [])[:6]] if not g else [],
             "streams": [{"rank": i + 1, "name": x.get("name"), "platform": x.get("platform"), **_num(x.get("viewers"), india),
                          "game": x.get("game"), "text_title": _clip(x.get("title")), "tournament": x.get("event"),
-                         "personal_best_now": bool(x.get("pb")), "page": ch_page(x["sid"], region)}
+                         "personal_best_now": bool(x.get("pb")), **_stype(x["sid"]), "page": ch_page(x["sid"], region)}
                         for i, x in enumerate(live[:max(1, min(limit, 25))])],
             "links": [page]}
 
@@ -626,7 +638,7 @@ def channel_stats(sid: str) -> dict:
         if r.get(f"views_{p}") is not None:
             gains[f"views_gained_{p}"] = _num(r.get(f"views_{p}"), india)
     sc = c.get("superchats") or None
-    out = {"as_of": as_of(), "sid": sid, "name": c.get("name"), "platform": c.get("platform"), "country": c.get("country"),
+    out = {"as_of": as_of(), "sid": sid, "name": c.get("name"), "platform": c.get("platform"), "country": c.get("country"), **_stype(sid),
            "category": r.get("category"), "game": c.get("game"), "live_now": _num(c.get("now") or 0, india),
            "last_live": as_of(c["last_live"]) if c.get("last_live") else None, "followers": _num(r.get("size"), india),
            "periods": per, **gains,

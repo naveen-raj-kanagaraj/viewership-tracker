@@ -27,6 +27,7 @@ _O = {"at": 0, "d": None}
 def _norm(d: dict) -> dict:
     low = lambda xs: {str(x).strip().lower() if not str(x).startswith("yt:") else str(x).strip() for x in xs or []}
     return {"india": low(d.get("india")), "not_india": low(d.get("not_india")), "block": low(d.get("block")),
+            "loop": low(d.get("loop")), "clock": low(d.get("clock")),
             "category": {(k if k.startswith("yt:") else k.lower()): v for k, v in (d.get("category") or {}).items() if v}}
 
 
@@ -68,6 +69,59 @@ def blocked_names() -> set:
     if _BN["d"] is not d:
         _BN.update(d=d, v={re.sub(r"[^a-z0-9]", "", s.split(":", 1)[1]) for s in d["block"] if not s.startswith("yt:")})
     return _BN["v"]
+
+
+# 24/7 streams (owner, 8 Dec, option C): 'clock' (clocks, countdowns, trackers: never in creator rankings) and 'loop'
+# (reruns, playlists, looping songs: tagged, hidden from creator rankings unless 'Show 24/7 streams' is on). Both stay
+# in platform / category / total hours. Set in overrides.json or by the owner on /admin/loops (kv 'stream_tags',
+# which wins; 'none' there removes a file tag).
+STREAM_KINDS = ("loop", "clock")
+_ST = {"at": 0, "v": {}}
+
+
+def admin_tags() -> dict:
+    if time.time() - _ST["at"] > 30:
+        try:
+            _ST["v"] = dict(store.kv_get("stream_tags") or {})
+        except Exception:
+            pass
+        _ST["at"] = time.time()
+    return _ST["v"]
+
+
+def _key(sid: str) -> str:
+    return sid if sid.startswith("yt:") else sid.lower()
+
+
+def stream_kind(sid: str):
+    """'clock', 'loop' or None."""
+    k = _key(sid)
+    t = admin_tags().get(k)
+    if t:
+        return t if t in STREAM_KINDS else None
+    d = get()
+    return "clock" if k in d["clock"] else "loop" if k in d["loop"] else None
+
+
+def stream_tags() -> dict:
+    """Every tagged channel: {sid: (kind, 'file' | 'owner')}."""
+    d = get()
+    out = {s: ("clock", "file") for s in d["clock"]}
+    out.update({s: ("loop", "file") for s in d["loop"]})
+    for s, t in admin_tags().items():
+        if t in STREAM_KINDS:
+            out[s] = (t, "owner")
+        else:
+            out.pop(s, None)
+    return out
+
+
+def set_stream_tag(sid: str, kind: str):
+    """The owner's tag ('loop', 'clock', 'none' = not a 24/7 stream, 'dismiss' = not a suggestion again)."""
+    v = dict(store.kv_get("stream_tags") or {})
+    v[_key(sid)] = kind
+    store.kv_set("stream_tags", v)
+    _ST["at"] = 0
 
 
 def category(sid: str) -> str:

@@ -485,6 +485,8 @@ def _compute():
         for scope in ("world", "country", "category", "game"):
             groups = {}
             for r in rows:
+                if overrides.stream_kind(r["sid"]):
+                    continue                  # clocks and 24/7 loops have no place among creators (owner, 8 Dec)
                 if r[m] is None or (m in ("live", "views") and not r[m]) or (m in ("growth", "vday", "v7") and r[m] <= 0) \
                         or (m in RATE_METRICS and (r["size"] or 0) < RATE_MIN_SUBS):
                     continue
@@ -833,7 +835,8 @@ def _world50_build(platform, metric, category, game, gl, by_game) -> dict:
     nb = _blocked_sids(_R["at"])
     with _lock:
         for r in _R["rows"].values():
-            if not (platform == "all" or r["platform"] == platform) or (category and r["category"] != category) or r["sid"] in nb:
+            if not (platform == "all" or r["platform"] == platform) or (category and r["category"] != category) or r["sid"] in nb \
+                    or _hidden(r["sid"], False):
                 continue
             if not by_game and not _streamed(r, metric):
                 continue
@@ -886,8 +889,14 @@ def _creator_keys(at) -> dict:
     return _CK["v"]
 
 
+def _hidden(sid: str, loops: bool) -> bool:
+    """Clocks / countdowns never in creator lists; 24/7 loops only with 'Show 24/7 streams' (owner, 8 Dec)."""
+    k = overrides.stream_kind(sid)
+    return k == "clock" or (k == "loop" and not loops)
+
+
 def top(platform: str = "youtube", metric: str = "size", country: str = "", category: str = "", limit: int = 100, game: str = "",
-        shorts: bool = False) -> dict:
+        shorts: bool = False, loops: bool = False) -> dict:
     """shorts: include Shorts-feed lives (owner, 6 Dec: out of every list by default, with an 'Include Shorts lives' switch;
     always out of the views lists)."""
     from tracker import scene
@@ -916,7 +925,8 @@ def top(platform: str = "youtube", metric: str = "size", country: str = "", cate
                       key=lambda x: x[1])
         at = _R["at"]
     nb = _blocked_sids(at)
-    rows = [r for r in rows if r["sid"] not in nb and not (game and scene.not_in_game(r.get("name"), game, r.get("sid", "")))]
+    rows = [r for r in rows if r["sid"] not in nb and not _hidden(r["sid"], loops)
+            and not (game and scene.not_in_game(r.get("name"), game, r.get("sid", "")))]
     rows.sort(key=lambda r: -r[metric])
     if platform == "all":                     # the same creator on YouTube and Kick: once, with the other as 'also'
         from tracker import ytextra
@@ -932,7 +942,8 @@ def top(platform: str = "youtube", metric: str = "size", country: str = "", cate
         games = []
     return {"platform": platform, "metric": metric, "total": len(rows), "updated": at, "games": games,
             "history_from": _R.get("first_day"),
-            "rows": [{**r, "game": game or r["game"], "rank": i + 1, "now": _now_live(r["sid"])} for i, r in enumerate(rows[:limit])],
+            "rows": [{**r, "game": game or r["game"], "rank": i + 1, "now": _now_live(r["sid"]),
+                      "stream_kind": overrides.stream_kind(r["sid"])} for i, r in enumerate(rows[:limit])],
             "categories": cats, "countries": [{"code": a, "name": b} for a, b in ctrs]}
 
 
@@ -1079,7 +1090,7 @@ def _range_row(r, v, x=None):
 
 
 def top_range(platform: str, base: str, country: str, category: str, d0: str, d1: str, limit: int = 100,
-              game: str = "", shorts: bool = False) -> dict:
+              game: str = "", shorts: bool = False, loops: bool = False) -> dict:
     """The channel rankings for any dates: the same channels as the rankings (same exclusions: viewbots, blocked,
     not streamers), ranked by peak / average viewers / hours watched between d0 and d1. Rows carry peak_range,
     avg_range, live_range; world_rank is the place in the same list worldwide (top 50)."""
@@ -1095,7 +1106,7 @@ def top_range(platform: str, base: str, country: str, category: str, d0: str, d1
         rows = []
         for r in _subset(platform, ctry, at):
             v, xm = vals.get(r["sid"]), mxx.get(r["sid"])
-            if not (v or (xm and base in MONTH_BASES)) or (cat and r["category"] != cat) or r["sid"] in nb \
+            if not (v or (xm and base in MONTH_BASES)) or (cat and r["category"] != cat) or r["sid"] in nb or _hidden(r["sid"], loops) \
                     or ((base in VIEWS_BASES or not shorts) and r.get("shorts_live")):
                 continue
             x = _range_row(r, v, xm)
@@ -1121,7 +1132,8 @@ def top_range(platform: str, base: str, country: str, category: str, d0: str, d1
         games = []
     return {"platform": platform, "metric": metric, "from": d0, "to": d1, "total": len(rows), "updated": at, "month_x": bool(mxx),
             "games": games, "history_from": _R.get("first_day"),
-            "rows": [{**r, "rank": i + 1, "now": _now_live(r["sid"])} for i, r in enumerate(rows[:limit])],
+            "rows": [{**r, "rank": i + 1, "now": _now_live(r["sid"]), "stream_kind": overrides.stream_kind(r["sid"])}
+                     for i, r in enumerate(rows[:limit])],
             "categories": cats, "countries": [{"code": a, "name": b} for a, b in ctrs]}
 
 

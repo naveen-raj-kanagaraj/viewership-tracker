@@ -56,7 +56,7 @@ def page(tab: str, title: str, body: str, me: dict = None, key: str = "") -> str
     q = f"?key={E(key)}" if key else ""
     tabs = [("overview", "Overview", "/admin"), ("people", "People", "/admin/people"), ("trackers", "Trackers", "/admin/trackers"),
             ("traffic", "Traffic", "/admin/visitors"), ("health", "Health", "/admin/health"), ("pmgc", "PMGC Predict", "/admin/pmgc"), ("predict", "BMIC Predict", "/admin/predict"),
-            ("requests", "Requests", "/admin/requests"), ("ask", "Ask", "/admin/ask")]
+            ("requests", "Requests", "/admin/requests"), ("ask", "Ask", "/admin/ask"), ("loops", "24/7", "/admin/loops")]
     nav = "".join(f'<a href="{u}{q}" class="{"on" if t == tab else ""}">{n}</a>' for t, n, u in tabs)
     who = ""
     if me:
