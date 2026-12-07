@@ -883,7 +883,10 @@ def _creator_keys(at) -> dict:
     return _CK["v"]
 
 
-def top(platform: str = "youtube", metric: str = "size", country: str = "", category: str = "", limit: int = 100, game: str = "") -> dict:
+def top(platform: str = "youtube", metric: str = "size", country: str = "", category: str = "", limit: int = 100, game: str = "",
+        shorts: bool = False) -> dict:
+    """shorts: include Shorts-feed lives (owner, 6 Dec: out of every list by default, with an 'Include Shorts lives' switch;
+    always out of the views lists)."""
     from tracker import scene
     by_game = bool(game) and metric.split("_")[0] in ("peak", "avg", "live")
     gl = game_live(game) if game else {}
@@ -894,10 +897,11 @@ def top(platform: str = "youtube", metric: str = "size", country: str = "", cate
             rows = []
             for r in base:
                 gv = gl.get(r["sid"]) or {}
-                if gv.get(metric) and (not category or r["category"] == category) and plays(r["sid"], game, gv, r, metric.partition("_")[2]):
+                if gv.get(metric) and (not category or r["category"] == category) and not (r.get("shorts_live") and not shorts) \
+                        and plays(r["sid"], game, gv, r, metric.partition("_")[2]):
                     rows.append({**r, **gv})
         else:
-            nov = metric.split("_")[0] in VIEWS_BASES
+            nov = metric.split("_")[0] in VIEWS_BASES or not shorts
             rows = [r for r in base if _keep(r, metric) and _streamed(r, metric) and (not category or r["category"] == category)
                     and not (nov and r.get("shorts_live"))
                     and (not game or r["game"] == game or (r["sid"] in gl and plays(r["sid"], game, gl[r["sid"]], r)))]
@@ -1056,7 +1060,7 @@ def _range_row(r, v, x=None):
 
 
 def top_range(platform: str, base: str, country: str, category: str, d0: str, d1: str, limit: int = 100,
-              game: str = "") -> dict:
+              game: str = "", shorts: bool = False) -> dict:
     """The channel rankings for any dates: the same channels as the rankings (same exclusions: viewbots, blocked,
     not streamers), ranked by peak / average viewers / hours watched between d0 and d1. Rows carry peak_range,
     avg_range, live_range; world_rank is the place in the same list worldwide (top 50)."""
@@ -1073,7 +1077,7 @@ def top_range(platform: str, base: str, country: str, category: str, d0: str, d1
         for r in _subset(platform, ctry, at):
             v, xm = vals.get(r["sid"]), mxx.get(r["sid"])
             if not (v or (xm and base in MONTH_BASES)) or (cat and r["category"] != cat) or r["sid"] in nb \
-                    or (base in VIEWS_BASES and r.get("shorts_live")):
+                    or ((base in VIEWS_BASES or not shorts) and r.get("shorts_live")):
                 continue
             x = _range_row(r, v, xm)
             if not x[metric] or (game and scene.not_in_game(r.get("name"), game, r["sid"])):
