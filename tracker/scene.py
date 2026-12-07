@@ -4903,6 +4903,7 @@ def _search_build():
         if by and not _SIDX.get("ts"):        # nothing built yet: publish this much straight away
             _publish(by, R)
         last, tries, done = 0, 0, True        # 2. every channel ever seen, in short reads
+        _SIDX.update(read=0, started=time.time())
         while True:
             try:
                 with store.reading():
@@ -4920,6 +4921,9 @@ def _search_build():
             if not chunk:
                 break
             tries = 0
+            _SIDX["read"] = _SIDX.get("read", 0) + len(chunk)
+            if not _SIDX.get("ts"):
+                _search_quick()
             for r in chunk:
                 if not r[2]:
                     continue
@@ -4944,9 +4948,23 @@ def _publish(by: dict, R: dict):
     _SIDX.update(rows=rows, games=sorted(set(g for g in games if g) | {g for g, _ in GAMES}), ts=time.time())
 
 
+def _search_quick():
+    """The rankings' channels alone (in memory, no database), while the full index isn't built yet."""
+    from tracker import ranks
+    R = ranks._R.get("rows") or {}
+    if R and not _SIDX.get("ts"):
+        _publish({sid: (sid, x["name"], x["name"].lower(), "", x.get("platform") or sid.split(":")[0], x.get("url"),
+                        x.get("logo") or "", None, x.get("game") or "", "", 1 if x.get("country") in ("IN", "") else 0,
+                        x.get("peak_all") or 0) for sid, x in R.items() if x.get("name")}, R)
+
+
 def search_index_loop():
     while True:
-        _search_build()
+        _search_quick()
+        threading.Thread(target=_search_build, daemon=True, name="search-build").start() if not _SIDX["busy"] else None
+        while _SIDX["busy"] and not _SIDX.get("ts"):
+            time.sleep(5)
+            _search_quick()
         time.sleep(SEARCH_EVERY if _SIDX.get("ts") else 20)   # not built yet: try again soon
 
 
