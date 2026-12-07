@@ -52,7 +52,7 @@ assert cl.get("/api/topch?platform=kick&metric=peak_7d&country=IN&from=2026-1-1&
 # the page offers the dates and passes world ranks to the share cards
 from tracker import rankpage
 h = rankpage.build_html("in")
-assert "Pick dates" in h and 'id="cfrom"' in h and "p.set('from',C.from)" in h and "wr:CH&&C.country?s.world_rank" in h
+assert "Pick dates" in h and 'id="crbtn"' in h and 'id="cal"' in h and "p.set('from',C.from)" in h and "wr:CH&&C.country?s.world_rank" in h
 print("RANK DATES OK")
 # every Kick / Twitch channel in India's rankings gets its profile read (followers: the viewbot test)
 c.execute("UPDATE ch_profile SET checked=0 WHERE sid='twitch:aff'"); c.commit()
