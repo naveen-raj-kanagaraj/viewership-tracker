@@ -70,7 +70,7 @@ assert cp["channels"][0]["peak"]["value"] == ranks._R["rows"]["yt:UCmortal"]["pe
 print("CHANNELS OK")
 
 # games, tournaments (page functions stubbed: no scan here)
-scene.categories = lambda region, limit=200, rng="1m": {"updated": 0, "rows": [
+scene.categories = lambda region, limit=200, rng="1m", **kw: {"updated": 0, "rows": [
     {"game": "BGMI", "slug": "bgmi", "viewers": 123456, "streams": 900, "change": 12.5, "peak30": 2000000, "hw30": 5000000}]}
 g = A.game_stats("bgmi", "in")
 assert g["viewers_now"]["display"] == "1,23,456" and g["peak_in_range"]["value"] == 2000000 and g["links"][0].endswith("/india/c/bgmi")
@@ -132,7 +132,7 @@ assert A.rankings("hours", country="IN")["list"]["platform"] == "all"         # 
 hs = A.rankings("hours_streamed", "7d", country="IN")
 assert hs["top"][0]["name"] == "rachitroo_1" and hs["top"][0]["display"].endswith(" h live"), hs   # 240 min a day
 assert "begin on" in A.site_info("coverage")["text"] and "viewbot" in A.site_info("flags")["text"].lower()
-scene.categories = lambda region, limit=200, rng="1m": {"updated": 0, "rows": [
+scene.categories = lambda region, limit=200, rng="1m", **kw: {"updated": 0, "rows": [
     {"game": "BGMI", "slug": "bgmi", "viewers": 1000, "hw30": 500000, "peak30": 90000},
     {"game": "GTA 6", "slug": "gta-6", "viewers": 9000, "hw30": 800000, "peak30": 50000}]}
 gr = A.game_rankings("hours", "7d", "in")

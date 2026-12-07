@@ -81,9 +81,19 @@ def boom(body, on_text):
     raise RuntimeError("api 529: overloaded")
 r = ask.ask("q err", "global", [], u, emit, boom)
 assert r["error"] == ask.MSG_ERROR and ask.state(u)["left"] == 4
-for i in range(4):
+# the box gave up after 30 s ("taking longer than usual"): the answer that comes later isn't counted, but is kept for
+# a retry (owner, 8 Dec)
+import threading
+u["abandoned"] = threading.Event(); u["abandoned"].set()
+r = ask.ask("slow one", "global", [], u, emit, model_says(("text", "ANSWER: late. As of 10:00 IST.")))
+assert r["counted"] is False and ask.state(u)["left"] == 4, r
+u.pop("abandoned")
+r = ask.ask("slow one", "global", [], u, emit, boom)               # the retry: from the cache, counted
+assert r["counted"] and r["text"].startswith("late") and ask.state(u)["left"] == 3, r
+assert ask.timeout_page("rankings", "in") == ("/india/rankings", "Rankings") and ask.timeout_page("", "global")[0] == "/global"
+for i in range(3):
     r = ask.ask(f"question {i}", "global", [], u, emit, model_says(("text", f"ANSWER: answer {i}. As of 10:00 IST.")))
-    assert r["counted"] and r["left"] == 3 - i, r
+    assert r["counted"] and r["left"] == 2 - i, r
 r = ask.ask("fifth", "global", [], u, emit, model_says(("text", "ANSWER: no")))
 assert r["locked"]["message"] == ask.MSG_USED and "mail2lge@gmail.com" in r["locked"]["message"]
 print("ACCOUNT LIMIT OK")

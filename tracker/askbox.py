@@ -78,6 +78,7 @@ async function ask(q,pick){q=(q||'').trim();if(!q||busy)return;if(!pick)lastQ=q;
     else if(ev==='delta'){t+=d;render(t,false)}else if(ev==='reset'){t='';render(t,false)}else if(ev==='done')done=d}}
   if(!done)done={error:'Ask couldn\'t answer right now. Try again in a minute.'};
   if(done.locked){ans.classList.remove('on');lock(done.locked);left(done.left)}
+  else if(done.timeout){ans.innerHTML=esc(done.error)+(done.url?`<div class="askl"><a href="${esc(done.url)}">${esc(done.label||'Open the page')} &rarr;</a></div>`:'');left(S&&S.left)}
   else if(done.error){ans.innerHTML=esc(done.error);left(S&&S.left)}
   else{render(done.text||t,true);left(done.left);
    if(done.choices&&done.choices.length){choices(done);hist=[];inp.placeholder=inp.dataset.ph;busy=false;go.disabled=false;return}

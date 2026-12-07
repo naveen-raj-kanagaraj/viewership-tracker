@@ -47,6 +47,16 @@ MSG_USED = f"You've used all your free questions. For more access, email us at {
 MSG_REST = "Ask is resting until next month"
 MSG_SLOW = "Too many questions from here in a minute. Try again shortly."
 MSG_ERROR = "Ask couldn't answer right now. Try again in a minute. This didn't use a question."
+MSG_TIMEOUT = "This is taking longer than usual. Try again, or open the page below. This didn't use a question."
+ASK_TIMEOUT = 30          # seconds with no reply text before the box gives up (owner, 8 Dec)
+
+
+def timeout_page(tool: str, region: str) -> tuple:
+    """(url, label) of the site page that has what the slow question was after, from the last lookup it started."""
+    p = "/india" if region == "in" else ""
+    return {"rankings": (f"{p}/rankings", "Rankings"), "rising": (f"{p}/rankings", "Rankings"),
+            "game_stats": (f"{p}/categories", "Games"), "game_rankings": (f"{p}/categories", "Games"),
+            "compare": ("/compare", "Compare channels")}.get(tool, (p or "/global", "Live now"))
 DB_PATH = os.getenv("ASK_DB") or os.path.join(os.path.dirname(os.path.abspath(store.DB_PATH)), "ask.db")
 SWITCH = events.LIVE_DIR / "ask.json"
 
@@ -498,11 +508,13 @@ def _ask(q: str, region: str, history: list, who: dict, emit, call=None, pick: d
             if len(_CACHE) > 2000:
                 _CACHE.clear()
         _add_spend(res["usd"])
-    counted = res["kind"] == "ANSWER" and not who.get("admin")
+    gave_up = bool(who.get("abandoned") and who["abandoned"].is_set())    # the box already said "taking longer"
+    counted = res["kind"] == "ANSWER" and not who.get("admin") and not gave_up
     if counted:
         _count(who["ids"])
     u = res.get("usage") or {}
-    _log(who=who["uid"], region=region, q=q[:300], kind=res["kind"].lower() + (" (cached)" if cached else ""),
+    _log(who=who["uid"], region=region, q=q[:300], kind=res["kind"].lower() + (" (cached)" if cached else "")
+         + (" (timed out)" if gave_up else ""),
          answer=res["text"][:3000], tools=json.dumps(res.get("tools") or [], default=str)[:4000], ms=res.get("ms", 0),
          tok_in=u.get("input_tokens", 0), tok_cw=u.get("cache_creation_input_tokens", 0),
          tok_cr=u.get("cache_read_input_tokens", 0), tok_out=u.get("output_tokens", 0), usd=0.0 if cached else res["usd"],
