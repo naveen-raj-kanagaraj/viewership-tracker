@@ -5019,8 +5019,10 @@ def _game_hw(c, region: str, d0: str, today: str) -> dict:
     (a refile clears them), today and yesterday for 2 minutes. Was one 30-day SUM over sc_daily on every call: 20 s
     for a game question in Ask (8 Dec)."""
     yday = (date.fromisoformat(today) - timedelta(days=1)).strftime("%Y-%m-%d")
-    q = "SELECT d.game, SUM(d.hw) FROM sc_daily d" + (" JOIN sc_channels c ON c.sid=d.sid AND COALESCE(c.india,0)=1"
-                                                     if region == "in" else "") + " WHERE d.day=? GROUP BY d.game"
+    # by the day key: left to itself, GROUP BY game walked the (game, day) index through the whole table (8 Dec: the
+    # first build never finished)
+    q = "SELECT d.game, SUM(d.hw) FROM sc_daily d INDEXED BY sqlite_autoindex_sc_daily_1" + (
+        " JOIN sc_channels c ON c.sid=d.sid AND COALESCE(c.india,0)=1" if region == "in" else "") + " WHERE d.day=? GROUP BY d.game"
     out, now = {}, time.time()
     dd = date.fromisoformat(d0)
     while True:
@@ -5029,7 +5031,9 @@ def _game_hw(c, region: str, d0: str, today: str) -> dict:
             break
         e = _GDAY.get((region, dy))
         if not e or now - e[0] > (120 if dy >= yday else 6 * 3600):
+            t1 = time.time()
             e = (now, {g: h or 0 for g, h in c.execute(q, (dy,)).fetchall()})
+            GAME_HW_STATUS["last_day_s"] = round(time.time() - t1, 2)
             with _GDAY_LOCK:
                 _GDAY[(region, dy)] = e
         for g, h in e[1].items():
@@ -5273,6 +5277,7 @@ def game_hw_loop():
     time.sleep(90)
     while True:
         t0 = time.time()
+        GAME_HW_STATUS.update(started=t0)
         try:
             today = datetime.now(events.REPORT_TZ).date()
             d0 = (today - timedelta(days=31)).strftime("%Y-%m-%d")
