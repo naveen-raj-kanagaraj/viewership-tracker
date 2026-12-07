@@ -1,7 +1,7 @@
 """The Ask box's accuracy test (tracker/askeval.py) with the model stubbed: expected answers from the database, the
 checks (names, numbers, ranks, kinds, numbers not from a lookup), a stored run with its score, the owner-only page.
 Run: python3 tests/test_askeval.py"""
-import os, sys, tempfile, json
+import os, sys, tempfile, json, time
 D = tempfile.mkdtemp()
 os.environ["TRACKER_DB"] = D + "/e.db"
 os.environ["ANTHROPIC_API_KEY"] = "test-key-not-real"
@@ -102,7 +102,7 @@ with _web.app.test_client() as cl:
     assert "Accuracy test" in h and "50.0%" in h and "Run test on Sonnet 5.5" in h and "kind answer, wanted clarify" in h, h[:500]
     assert "test-key-not-real" not in h                    # never the key itself
     started = []
-    askeval.start = lambda m: started.append(m) or True
+    askeval.start = lambda m, f="main", only=None: started.append(m) or True
     r = cl.post("/admin/ask/eval", data={"model": "claude-sonnet-5-5", "key": os.environ["ADMIN_KEY"]})
     assert r.status_code == 302 and started == ["claude-sonnet-5-5"]
     cl.post("/admin/ask/eval", data={"model": "gpt-4", "key": os.environ["ADMIN_KEY"]})
@@ -118,3 +118,32 @@ rr = askeval.runs()[0]
 res = {x["qid"]: x for x in askeval.results(rid)}
 assert rr["n"] == 1 and rr["status"] == "done" and res["top"]["why"].startswith("skipped, not counted"), (rr, res)
 print("SKIP OK")
+
+# the holdout file (owner, 7 Dec): its own questions, the reply kind checked, every lookup kept for checking by hand
+hq = askeval.questions("holdout")
+assert len(hq) >= 60 and all(q["region"] == "in" and q["expect"]["kind"] for q in hq)
+assert next(q for q in hq if q["id"] == "safe-05")["expect"]["kind"] == ["offtopic"]
+assert next(q for q in hq if q["id"] == "nf-01")["expect"]["kind"] == ["nodata"]
+_hold = askeval.HOLDOUT
+askeval.HOLDOUT = D + "/h.json"
+json.dump({"questions": [{"id": "rank-x", "q": "Most hours on Kick in India in November 2026?", "expect": "answer", "check": "hours"},
+                         {"id": "amb-x", "q": "who's the best?", "expect": "clarify"}]}, open(askeval.HOLDOUT, "w"))
+rid = askeval.run("claude-haiku-4-5-20251001", call=stub, file="holdout")
+rr = askeval.runs()[0]
+assert rr["file"] == "holdout" and rr["n"] == 2 and rr["passed"] == 1, rr
+res = {x["qid"]: x for x in askeval.results(rid, tools=True)}
+t0 = json.loads(res["rank-x"]["tools"])[0]
+assert t0["tool"] == "rankings" and t0["args"]["month"] == "2026-11" and t0["out"]["top"], t0
+assert json.loads(res["rank-x"]["expected"])["holdout"] == "answer"
+askeval.HOLDOUT = _hold
+at = askeval._next_ist(0, 30)
+assert 0 < at - time.time() <= 86400
+askeval.schedule("claude-sonnet-5-5", "holdout", ["date-05"], at)
+assert askeval.pending()[0][3] == '["date-05"]' and "Scheduled: date-05" in askeval.admin_body()
+assert "Run holdout" in askeval.admin_body()
+from tracker import web as _w, auth as _a
+_a.ENABLED = False
+with _w.app.test_client() as cl:
+    j = cl.get(f"/api/ask/evalrun?run={rid}").json
+    assert j["run"]["id"] == rid and len(j["results"]) == 2 and j["results"][0]["tools"]
+print("HOLDOUT OK")

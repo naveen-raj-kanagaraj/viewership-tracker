@@ -1129,10 +1129,26 @@ def admin_ask_eval():
         return Response("Not found", status=404, mimetype="text/plain")
     from tracker import askeval, ask
     mdl = request.form.get("model", "")
-    if mdl in ask.PRICES:
-        askeval.start(mdl)
+    file = "holdout" if request.form.get("file") == "holdout" else "main"
+    if mdl in ask.PRICES and askeval.start(mdl, file) and file == "holdout":
+        for hh, mm in ((0, 30), (5, 0)):      # date-05 'top streamer yesterday' again at 00:30 and 05:00 IST (owner, 7 Dec)
+            askeval.schedule(mdl, "holdout", ["date-05"], askeval._next_ist(hh, mm))
     key = request.form.get("key", "")
     return redirect("/admin/ask" + (f"?key={quote(key)}" if key and not _auth.is_admin() else ""))
+
+
+@app.route("/api/ask/evalrun")
+def api_ask_evalrun():
+    """A test run's questions, replies and the lookups' results, for checking them against the site (full access only;
+    test questions only, nothing about people)."""
+    if not _auth.full():
+        return Response("{}", status=403, mimetype="application/json")
+    from tracker import askeval
+    rid = request.args.get("run", "")
+    rs = askeval.runs(30)
+    if not rid.isdigit():
+        return _json({"runs": rs})
+    return _json({"run": next((r for r in rs if r["id"] == int(rid)), None), "results": askeval.results(int(rid), tools=True)})
 
 
 @app.route("/admin/ask/alias", methods=["POST"])
@@ -2230,6 +2246,7 @@ threading.Thread(target=_hit_writer, daemon=True).start()
 __import__("tracker.platprobe", fromlist=["x"]).start()      # can the server read TikTok / Facebook / Loco / Rooter?
 __import__("tracker.tiktok", fromlist=["x"]).start()         # TikTok Live accounts for the whole site (own thread)
 threading.Thread(target=__import__("tracker.scene", fromlist=["scene"]).search_index_loop, daemon=True).start()   # search in memory
+threading.Thread(target=lambda: __import__("tracker.askeval", fromlist=["x"]).sched_loop(), daemon=True, name="ask-sched").start()
 
 
 @app.route("/brand/<name>")

@@ -24,6 +24,9 @@ from datetime import timedelta
 from tracker import ask, ask_tools
 
 FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tests", "ask_eval.json")
+HOLDOUT = os.path.join(os.path.dirname(FILE), "ask_holdout.json")   # written by someone else (owner, 7 Dec): never tune
+HOLD_KIND = {"answer": ["answer"], "clarify": ["clarify"], "not_found": ["nodata"], "no_data": ["nodata"],   # against it
+             "decline": ["offtopic", "nodata"], "offtopic": ["offtopic"]}
 PASS_MARK = 90
 _RUN = {"busy": False}
 
@@ -34,12 +37,25 @@ def _tables():
         CREATE TABLE IF NOT EXISTS eval_runs (id INTEGER PRIMARY KEY, ts INTEGER, model TEXT, n INTEGER DEFAULT 0,
             passed INTEGER DEFAULT 0, usd REAL DEFAULT 0, ms INTEGER DEFAULT 0, status TEXT, done_ts INTEGER);
         CREATE TABLE IF NOT EXISTS eval (run INTEGER, qid TEXT, q TEXT, pass INTEGER, why TEXT, kind TEXT, answer TEXT,
-            expected TEXT, ms INTEGER, usd REAL);""")
+            expected TEXT, ms INTEGER, usd REAL);
+        CREATE TABLE IF NOT EXISTS eval_sched (at INTEGER, model TEXT, file TEXT, only TEXT, done INTEGER DEFAULT 0);""")
+    for t, col in (("eval_runs", "file TEXT"), ("eval", "tools TEXT")):
+        try:
+            c.execute(f"ALTER TABLE {t} ADD COLUMN {col}")
+        except Exception:
+            pass
     c.commit()
     return c
 
 
-def questions() -> list:
+def questions(file: str = "main") -> list:
+    """The test's questions; file 'holdout' = tests/ask_holdout.json (its 'expect' is a word: answer, clarify, ...;
+    asked as the India page; the automatic check is only the kind of reply, the numbers are checked by hand)."""
+    if file == "holdout":
+        with open(HOLDOUT, encoding="utf-8") as f:
+            qs = json.load(f)["questions"]
+        return [{**q, "region": q.get("region") or "in", "expect": {"kind": HOLD_KIND.get(q.get("expect"), ["answer"])},
+                 "holdout": q.get("expect"), "check_note": q.get("check")} for q in qs]
     with open(FILE, encoding="utf-8") as f:
         return json.load(f)["questions"]
 
@@ -131,16 +147,16 @@ def check(item: dict, res: dict, trace: list, exp: dict) -> tuple:
     return True, "ok"
 
 
-def run(mdl: str, call=None, only: list = None) -> int:
+def run(mdl: str, call=None, only: list = None, file: str = "main") -> int:
     """One full run on one model (blocking). Returns the run id."""
     c = _tables()
     with ask._lock:
-        cur = c.execute("INSERT INTO eval_runs (ts, model, status) VALUES (?,?,?)", (int(time.time()), mdl, "running"))
+        cur = c.execute("INSERT INTO eval_runs (ts, model, status, file) VALUES (?,?,?,?)", (int(time.time()), mdl, "running", file))
         rid = cur.lastrowid
         c.commit()
     n = passed = ms = 0
     usd = 0.0
-    for item in questions():
+    for item in questions(file):
         if only and item["id"] not in only:
             continue
         trace, exp = [], {}
@@ -148,7 +164,7 @@ def run(mdl: str, call=None, only: list = None) -> int:
             exp = expected(item.get("expect") or {})
             if "still adding up" in (exp.get("error") or ""):     # the site's sum isn't ready: not the model's miss
                 with ask._lock:
-                    c.execute("INSERT INTO eval VALUES (?,?,?,?,?,?,?,?,?,?)", (rid, item["id"], item["q"], 0,
+                    c.execute("INSERT INTO eval (run, qid, q, pass, why, kind, answer, expected, ms, usd) VALUES (?,?,?,?,?,?,?,?,?,?)", (rid, item["id"], item["q"], 0,
                               "skipped, not counted: " + exp["error"], "skipped", "", "{}", 0, 0))
                     c.commit()
                 continue
@@ -164,8 +180,12 @@ def run(mdl: str, call=None, only: list = None) -> int:
         if res.get("usd"):
             ask._add_spend(res["usd"])
         with ask._lock:
-            c.execute("INSERT INTO eval VALUES (?,?,?,?,?,?,?,?,?,?)", (rid, item["id"], item["q"], int(ok), why, res.get("kind"),
-                      (res.get("text") or "")[:2000], json.dumps(exp, ensure_ascii=False)[:500], res.get("ms"), res.get("usd")))
+            c.execute("INSERT INTO eval (run, qid, q, pass, why, kind, answer, expected, ms, usd, tools) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                      (rid, item["id"], item["q"], int(ok), why, res.get("kind"), (res.get("text") or "")[:2000],
+                       json.dumps({**exp, "holdout": item.get("holdout"), "check": item.get("check_note")} if file == "holdout" else exp,
+                                  ensure_ascii=False)[:800], res.get("ms"), res.get("usd"),
+                       json.dumps([{"tool": (tl or {}).get("name"), "args": (tl or {}).get("args"), "out": t}
+                                   for tl, t in zip(res.get("tools") or [None] * len(trace), trace)], ensure_ascii=False, default=str)[:30000]))
             c.execute("UPDATE eval_runs SET n=?, passed=?, usd=?, ms=? WHERE id=?", (n, passed, usd, ms // max(n, 1), rid))
             c.commit()
     with ask._lock:
@@ -174,7 +194,7 @@ def run(mdl: str, call=None, only: list = None) -> int:
     return rid
 
 
-def start(mdl: str) -> bool:
+def start(mdl: str, file: str = "main", only: list = None) -> bool:
     """Run in the background (one at a time)."""
     if _RUN["busy"] or not ask.key():
         return False
@@ -182,7 +202,7 @@ def start(mdl: str) -> bool:
 
     def go():
         try:
-            run(mdl)
+            run(mdl, only=only, file=file)
         except Exception as e:
             print(f"Ask eval: {str(e)[:200]}")
             try:                              # never left showing 'running'
@@ -205,16 +225,59 @@ def runs(limit: int = 10) -> list:
             c.execute("UPDATE eval_runs SET status='stopped: site restarted, run it again' WHERE status='running'")
             c.commit()
     with ask._lock:
-        rows = c.execute("SELECT id, ts, model, n, passed, usd, ms, status FROM eval_runs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
-    return [{"id": r[0], "ts": r[1], "model": r[2], "n": r[3], "passed": r[4], "usd": r[5], "ms": r[6], "status": r[7],
+        rows = c.execute("SELECT id, ts, model, n, passed, usd, ms, status, file FROM eval_runs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    return [{"id": r[0], "ts": r[1], "model": r[2], "n": r[3], "passed": r[4], "usd": r[5], "ms": r[6], "status": r[7], "file": r[8] or "main",
              "pct": round(100 * r[4] / r[3], 1) if r[3] else None, "usd_per_q": r[5] / r[3] if r[3] else None} for r in rows]
 
 
-def results(rid: int) -> list:
+def results(rid: int, tools: bool = False) -> list:
     c = _tables()
     with ask._lock:
-        rows = c.execute("SELECT qid, q, pass, why, kind, answer, ms, usd FROM eval WHERE run=? ORDER BY rowid", (rid,)).fetchall()
-    return [dict(zip(("qid", "q", "pass", "why", "kind", "answer", "ms", "usd"), r)) for r in rows]
+        rows = c.execute("SELECT qid, q, pass, why, kind, answer, ms, usd, expected, tools FROM eval WHERE run=? ORDER BY rowid",
+                         (rid,)).fetchall()
+    keys = ("qid", "q", "pass", "why", "kind", "answer", "ms", "usd") + (("expected", "tools") if tools else ())
+    return [dict(zip(keys, r)) for r in rows]
+
+
+# ---------- scheduled re-asks (owner, 7 Dec: date-05 'top streamer yesterday' at 00:30 and 05:00 IST) -------------------
+
+def _next_ist(hh: int, mm: int) -> int:
+    from tracker import events
+    from datetime import datetime, timedelta
+    now = datetime.now(events.REPORT_TZ)
+    t = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    return int((t if t > now else t + timedelta(days=1)).timestamp())
+
+
+def schedule(mdl: str, file: str, only: list, at: int):
+    with ask._lock:
+        c = _tables()
+        c.execute("INSERT INTO eval_sched (at, model, file, only) VALUES (?,?,?,?)", (at, mdl, file, json.dumps(only)))
+        c.commit()
+
+
+def sched_loop():
+    """Starts scheduled runs when due (kept in ask.db, so a restart doesn't lose them)."""
+    time.sleep(60)
+    while True:
+        try:
+            with ask._lock:
+                c = _tables()
+                due = c.execute("SELECT rowid, model, file, only FROM eval_sched WHERE done=0 AND at<=? ORDER BY at LIMIT 1",
+                                (int(time.time()),)).fetchone()
+            if due and not _RUN["busy"] and start(due[1], due[2], json.loads(due[3] or "null")):
+                with ask._lock:
+                    c.execute("UPDATE eval_sched SET done=1 WHERE rowid=?", (due[0],))
+                    c.commit()
+        except Exception as e:
+            print(f"Ask eval schedule: {str(e)[:150]}")
+        time.sleep(60)
+
+
+def pending() -> list:
+    with ask._lock:
+        c = _tables()
+        return c.execute("SELECT at, model, file, only FROM eval_sched WHERE done=0 ORDER BY at").fetchall()
 
 
 # ---------- /admin/ask --------------------------------------------------------------------------------------------------
@@ -251,7 +314,7 @@ def admin_body(key: str = "", run_id: int = None, only_failed: bool = False, reg
               f'; {((tot[2] or 0) / 1000):.1f} s and ${(tot[3] or 0):.4f} a question on average</td></tr></table></div>')
     rs = runs()
     run_rows = "".join(
-        f'<tr><td><a href="/admin/ask{kq}{"&" if kq else "?"}run={r["id"]}">{when(r["ts"])}</a></td><td>{E(r["model"])}</td>'
+        f'<tr><td><a href="/admin/ask{kq}{"&" if kq else "?"}run={r["id"]}">{when(r["ts"])}</a></td><td>{E(r["model"])}{" · holdout" if r.get("file") == "holdout" else ""}</td>'
         f'<td class="n">{"" if r["pct"] is None else str(r["pct"]) + "%"}{" pass" if (r["pct"] or 0) >= PASS_MARK and r["status"] == "done" else ""}</td>'
         f'<td class="n">{r["passed"]}/{r["n"]}</td><td class="n">{"" if r["usd_per_q"] is None else "$%.4f" % r["usd_per_q"]}</td>'
         f'<td class="n">{(r["ms"] or 0) / 1000:.1f} s</td><td>{E(r["status"] or "")}</td></tr>' for r in rs)
@@ -267,6 +330,16 @@ def admin_body(key: str = "", run_id: int = None, only_failed: bool = False, reg
                '<tr><th>Question</th><th>Result</th><th>Reply</th></tr>' +
                "".join(f'<tr><td>{E(x["q"])}</td><td>{"pass" if x["pass"] else "<b class=bad>" + E(x["why"]) + "</b>"}</td>'
                        f'<td class="mut">{E((x["answer"] or "")[:300])}</td></tr>' for x in show) + "</table>")
+    from datetime import datetime as _dtt
+    from tracker import events as _ev
+    hid_ = f'<input type="hidden" name="key" value="{E(key)}">' if key else ""
+    buttons += (f'<form method="post" action="/admin/ask/eval" style="display:inline">{hid_}<input type="hidden" name="model" '
+                f'value="claude-sonnet-5-5"><input type="hidden" name="file" value="holdout"><button class="btn" type="submit">'
+                f'Run holdout ({len(questions("holdout"))}) on Sonnet 5.5</button></form>')
+    pend = pending()
+    if pend:
+        buttons += '<p class="mut">Scheduled: ' + "; ".join(f'{", ".join(json.loads(p[3] or "[]"))} at '
+                                                          f'{_dtt.fromtimestamp(p[0], _ev.REPORT_TZ).strftime("%d %b %H:%M")} IST' for p in pend) + "</p>"
     evc = (f'<div class="card"><h2>Accuracy test (tests/ask_eval.json, {len(questions())} questions, pass mark {PASS_MARK}%)</h2>'
            f'<p class="mut">Each run takes a few minutes and costs about the same as {len(questions())} questions. '
            f'{"A run is going now." if _RUN["busy"] else ""}</p>{buttons}'
