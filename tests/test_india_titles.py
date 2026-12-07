@@ -68,6 +68,19 @@ scene._TREV["at"] = 0
 r = scene.title_only_india()
 assert [e["sid"] for e in r["dropped_one_sign"]] == ["yt:UCone"] and r["dropped_one_sign"][0]["why"].startswith("held"), r
 
+# sorting the held channels: another language -> likely not; an Indian script in a past title -> likely Indian
+c.executemany("INSERT INTO sc_channels (sid, platform, name, title, india, country) VALUES (?,?,?,?,?,?)",
+              [("yt:UCvn", "youtube", "TUI TÊN TAIKONN", "🔴 [LIVE] Truc tiep tai Tho Nhi Ky hom nay", 1, None),
+               ("yt:UCsl", "youtube", "Top Secret Sports", "India Squad For Sri Lanka Series LIVE 3 ODI और भारत की टीम", 1, None),
+               ("yt:UCpast", "youtube", "Past", "Free Fire live", 1, None)])
+c.execute("INSERT INTO yt_videos (vid, sid, ts, title) VALUES ('p1', 'yt:UCpast', 1, 'फ्री फायर लाइव आज')")
+c.commit()
+store.kv_set("india_title_hold", ["yt:UCone", "yt:UCflipped", "yt:UCvn", "yt:UCsl", "yt:UCpast"]); scene._HOLD["at"] = 0
+r = scene.title_hold_sort()
+assert [e["sid"] for e in r["likely_not"]] == ["yt:UCvn"], r["likely_not"]
+assert {e["sid"] for e in r["likely_indian_top"]} == {"yt:UCsl", "yt:UCpast"}, r["likely_indian_top"]
+assert {e["sid"] for e in r["unsure_top"]} == {"yt:UCone", "yt:UCflipped"}, r["unsure_top"]
+
 # games' day totals: same as one SUM over the range, India and worldwide
 day = lambda n: (T - timedelta(days=n)).strftime("%Y-%m-%d")
 c.executemany("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", [(day(n), s, g, 100, 0, 60, h) for n in range(5)

@@ -1157,7 +1157,13 @@ def api_india_titles():
     """Channels counted as Indian only from their titles, for review (full access only)."""
     if not _auth.full():
         return Response("{}", status=403, mimetype="application/json")
-    return _json(__import__("tracker.scene", fromlist=["x"]).title_only_india())
+    sc_ = __import__("tracker.scene", fromlist=["x"])
+    if request.args.get("sort"):
+        return _json(sc_.title_hold_sort())
+    if request.args.get("window"):
+        a, b = (request.args.get("window") + ",").split(",")[:2]
+        return _json(sc_.india_window(int(a) if a.isdigit() else 0, int(b) if b.isdigit() else int(time.time())))
+    return _json(sc_.title_only_india())
 
 
 @app.route("/api/refile/log")
