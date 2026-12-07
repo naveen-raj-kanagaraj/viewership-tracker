@@ -594,6 +594,96 @@ def title_hold_snapshot(since: float) -> int:
     return len(hold)
 
 
+_FOREIGN_LATIN = re.compile(r"[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹąćęłńśźżğış]")   # matched lowercased
+_FOREIGN_WORDS = set("""kabar buruk sosok yang dengan bareng sampai seru banget kalian untuk hari ini dari
+truc tiep khong cua nhung voi choi nguoi hom nay
+ang mga naman tayo laro
+canli yayin oyun bugun
+komentarz""".split())
+
+
+def _title_foreign(t: str) -> bool:
+    """A title from another country: foreign_sign, letters only other languages use (Vietnamese, Polish, Turkish), or
+    2+ words of Indonesian / Vietnamese / Filipino / Turkish."""
+    if foreign_sign(t):
+        return True
+    if len(_FOREIGN_LATIN.findall((t or "").lower())) >= 2:
+        return True
+    return len(set(re.findall(r"[a-z]+", (t or "").lower())) & _FOREIGN_WORDS) >= 2
+
+
+def title_hold_sort(limit_unsure: int = 50) -> dict:
+    """The held channels (title_hold) sorted from all their titles (the stored one and up to 30 past broadcasts):
+    likely not Indian (another language / country, nothing that only India has), likely Indian (an Indian script,
+    a regional language, an India-only term, Indian chat, or India signs in 2+ titles), unsure (the rest, biggest
+    first). Owner, 8 Dec: 'sort the 932 ... show me the likely-not list, then drop those'."""
+    from tracker import ranks, langsig
+    R = ranks._R.get("rows") or {}
+    hold = sorted(title_hold())
+    if not hold:
+        return {"likely_not": [], "likely_indian_n": 0, "unsure_n": 0, "unsure_top": []}
+    with store.reading():
+        c = store.conn()
+        ch = {}
+        for i in range(0, len(hold), 500):
+            part = hold[i:i + 500]
+            for r in c.execute("SELECT sid, platform, name, title, COALESCE(india,0) FROM sc_channels WHERE sid IN (%s)"
+                               % ",".join("?" * len(part)), part):
+                ch[r[0]] = r
+        past = {}
+        if c.execute("SELECT 1 FROM sqlite_master WHERE name='yt_videos'").fetchone():
+            for sid in hold:
+                past[sid] = [t for (t,) in c.execute("SELECT title FROM yt_videos WHERE sid=? ORDER BY ts DESC LIMIT 30", (sid,))]
+    out = {"likely_not": [], "likely_indian": [], "unsure": []}
+    for sid in hold:
+        r = ch.get(sid)
+        if not r:
+            continue
+        _, pf, nm, tt, ind = r
+        titles = [t for t in dict.fromkeys([tt or ""] + past.get(sid, [])) if t]
+        sole = [t for t in titles if any(x.startswith("written in") or SOLE_RX.fullmatch(x.strip("'"))
+                                         for x in title_signals(t, ""))]
+        weak = [t for t in titles if title_signals(t, nm or "")]
+        foreign = [t for t in titles if _title_foreign(t)] + ([nm] if nm and _title_foreign(nm) else [])
+        chat = langsig.yt_verdict(sid) if pf == "youtube" else langsig.verdict(sid)
+        e = {"sid": sid, "name": nm, "platform": pf, "hours_30d": round((R.get(sid) or {}).get("live_30d") or 0),
+             "flag_now": ind, "titles_read": len(titles), "title": (tt or "")[:100], "page": f"/india/ch/{sid}"}
+        if chat is True or sole or (len(weak) >= 2 and not foreign):
+            e["why"] = ("chat is Indian" if chat is True else f"{len(sole)} title(s) with an Indian script / regional "
+                        f"language / India-only term" if sole else f"India signs in {len(weak)} titles")
+            out["likely_indian"].append(e)
+        elif chat is False or (foreign and len(foreign) >= len(weak)):
+            e["why"] = "chat is not Indian" if chat is False else f"another language / country: '{foreign[0][:70]}'"
+            out["likely_not"].append(e)
+        else:
+            e["why"] = f"{len(weak)} title(s) with one weak sign, nothing else"
+            out["unsure"].append(e)
+    for L in out.values():
+        L.sort(key=lambda e: -e["hours_30d"])
+    return {"held": len(hold), "likely_not": out["likely_not"], "likely_indian_n": len(out["likely_indian"]),
+            "likely_indian_top": out["likely_indian"][:30], "unsure_n": len(out["unsure"]),
+            "unsure_top": out["unsure"][:limit_unsure],
+            "unsure_hours_total": sum(e["hours_30d"] for e in out["unsure"]),
+            "unsure_hours_top": sum(e["hours_30d"] for e in out["unsure"][:limit_unsure])}
+
+
+def india_window(t0: int, t1: int) -> dict:
+    """India's total watching each scan between t0 and t1 (sc_cat), and held channels now not flagged Indian: to
+    check the minutes when the stricter title rule was live (8 Dec) left no trace."""
+    with store.reading():
+        c = store.conn()
+        tot = c.execute("SELECT ts, viewers FROM sc_cat WHERE game=? AND ts BETWEEN ? AND ? ORDER BY ts", (ALL, t0, t1)).fetchall()
+    hold = sorted(title_hold())
+    off = []
+    with store.reading():
+        c = store.conn()
+        for i in range(0, len(hold), 500):
+            part = hold[i:i + 500]
+            off += [r[0] for r in c.execute("SELECT sid FROM sc_channels WHERE COALESCE(india,0)=0 AND sid IN (%s)"
+                                            % ",".join("?" * len(part)), part)]
+    return {"totals": tot, "held_not_flagged": off[:200], "held_not_flagged_n": len(off)}
+
+
 _TREV = {"at": 0, "v": None}
 
 
