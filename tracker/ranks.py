@@ -90,38 +90,50 @@ def _tuples(c, sql, args=()):
 SHORTS_RX = re.compile(r"#\s*(yt|youtube)?shorts?\b|#?shorts?\s*(feed|live)\b|#shortfeed|vertical\s*live|\bshorts\s+live", re.I)
 
 
-FEED_PER_HOUR = 0        # a live's views per peak viewer per hour streamed at or above this: Shorts-feed swipes.
-FEED_MIN_VIEWS = 50000   # Off (0) until calibrated on the site's own streams (6 Dec: plain views / peak caught real long
-                         # streams, MortaL 86x over a whole evening; per hour, real streams sit far lower than the
-                         # 40-70 minute Shorts-feed lives)
+FEED_PER_HOUR = 120      # a live's views per peak viewer per hour streamed at or above this: Shorts-feed swipes.
+FEED_MIN_VIEWS = 50000   # Calibrated 6 Dec on 329 Indian channels: real gaming streams 4-23/h (MortaL 21, Snax 6,
+                         # RakaZone 9), Shorts-feed lives 150-380/h (ARCANE 157, PAJI 254, ADITYAISLIVE 272). News
+                         # channels reach 40-200/h from replays, so this test only applies to Gaming channels.
 
 
-def feed_live(title, short, views, peak, mins=None) -> bool:
-    """One YouTube live that ran in the Shorts feed: marked as a Short, tagged so, or far more views per hour than its
-    viewers explain."""
-    if short or SHORTS_RX.search(title or ""):
-        return True
+def feed_tagged(title, short) -> bool:
+    return bool(short or SHORTS_RX.search(title or ""))
+
+
+def feed_ratio(views, peak, mins) -> bool:
     return bool(FEED_PER_HOUR and peak and views and mins and views >= FEED_MIN_VIEWS
                 and views >= FEED_PER_HOUR * peak * max(mins / 60, .5))
 
 
-def _shorts_live(c, now: float) -> set:
+def feed_live(title, short, views, peak, mins=None) -> bool:
+    """One YouTube live that ran in the Shorts feed: marked as a Short, tagged so, or far more views per hour than its
+    viewers explain (that last test only counts for Gaming channels: see FEED_PER_HOUR)."""
+    return feed_tagged(title, short) or feed_ratio(views, peak, mins)
+
+
+def _shorts_live(c, now: float):
     """YouTube channels whose lives in the last 30 days were mostly Shorts-feed ones (2+ of them, half or more); a
-    channel with no recorded live video goes by its last live title."""
+    channel with no recorded live video goes by its last live title. Returns (by tags, by tags or views per hour):
+    the second set counts for Gaming channels only."""
     cut = int(now) - 30 * 86400
     pk = {v: (p, (b - a) / 60 if a and b else None) for v, p, a, b in
           _tuples(c, "SELECT vid, peak, first_ts, last_ts FROM sc_vstreams WHERE first_ts>=?", (cut - 86400,))}
-    n, k = {}, {}
+    n, k, kr = {}, {}, {}
     for vid, sid, title, short, views in _tuples(c, "SELECT vid, sid, title, short, views FROM yt_videos WHERE live=1 AND ts>=?", (cut,)):
         n[sid] = n.get(sid, 0) + 1
         p, m = pk.get(vid) or (None, None)
-        if feed_live(title, short, views, p, m):
+        t = feed_tagged(title, short)
+        if t:
             k[sid] = k.get(sid, 0) + 1
-    out = {sid for sid, m in n.items() if k.get(sid, 0) >= max(2, .5 * m)}
+        if t or feed_ratio(views, p, m):
+            kr[sid] = kr.get(sid, 0) + 1
+    tag = {sid for sid, m in n.items() if k.get(sid, 0) >= max(2, .5 * m)}
+    ratio = {sid for sid, m in n.items() if kr.get(sid, 0) >= max(2, .5 * m)}
     for sid, title in _tuples(c, "SELECT sid, title FROM sc_channels WHERE platform='youtube' AND last_live>=?", (cut,)):
         if sid not in n and SHORTS_RX.search(title or ""):
-            out.add(sid)
-    return out
+            tag.add(sid)
+            ratio.add(sid)
+    return tag, ratio
 
 
 def _rows():
@@ -132,10 +144,10 @@ def _rows():
         c = scene._db()
         ytextra._db()
         try:
-            shorts = _shorts_live(c, time.time())
+            shorts, shorts_g = _shorts_live(c, time.time())
         except Exception as e:
             print(f"Shorts lives: {str(e)[:100]}")
-            shorts = set()
+            shorts, shorts_g = set(), set()
         # One straight read of sc_chstats: each channel's latest reading and its first reading since each period start.
         # (Seven GROUP BY queries each walked the whole (sid, day) index: 2+ minutes apiece on 23 Nov.)
         starts = {p: period_start(p).strftime("%Y-%m-%d") for p in PERIODS if p not in ("24h", "all")}
@@ -375,7 +387,7 @@ def _rows():
                      "country": ct[0] if ct else "", "country_name": ct[2] if ct else "", "category": overrides.category(sid) or cat or "", "game": g,
                      "size": size, "views": views, "vday": vday, "v7": v7, "growth": growth, "live": round(live),
                      "eng": (eng.get(sid) or (None,))[0], "likes": (eng.get(sid) or (None, None))[1],
-                     "medv": (eng.get(sid) or (None, None, None))[2], "shorts_live": sid in shorts})
+                     "medv": (eng.get(sid) or (None, None, None))[2], "shorts_live": sid in shorts or (sid in shorts_g and (overrides.category(sid) or cat) == "Gaming")})
     # the month's other numbers (owner, 1 Dec: "in the month view why is there no views, avg views ..."): views and
     # subscribers / followers gained (the readings at the month's start and end, same checks as the periods), Kick /
     # Twitch past stream views, and the month's posts' engagement, like rate and typical views
