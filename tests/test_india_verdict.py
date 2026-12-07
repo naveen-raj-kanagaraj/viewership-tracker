@@ -26,10 +26,11 @@ YES = [("twitch", "someoneuk", "Playing GTA 6!!!! | 🇬🇧🇮🇳 British Ind
 # One sign in one title isn't enough any more (owner, 8 Dec): these need a second sign, Indian titles on other days,
 # the chat, the bio, BGMI, or a known list
 ONE = [("kick", "someone", "aaj sabko giveaway", ""), ("kick", "tg_delete25", "baat krte h aur tournament khelenge", ""),
-       ("kick", "a", "BGMI live | rush gameplay", ""), ("kick", "b", "आज का स्ट्रीम GTA 6", ""),
-       ("twitch", "c", "Tamil GTA RP night", ""), ("kick", "d", "Hindi stream GTA 6 launch", ""),
-       ("kick", "e", "SoulCity RP | day 4", ""), ("kick", "f", "bhai log aaj GTA 6 khelenge", ""),
-       ("kick", "focusedindian", "chill stream", "focusedindian")]
+       ("kick", "d", "Hindi stream GTA 6 launch", ""), ("kick", "f", "bhai log aaj GTA 6 khelenge", ""),
+       ("kick", "focusedindian", "chill stream", "focusedindian"), ("kick", "m", "GTA 6 India | Day 2", "")]
+# signs that decide alone: an Indian script, a regional language, an India-only game / server / show
+YES += [("kick", "a", "BGMI live | rush gameplay", ""), ("kick", "b", "आज का स्ट्रीम GTA 6", ""),
+        ("twitch", "c", "Tamil GTA RP night", ""), ("kick", "e", "SoulCity RP | day 4", "")]
 for p, sl, t, n in NOT:
     assert not scene.verdict({"sid": f"{p}:{sl}", "platform": p, "title": t, "name": n or sl}), (sl, t)
 for p, sl, t, n in YES:
@@ -74,8 +75,9 @@ w = lambda **k: scene.india_why({"sid": "twitch:w", "platform": "twitch", "name"
 assert w(title="GTA 6 DAY ONE from Seychelles 🏝️ Indian Ocean stand up") == (False, "nothing Indian found")
 assert w(title="GTA 6", tags="English Hindi")[0] is False          # a tag alone doesn't decide (drtyeyeball)
 assert w(title="GTA 6", tags="English Indian Desi")[0] is False
-assert w(title="Bigg Boss watch party | Hindi")[1] == "title: 'Bigg Boss', 'Hindi'"
-assert w(title="Bigg Boss watch party", bio="")[1].startswith("one sign in the title so far ('Bigg Boss')")
+assert w(title="Bigg Boss watch party")[1] == "title: 'Bigg Boss'"
+assert w(title="India vs Pakistan | Hindi")[1] == "title: 'India', 'Hindi'"
+assert w(title="Live from India", bio="")[1].startswith("one sign in the title so far ('India')")
 assert scene.india_why({"sid": "yt:x", "platform": "youtube", "title": "", "name": "x"}, "IN") == (True, "YouTube channel country: India")
 print("REASONS OK")
 # event trackers: only official channels and streams about the Indian event count; the reason names the source

@@ -60,7 +60,8 @@ assert "Citizen TV Kenya" not in _names and "Mystery Gamer" not in _names and "D
 for x, ctry, exp in [({"platform": "youtube", "title": "FREE FIRE rush", "name": "TG"}, "IN", True),
                      ({"platform": "youtube", "title": "IND vs PAK live", "name": "PTV"}, "PK", False),
                      ({"platform": "youtube", "title": "BGMI live", "name": "x", "game": "BGMI"}, "-", True),
-                     ({"platform": "youtube", "title": "BGMI live", "name": "x"}, "-", False),   # one title sign (8 Dec)
+                     ({"platform": "youtube", "title": "BGMI live", "name": "x"}, "-", True),    # India-only game: decides alone
+                     ({"platform": "youtube", "title": "India live", "name": "x"}, "-", False),  # 'India' alone: no (8 Dec)
                      ({"platform": "twitch", "title": "ranked", "name": "a", "language": "en"}, None, False),
                      ({"platform": "twitch", "title": "ranked", "name": "a", "language": "hi"}, None, False),   # Hindi alone: no (Pakistan)
                      ({"platform": "twitch", "title": "ranked", "name": "a", "language": "ta"}, None, True),
