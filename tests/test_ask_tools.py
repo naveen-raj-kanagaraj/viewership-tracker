@@ -83,6 +83,7 @@ assert A.find_tournament("PGC")["key"] == "lp-pgc-2026-4949"
 store.kv_set("events", {"pic": {"key": "pic", "name": "PIC 2026"}})   # ended: gone from the tournaments page (4 Dec)
 t = A.find_tournament("PIC 2026")
 assert t["key"] == "pic" and t["_region"] == "in" and t["url"] == "/e/pic/", t
+assert A.find_tournament("PUBG India Challenge 2026")["key"] == "pic"          # the long name (7 Dec eval miss)
 store.kv_set("events", {})
 assert A.tournament_summary("nothing like it")["error"]
 print("GAMES AND TOURNAMENTS OK")

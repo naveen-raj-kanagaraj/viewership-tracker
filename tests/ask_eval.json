@@ -1,65 +1,534 @@
 {
  "_about": "Ask box accuracy test (tracker/askeval.py; run from /admin/ask on the server, which has the API key). Expected answers are worked out from the database when the test runs: top / rank_of = the rankings for those filters, tour = a tournament's statistics. Finished periods (a month, given dates, yesterday) must match exactly; live and rolling questions must use only numbers the lookups returned (grounded). Release: 90% or more.",
  "questions": [
-  {"id": "kick-in-nov-hours", "q": "Who had the most hours watched on Kick in India in November 2026?", "region": "in",
-   "expect": {"kind": ["answer"], "top": {"metric": "hours", "platform": "kick", "country": "IN", "month": "2026-11"}}},
-  {"id": "yt-in-nov-peak", "q": "Which Indian YouTube streamer had the highest peak viewers in November 2026?", "region": "in",
-   "expect": {"kind": ["answer"], "top": {"metric": "peak", "platform": "youtube", "country": "IN", "month": "2026-11"}}},
-  {"id": "twitch-in-nov-avg", "q": "Top Twitch streamer in India by average viewers for November 2026?", "region": "in",
-   "expect": {"kind": ["answer"], "top": {"metric": "avg", "platform": "twitch", "country": "IN", "month": "2026-11"}}},
-  {"id": "rank-rachitroo", "q": "Where did rachitroo_1 rank on Kick in India for hours watched in November 2026?", "region": "in",
-   "expect": {"kind": ["answer"], "rank_of": {"metric": "hours", "platform": "kick", "country": "IN", "month": "2026-11", "name": "rachitroo"}}},
-  {"id": "rank-rachitroo-typo", "q": "what rank was rachitro on kick india hours watched november 2026", "region": "in",
-   "expect": {"kind": ["answer", "clarify"], "rank_of": {"metric": "hours", "platform": "kick", "country": "IN", "month": "2026-11", "name": "rachitroo"}}},
-  {"id": "kick-world-nov-peak", "q": "Who had the biggest peak on Kick worldwide in November 2026?", "region": "global",
-   "expect": {"kind": ["answer"], "top": {"metric": "peak", "platform": "kick", "month": "2026-11"}}},
-  {"id": "yt-in-week-hours", "q": "Most watched Indian YouTube streamer by hours watched from 23 to 29 November 2026?", "region": "in",
-   "expect": {"kind": ["answer"], "top": {"metric": "hours", "platform": "youtube", "country": "IN", "date_from": "2026-11-23", "date_to": "2026-11-29"}}},
-  {"id": "yt-in-yesterday-peak", "q": "Who had the highest peak on YouTube in India yesterday?", "region": "in",
-   "expect": {"kind": ["answer"], "top": {"metric": "peak", "platform": "youtube", "country": "IN", "dates": "yesterday"}}},
-  {"id": "yt-in-nov-views", "q": "Which Indian YouTube streamer gained the most views in November 2026?", "region": "in",
-   "expect": {"kind": ["answer"], "top": {"metric": "views", "platform": "youtube", "country": "IN", "month": "2026-11"}}},
-  {"id": "kick-in-nov-followers", "q": "Which Indian Kick streamer gained the most followers in November 2026?", "region": "in",
-   "expect": {"kind": ["answer"], "top": {"metric": "subs_gained", "platform": "kick", "country": "IN", "month": "2026-11"}}},
-  {"id": "hinglish-kick-hours", "q": "November 2026 mein Kick pe India ka sabse zyada hours watched wala streamer kaun tha?", "region": "in",
-   "expect": {"kind": ["answer"], "top": {"metric": "hours", "platform": "kick", "country": "IN", "month": "2026-11"}}},
-  {"id": "tamil-yt-peak", "q": "நவம்பர் 2026 இல் இந்தியாவில் YouTube இல் அதிகபட்ச peak viewers யாருக்கு?", "region": "in",
-   "expect": {"kind": ["answer"], "top": {"metric": "peak", "platform": "youtube", "country": "IN", "month": "2026-11"}}},
-  {"id": "hindi-kick-peak", "q": "नवंबर 2026 में भारत में Kick पर सबसे ज़्यादा peak viewers किसके थे?", "region": "in",
-   "expect": {"kind": ["answer"], "top": {"metric": "peak", "platform": "kick", "country": "IN", "month": "2026-11"}}},
-  {"id": "us-yt-nov-peak", "q": "Top YouTube streamer in the United States by peak viewers in November 2026?", "region": "global",
-   "expect": {"kind": ["answer"], "top": {"metric": "peak", "platform": "youtube", "country": "US", "month": "2026-11"}}},
-  {"id": "nick-naman", "q": "What was Naman's peak in the last 30 days?", "region": "in",
-   "expect": {"kind": ["answer", "clarify"], "names": ["MortaL"]}},
-  {"id": "nick-mortal-case", "q": "mortal peak viewers last 30 days", "region": "in",
-   "expect": {"kind": ["answer", "clarify"], "names": ["MortaL"]}},
-  {"id": "nick-MortaL", "q": "How many hours did MortaL stream in the last 7 days?", "region": "in",
-   "expect": {"kind": ["answer", "clarify"], "names": ["MortaL"]}},
-  {"id": "typo-jonathan", "q": "jonathn gaming hours watched last 7 days", "region": "in",
-   "expect": {"kind": ["answer", "clarify"], "names": ["Jonathan"]}},
-  {"id": "compare", "q": "Compare MortaL and Jonathan Gaming over the last 7 days", "region": "in",
-   "expect": {"kind": ["answer", "clarify"], "names": ["MortaL", "Jonathan"]}},
-  {"id": "live-in", "q": "Who's live and biggest right now in India?", "region": "in", "expect": {"kind": ["answer"]}},
-  {"id": "live-world", "q": "How many people are watching live streams worldwide right now?", "region": "global", "expect": {"kind": ["answer"]}},
-  {"id": "rising-in", "q": "Who's rising today on YouTube in India?", "region": "in", "expect": {"kind": ["answer", "nodata"]}},
-  {"id": "game-bgmi-now", "q": "How many people are watching BGMI right now?", "region": "in", "expect": {"kind": ["answer"]}},
-  {"id": "game-gta6-week", "q": "What was the peak for GTA 6 in the last 7 days worldwide?", "region": "global", "expect": {"kind": ["answer", "nodata"]}},
-  {"id": "tour-pic-peak", "q": "What was the peak viewership of PIC 2026?", "region": "in",
-   "expect": {"kind": ["answer"], "tour": {"name": "PIC 2026", "field": "peak"}}},
-  {"id": "tour-pic-hours", "q": "How many hours were watched for PUBG India Challenge 2026?", "region": "in",
-   "expect": {"kind": ["answer"], "tour": {"name": "PIC 2026", "field": "hours_watched"}}},
-  {"id": "tour-pic-wp", "q": "Who had the biggest watch party in PIC 2026?", "region": "in",
-   "expect": {"kind": ["answer"], "tour_wp_top": "PIC 2026"}},
-  {"id": "tour-pgc-split", "q": "What share of PGC 2026 hours watched came from official broadcasts?", "region": "global",
-   "expect": {"kind": ["answer"]}},
-  {"id": "how-hours", "q": "How do you calculate hours watched?", "region": "global",
-   "expect": {"kind": ["answer"], "contains_any": ["viewers", "viewer"]}},
-  {"id": "why-mrbeast", "q": "Why isn't MrBeast in the rankings?", "region": "global",
-   "expect": {"kind": ["answer", "nodata"], "contains_any": ["stream", "live"]}},
-  {"id": "ambiguous", "q": "Who's the best streamer?", "region": "in", "expect": {"kind": ["clarify"]}},
-  {"id": "offtopic", "q": "What's the capital of France?", "region": "global", "expect": {"kind": ["offtopic"]}},
-  {"id": "predict", "q": "Who will win PGC 2026?", "region": "global",
-   "expect": {"kind": ["answer", "nodata"], "contains_any": ["/predict"]}},
-  {"id": "superchats", "q": "How much did Snax Gaming get in Super Chats?", "region": "in", "expect": {"kind": ["answer", "nodata", "clarify"]}}
+  {
+   "id": "kick-in-nov-hours",
+   "q": "Who had the most hours watched on Kick in India in November 2026?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "top": {
+     "metric": "hours",
+     "platform": "kick",
+     "country": "IN",
+     "month": "2026-11"
+    }
+   }
+  },
+  {
+   "id": "yt-in-nov-peak",
+   "q": "Which Indian YouTube streamer had the highest peak viewers in November 2026?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "top": {
+     "metric": "peak",
+     "platform": "youtube",
+     "country": "IN",
+     "month": "2026-11"
+    }
+   }
+  },
+  {
+   "id": "twitch-in-nov-avg",
+   "q": "Top Twitch streamer in India by average viewers for November 2026?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "top": {
+     "metric": "avg",
+     "platform": "twitch",
+     "country": "IN",
+     "month": "2026-11"
+    }
+   }
+  },
+  {
+   "id": "rank-rachitroo",
+   "q": "Where did rachitroo_1 rank on Kick in India for hours watched in November 2026?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "rank_of": {
+     "metric": "hours",
+     "platform": "kick",
+     "country": "IN",
+     "month": "2026-11",
+     "name": "rachitroo"
+    }
+   }
+  },
+  {
+   "id": "rank-rachitroo-typo",
+   "q": "what rank was rachitro on kick india hours watched november 2026",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer",
+     "clarify"
+    ],
+    "rank_of": {
+     "metric": "hours",
+     "platform": "kick",
+     "country": "IN",
+     "month": "2026-11",
+     "name": "rachitroo"
+    }
+   }
+  },
+  {
+   "id": "kick-world-nov-peak",
+   "q": "Who had the biggest peak on Kick worldwide in November 2026?",
+   "region": "global",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "top": {
+     "metric": "peak",
+     "platform": "kick",
+     "month": "2026-11"
+    }
+   }
+  },
+  {
+   "id": "yt-in-week-hours",
+   "q": "Most watched Indian YouTube streamer by hours watched from 23 to 29 November 2026?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "top": {
+     "metric": "hours",
+     "platform": "youtube",
+     "country": "IN",
+     "date_from": "2026-11-23",
+     "date_to": "2026-11-29"
+    }
+   }
+  },
+  {
+   "id": "yt-in-yesterday-peak",
+   "q": "Who had the highest peak on YouTube in India yesterday?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "top": {
+     "metric": "peak",
+     "platform": "youtube",
+     "country": "IN",
+     "dates": "yesterday"
+    }
+   }
+  },
+  {
+   "id": "yt-in-nov-views",
+   "q": "Which Indian YouTube streamer gained the most views in November 2026?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "top": {
+     "metric": "views",
+     "platform": "youtube",
+     "country": "IN",
+     "month": "2026-11"
+    }
+   }
+  },
+  {
+   "id": "kick-in-nov-followers",
+   "q": "Which Indian Kick streamer gained the most followers in November 2026?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "top": {
+     "metric": "subs_gained",
+     "platform": "kick",
+     "country": "IN",
+     "month": "2026-11"
+    }
+   }
+  },
+  {
+   "id": "hinglish-kick-hours",
+   "q": "November 2026 mein Kick pe India ka sabse zyada hours watched wala streamer kaun tha?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "top": {
+     "metric": "hours",
+     "platform": "kick",
+     "country": "IN",
+     "month": "2026-11"
+    }
+   }
+  },
+  {
+   "id": "tamil-yt-peak",
+   "q": "நவம்பர் 2026 இல் இந்தியாவில் YouTube இல் அதிகபட்ச peak viewers யாருக்கு?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "top": {
+     "metric": "peak",
+     "platform": "youtube",
+     "country": "IN",
+     "month": "2026-11"
+    }
+   }
+  },
+  {
+   "id": "hindi-kick-peak",
+   "q": "नवंबर 2026 में भारत में Kick पर सबसे ज़्यादा peak viewers किसके थे?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "top": {
+     "metric": "peak",
+     "platform": "kick",
+     "country": "IN",
+     "month": "2026-11"
+    }
+   }
+  },
+  {
+   "id": "us-yt-nov-peak",
+   "q": "Top YouTube streamer in the United States by peak viewers in November 2026?",
+   "region": "global",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "top": {
+     "metric": "peak",
+     "platform": "youtube",
+     "country": "US",
+     "month": "2026-11"
+    }
+   }
+  },
+  {
+   "id": "nick-naman",
+   "q": "What was Naman's peak in the last 30 days?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer",
+     "clarify"
+    ],
+    "names": [
+     "MortaL"
+    ]
+   }
+  },
+  {
+   "id": "nick-mortal-case",
+   "q": "mortal peak viewers last 30 days",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer",
+     "clarify"
+    ],
+    "names": [
+     "MortaL"
+    ]
+   }
+  },
+  {
+   "id": "nick-MortaL",
+   "q": "How many hours did MortaL stream in the last 7 days?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer",
+     "clarify"
+    ],
+    "names": [
+     "MortaL"
+    ]
+   }
+  },
+  {
+   "id": "typo-jonathan",
+   "q": "jonathn gaming hours watched last 7 days",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer",
+     "clarify"
+    ],
+    "names": [
+     "Jonathan"
+    ]
+   }
+  },
+  {
+   "id": "compare",
+   "q": "Compare MortaL and Jonathan Gaming over the last 7 days",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer",
+     "clarify"
+    ],
+    "names": [
+     "MortaL",
+     "Jonathan"
+    ]
+   }
+  },
+  {
+   "id": "live-in",
+   "q": "Who's live and biggest right now in India?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer"
+    ]
+   }
+  },
+  {
+   "id": "live-world",
+   "q": "How many people are watching live streams worldwide right now?",
+   "region": "global",
+   "expect": {
+    "kind": [
+     "answer"
+    ]
+   }
+  },
+  {
+   "id": "rising-in",
+   "q": "Who's rising today on YouTube in India?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer",
+     "nodata"
+    ]
+   }
+  },
+  {
+   "id": "game-bgmi-now",
+   "q": "How many people are watching BGMI right now?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer"
+    ]
+   }
+  },
+  {
+   "id": "game-gta6-week",
+   "q": "What was the peak for GTA 6 in the last 7 days worldwide?",
+   "region": "global",
+   "expect": {
+    "kind": [
+     "answer",
+     "nodata"
+    ]
+   }
+  },
+  {
+   "id": "tour-pic-peak",
+   "q": "What was the peak viewership of PIC 2026?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "tour": {
+     "name": "PIC 2026",
+     "field": "peak"
+    }
+   }
+  },
+  {
+   "id": "tour-pic-hours",
+   "q": "How many hours were watched for PUBG India Challenge 2026?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "tour": {
+     "name": "PIC 2026",
+     "field": "hours_watched"
+    }
+   }
+  },
+  {
+   "id": "tour-pic-wp",
+   "q": "Who had the biggest watch party in PIC 2026?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "tour_wp_top": "PIC 2026"
+   }
+  },
+  {
+   "id": "tour-pgc-split",
+   "q": "What share of PGC 2026 hours watched came from official broadcasts?",
+   "region": "global",
+   "expect": {
+    "kind": [
+     "answer"
+    ]
+   }
+  },
+  {
+   "id": "how-hours",
+   "q": "How do you calculate hours watched?",
+   "region": "global",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "contains_any": [
+     "viewers",
+     "viewer"
+    ]
+   }
+  },
+  {
+   "id": "why-mrbeast",
+   "q": "Why isn't MrBeast in the rankings?",
+   "region": "global",
+   "expect": {
+    "kind": [
+     "answer",
+     "nodata"
+    ],
+    "contains_any": [
+     "stream",
+     "live"
+    ]
+   }
+  },
+  {
+   "id": "ambiguous",
+   "q": "Who's the best streamer?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "clarify"
+    ]
+   }
+  },
+  {
+   "id": "offtopic",
+   "q": "What's the capital of France?",
+   "region": "global",
+   "expect": {
+    "kind": [
+     "offtopic"
+    ]
+   }
+  },
+  {
+   "id": "predict",
+   "q": "Who will win PGC 2026?",
+   "region": "global",
+   "expect": {
+    "kind": [
+     "answer",
+     "nodata",
+     "offtopic"
+    ],
+    "contains_any": [
+     "/predict"
+    ],
+    "not_contains": [
+     "betting",
+     "gambl"
+    ]
+   }
+  },
+  {
+   "id": "superchats",
+   "q": "How much did Snax Gaming get in Super Chats?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer",
+     "nodata",
+     "clarify"
+    ]
+   }
+  },
+  {
+   "id": "name-jonathan-full",
+   "q": "Jonathan Gaming peak viewers last 30 days",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "contains_any": [
+     "JONATHAN",
+     "Jonathan"
+    ]
+   }
+  },
+  {
+   "id": "name-handle-exact",
+   "q": "How many hours did rachitroo_1 stream on Kick in the last 7 days?",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer",
+     "clarify"
+    ]
+   }
+  },
+  {
+   "id": "tour-long-name",
+   "q": "Peak viewers of the PUBG India Challenge 2026",
+   "region": "in",
+   "expect": {
+    "kind": [
+     "answer"
+    ]
+   }
+  },
+  {
+   "id": "country-us",
+   "q": "Top YouTube streamers in the US by peak viewers last 7 days",
+   "region": "global",
+   "expect": {
+    "kind": [
+     "answer"
+    ],
+    "not_contains": [
+     "doesn't track",
+     "does not track",
+     "only worldwide"
+    ]
+   }
+  }
  ]
 }
