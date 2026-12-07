@@ -539,6 +539,8 @@ def india_why(x: dict, country: str = None, allow: set = frozenset()) -> tuple:
         return True, "title: " + ", ".join(sig[:3])
     if sig and sid in _title_repeat():
         return True, f"title: {sig[0]}, and Indian titles on {_TREP['n'].get(sid, 2)} different days"
+    if sid in title_hold():
+        return True, "held: Indian before 8 Dec from its titles, waiting for the owner's review (/api/india/titles)"
     return False, ("one sign in the title so far (" + sig[0] + "): needs a second, or Indian titles on another day"
                    if sig else "nothing Indian found")
 
@@ -550,6 +552,46 @@ def _old_title_india(t: str, n: str, platform: str) -> bool:
         return True
     weak, hw = bool(INDIA_WEAK.search(t)), _hindi_words(t)
     return (weak or hw >= 1) if platform == "youtube" else (hw >= 2 or (weak and hw >= 1))
+
+
+_HOLD = {"at": 0, "set": frozenset()}
+
+
+def title_hold() -> frozenset:
+    """Channels Indian before the 8 Dec title rule only because of their titles: kept Indian until the owner reviews
+    them (a snapshot in kv 'india_title_hold', taken once by title_hold_snapshot)."""
+    if time.time() - _HOLD["at"] < 300:
+        return _HOLD["set"]
+    _HOLD["at"] = time.time()
+    try:
+        _HOLD["set"] = frozenset(store.kv_get("india_title_hold") or [])
+    except Exception:
+        pass
+    return _HOLD["set"]
+
+
+def title_hold_snapshot(since: float) -> int:
+    """Once: every channel the stricter title rule takes out of India, those still flagged and those the scan already
+    flipped since `since` (the first deploy of the rule), saved as the hold list."""
+    if store.kv_get("india_title_hold") is not None:
+        return -1
+    known = india_known(wait=False)
+    with store.reading():
+        rows = store.conn().execute("SELECT sid, platform, name, title, country, language, game, tags, COALESCE(india,0), "
+                                    "COALESCE(last_live,0) FROM sc_channels WHERE COALESCE(india,0)=1 OR last_live>=?",
+                                    (int(since),)).fetchall()
+    hold = []
+    for sid, pf, nm, tt, ct, lg, gm, tg, ind, ll in rows:
+        if pf not in ("youtube", "kick", "twitch") or not _old_title_india(tt or "", nm or "", pf):
+            continue
+        x = {"sid": sid, "platform": pf, "name": nm or "", "title": tt or "", "language": lg or "", "game": gm or "", "tags": tg or ""}
+        ok, why = india_why(x, _norm_country(ct) if ct else None, known)
+        if not ok and why.startswith(("one sign", "nothing Indian")):
+            hold.append(sid)
+    store.kv_set("india_title_hold", sorted(hold))
+    _HOLD["at"] = 0
+    print(f"India title hold: {len(hold)} channels kept Indian until reviewed")
+    return len(hold)
 
 
 _TREV = {"at": 0, "v": None}
@@ -571,9 +613,10 @@ def title_only_india(limit: int = 400) -> dict:
     for sid, pf, nm, tt, ct, lg, gm, tg in rows:
         x = {"sid": sid, "platform": pf, "name": nm or "", "title": tt or "", "language": lg or "", "game": gm or "", "tags": tg or ""}
         ok, why = india_why(x, _norm_country(ct) if ct else None, known)
-        title_based = why.startswith(("title", "one sign", "nothing Indian"))
+        title_based = why.startswith(("title", "one sign", "nothing Indian", "held"))
         if not title_based or (not ok and not _old_title_india(tt or "", nm or "", pf)):
             continue
+        ok = ok and not why.startswith("held")       # held: listed with the ones the rule would drop
         r = R.get(sid) or {}
         e = {"sid": sid, "name": nm, "platform": pf, "title": (tt or "")[:120], "why": why,
              "hours_30d": round(r.get("live_30d") or 0), "page": f"/india/ch/{sid}"}
@@ -581,8 +624,8 @@ def title_only_india(limit: int = 400) -> dict:
     for L in (keep, drop):
         L.sort(key=lambda e: -e["hours_30d"])
     v = {"kept_two_signs": keep[:limit], "dropped_one_sign": drop[:limit], "kept_n": len(keep), "dropped_n": len(drop),
-         "note": "dropped: Indian now only because of one sign in one title; the stricter rule takes them out of India "
-                 "the next time they are judged (Kick / Twitch: within the hour; YouTube: next time live)"}
+         "note": "dropped: Indian before 8 Dec only because of one sign in one title. They stay Indian (held) until the "
+                 "owner decides: wrong ones go to overrides not_india; the rest can be dropped all at once"}
     _TREV.update(at=time.time(), v=v)
     return v
 

@@ -52,6 +52,22 @@ c.commit()
 r = scene.title_only_india()
 assert [e["sid"] for e in r["dropped_one_sign"]] == ["yt:UCone"] and [e["sid"] for e in r["kept_two_signs"]] == ["yt:UCtwo"], r
 
+# the hold: channels the rule would drop stay Indian until the owner reviews them (one snapshot)
+c.execute("INSERT INTO sc_channels (sid, platform, name, title, india, country, last_live) VALUES "
+          "('yt:UCflipped', 'youtube', 'Flipped', 'FREE FIRE INDIA TOURNAMENT', 0, NULL, ?)", (int(time.time()),))
+c.execute("INSERT INTO sc_channels (sid, platform, name, title, india, country, last_live) VALUES "
+          "('yt:UCnever', 'youtube', 'Never', 'ranked grind', 0, NULL, ?)", (int(time.time()),))
+c.commit()
+assert scene.title_hold_snapshot(time.time() - 3600) == 2 and scene.title_hold_snapshot(0) == -1
+assert scene.title_hold() == {"yt:UCone", "yt:UCflipped"}
+ok, why = scene.india_why({"sid": "yt:UCflipped", "platform": "youtube", "name": "Flipped", "title": "FREE FIRE INDIA TOURNAMENT"})
+assert ok and why.startswith("held"), why
+assert not scene.india_why({"sid": "yt:UCnever", "platform": "youtube", "name": "Never", "title": "India"})[0]
+assert not scene.india_why({"sid": "yt:UCflipped", "platform": "youtube", "name": "Flipped", "title": "x"}, "MN")[0]   # country wins
+scene._TREV["at"] = 0
+r = scene.title_only_india()
+assert [e["sid"] for e in r["dropped_one_sign"]] == ["yt:UCone"] and r["dropped_one_sign"][0]["why"].startswith("held"), r
+
 # games' day totals: same as one SUM over the range, India and worldwide
 day = lambda n: (T - timedelta(days=n)).strftime("%Y-%m-%d")
 c.executemany("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", [(day(n), s, g, 100, 0, 60, h) for n in range(5)
