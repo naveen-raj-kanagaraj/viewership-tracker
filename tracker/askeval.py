@@ -54,7 +54,8 @@ def questions(file: str = "main") -> list:
     if file == "holdout":
         with open(HOLDOUT, encoding="utf-8") as f:
             qs = json.load(f)["questions"]
-        return [{**q, "region": q.get("region") or "in", "expect": {"kind": HOLD_KIND.get(q.get("expect"), ["answer"])},
+        return [{**q, "region": q.get("region") or "in",
+                 "expect": {"kind": sorted({k for e in str(q.get("expect") or "answer").split("|") for k in HOLD_KIND.get(e, ["answer"])})},
                  "holdout": q.get("expect"), "check_note": q.get("check")} for q in qs]
     with open(FILE, encoding="utf-8") as f:
         return json.load(f)["questions"]
@@ -382,12 +383,15 @@ def collisions(limit: int = 60) -> list:
     for n, g in groups.items():
         if len(g) < 2 or n in done:
             continue
+        plats = [sid.split(":")[0] for sid, _ in g]
+        if len(set(plats)) == len(plats):     # one per platform: the same creator (IShowSpeed on YouTube and Twitch),
+            continue                          # which the Ask box treats as one (owner, 7 Dec)
         g.sort(key=lambda t: -(t[1].get("size") or 0))
-        out.append({"typed": n, "top": g[0][1].get("size") or 0, "channels": [
+        out.append({"typed": n, "top": g[0][1].get("size") or 0, "india": any(x.get("country") == "IN" for _, x in g), "channels": [
             {"sid": sid, "name": x["name"], "platform": sid.split(":")[0].replace("yt", "youtube"),
              "subs_text": ask_tools._compact(x.get("size")), "page": ask_tools.ch_page(sid, "in" if x.get("country") == "IN" else "global")}
             for sid, x in g[:6]]})
-    out.sort(key=lambda o: -o["top"])
+    out.sort(key=lambda o: (not o["india"], -o["top"]))   # Indian ones first
     return out[:limit]
 
 

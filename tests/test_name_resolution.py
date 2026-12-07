@@ -55,14 +55,14 @@ print("CASES OK")
 
 # the lookup the model calls: one channel, or the choices for the person
 assert A.find_channel("mortal")["matches"][0]["sid"] == "yt:UCmortal" and "choices" not in A.find_channel("mortal")
-f = A.find_channel("spike")
-assert f["choices"][0]["subs_text"] == "3M" and f["choices"][0]["seen"].startswith("active") and len(f["matches"]) == 2, f
+f = A.find_channel("regal")
+assert f["choices"][0]["subs_text"] == "2.5M" and f["choices"][0]["seen"].startswith("active") and len(f["matches"]) == 2, f
 assert A._compact(7200000) == "7.2M" and A._compact(410000) == "410K" and A._compact(950) == "950"
 print("FIND OK")
 
 # thresholds from ask.json without a restart
 ask.switch = lambda: {"pick_ratio": 1.5}
-assert A.resolve("spike")["how"] == "auto"                # 3M vs 1.5M is 2x: picked at 1.5x
+assert A.resolve("regal")["how"] == "auto"                # 2.5M vs 0.8M is 3x: picked at 1.5x
 ask.switch = lambda: {"min_subs": 100}
 assert A.resolve("tiny")["pick"]["sid"] == "kick:tinytom"
 ask.switch = lambda: {}
@@ -73,7 +73,7 @@ calls = []
 def stub(body, on_text):
     calls.append(1)
     if len(body["messages"]) == 1:
-        return [{"type": "tool_use", "id": "t1", "name": "find_channel", "input": {"name": "spike"}}], "tool_use", {"input_tokens": 50}
+        return [{"type": "tool_use", "id": "t1", "name": "find_channel", "input": {"name": "regal"}}], "tool_use", {"input_tokens": 50}
     out = json.loads(body["messages"][-1]["content"][0]["content"])
     t = f"ANSWER: {out['matches'][0]['name']} it is."
     on_text(t)
@@ -82,39 +82,39 @@ ask.key = lambda: "k"
 ask.enabled = lambda: True
 who = lambda u: {"uid": u, "ids": [u], "kind": "user", "limit": 4, "admin": False, "iph": ""}
 ev = []
-r = ask.ask("how big is spike", "in", [], who("u:1"), lambda e, d: ev.append(e), call=stub)
-assert r["kind"] == "clarify" and [x["sid"] for x in r["choices"]][:2] == ["yt:UCspike", "kick:spike"] and not r["counted"], r
+r = ask.ask("how big is regal", "in", [], who("u:1"), lambda e, d: ev.append(e), call=stub)
+assert r["kind"] == "clarify" and [x["sid"] for x in r["choices"]][:2] == ["yt:UCrega", "yt:UCregal"] and not r["counted"], r
 assert len(calls) == 1 and ask.used(["u:1"]) == 0
-r = ask.ask("how big is spike", "in", [], who("u:1"), lambda e, d: None, call=stub, pick={"typed": "spike", "sid": "kick:spike"})
-assert r["kind"] == "answer" and r["text"] == "spike it is." and r["counted"], r
+r = ask.ask("how big is regal", "in", [], who("u:1"), lambda e, d: None, call=stub, pick={"typed": "regal", "sid": "yt:UCregal"})
+assert r["kind"] == "answer" and r["text"] == "Regal it is." and r["counted"], r
 assert ask.used(["u:1"]) == 1
 print("ASK FLOW OK")
 
 # learning: 5 picks in a row for the same channel, from 3+ people -> an alias
 for i, u in enumerate(["u:2", "u:2", "u:3", "u:4"]):
-    assert not ask.record_pick(u, "Spike", "kick:spike") or i == 3
-assert ask.aliases().get("spike") == "kick:spike", ask.aliases()      # u:1's tap above + these 4: 5 picks, 4 people
-assert A.resolve("spike")["how"] == "alias" and A.resolve("spike")["pick"]["sid"] == "kick:spike"
-ask.set_alias("spike", "yt:UCspike", "owner")                # the owner's choice wins and learning can't undo it
+    assert not ask.record_pick(u, "Regal", "yt:UCregal") or i == 3
+assert ask.aliases().get("regal") == "yt:UCregal", ask.aliases()      # u:1's tap above + these 4: 5 picks, 4 people
+assert A.resolve("regal")["how"] == "alias" and A.resolve("regal")["pick"]["sid"] == "yt:UCregal"
+ask.set_alias("regal", "yt:UCrega", "owner")                 # the owner's choice wins and learning can't undo it
 for u in ("u:5", "u:6", "u:7", "u:8", "u:9"):
-    ask.record_pick(u, "spike", "kick:spike")
-assert A.resolve("spike")["pick"]["sid"] == "yt:UCspike"
-for u in ("u:1",) * 5:                                       # one person tapping 5 times teaches nothing
     ask.record_pick(u, "regal", "yt:UCregal")
-assert "regal" not in ask.aliases()
+assert A.resolve("regal")["pick"]["sid"] == "yt:UCrega"
+for u in ("u:1",) * 5:                                       # one person tapping 5 times teaches nothing
+    ask.record_pick(u, "ghostx", "kick:ghost_live")
+assert "ghostx" not in ask.aliases()
 print("LEARNING OK")
 
 # collisions: 2+ channels with 1M+ and the same name, nobody picked yet
 c.executemany("INSERT INTO sc_channels (sid, platform, name, india, country, last_live) VALUES (?,?,?,1,'IN',?)",
-              [("yt:UCblaze", "youtube", "Blaze", now), ("twitch:blaze", "twitch", "blaze", now)])
-c.executemany("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", [(day(1), "yt:UCblaze", "BGMI", 900, 0, 60, 900), (day(1), "twitch:blaze", "BGMI", 900, 0, 60, 900)])
-c.executemany("INSERT OR REPLACE INTO sc_chstats VALUES (?,?,?,?,?,?)", [(day(1), "yt:UCblaze", 2000000, 1, None, 0), (day(1), "twitch:blaze", 1200000, 1, None, 0)])
+              [("yt:UCblaze", "youtube", "Blaze", now), ("yt:UCblaze2", "youtube", "BLAZE", now), ("twitch:blaze", "twitch", "blaze", now)])
+c.executemany("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", [(day(1), "yt:UCblaze", "BGMI", 900, 0, 60, 900), (day(1), "yt:UCblaze2", "BGMI", 900, 0, 60, 900), (day(1), "twitch:blaze", "BGMI", 900, 0, 60, 900)])
+c.executemany("INSERT OR REPLACE INTO sc_chstats VALUES (?,?,?,?,?,?)", [(day(1), "yt:UCblaze", 2000000, 1, None, 0), (day(1), "yt:UCblaze2", 1500000, 1, None, 0), (day(1), "twitch:blaze", 1200000, 1, None, 0)])
 c.commit()
 ranks.compute()
 cs = {o["typed"]: o for o in askeval.collisions()}
-assert "blaze" in cs and [x["sid"] for x in cs["blaze"]["channels"]] == ["yt:UCblaze", "twitch:blaze"], cs
-assert "spike" not in cs                                     # picked / set already
-ask.set_alias("blaze", "twitch:blaze", "owner")
+assert "blaze" in cs and [x["sid"] for x in cs["blaze"]["channels"]] == ["yt:UCblaze", "yt:UCblaze2", "twitch:blaze"], cs
+assert "regal" not in cs and "spike" not in cs              # set already / one creator on two platforms
+ask.set_alias("blaze", "yt:UCblaze", "owner")
 assert "blaze" not in {o["typed"] for o in askeval.collisions()}
 print("COLLISIONS OK")
 

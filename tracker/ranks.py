@@ -254,6 +254,7 @@ def _rows():
             if sid not in top_game or h > top_game[sid][1]:
                 top_game[sid] = (g, h)
         first_day = c.execute("SELECT MIN(day) FROM sc_chstats").fetchone()[0]
+        daily_from = c.execute("SELECT MIN(day) FROM sc_daily").fetchone()[0]    # off the (day, sid, game) key: instant
         bad = set()
         if c.execute("SELECT 1 FROM sqlite_master WHERE name='ch_profile'").fetchone():
             cols = [r[1] for r in c.execute("PRAGMA table_info(ch_profile)")]
@@ -425,6 +426,7 @@ def _rows():
         mx.setdefault(sid, {}).update(eng=e, likes=lk, medv=mv)
     _PM["x"] = ((pm0, pm1), mx)
     _R["first_day"] = first_day
+    _R["daily_from"] = daily_from               # the first day of daily viewer numbers (the Ask box: 'tracking began')
     return rows
 
 
@@ -497,6 +499,7 @@ def _compute():
                     rank[(r["sid"], m, gk[1])] = i + 1
     with _lock:
         _R.update(at=time.time(), rank=rank, tot=tot, rows={r["sid"]: r for r in rows}, first_day=_R.get("first_day"),
+                  daily_from=_R.get("daily_from"),
                   month=_PM.get("v"), month_x=_PM.get("x"))   # last calendar month for the date view (own process)
     try:                                   # kept on disk so a restart (every update) serves rankings instantly
         tmp = CACHE + ".tmp"

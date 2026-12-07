@@ -119,3 +119,29 @@ A.RANGE_WAIT = 1
 assert "still adding up" in A.rankings("peak", platform="youtube", country="IN", date_from=day(9), date_to=day(8))["error"]
 ranks.top_range, A.RANGE_WAIT = _tr, 25
 print("SLOW RANGE OK")
+
+# 7 Dec holdout fixes
+scene.live_data = lambda slug, region: {"updated": 0, "live": [{"sid": "kick:neyoo_gaming", "name": "neyoo_gaming", "platform": "kick",
+                                       "viewers": 40000, "game": "Just Chatting"}], "live_count": 1, "live_total": 40000, "india_total": 40000}
+assert A.live_now("in", "all")["streams"][0]["name"] == "neyoo_gaming"          # 'all' named no stream
+ranks._R["daily_from"] = day(30)
+e = A.rankings("peak", date_from="2026-09-01", date_to="2026-09-30", country="IN")
+assert "begin on " + day(30) in e["error"], e                                  # before the data: says when it begins
+assert A.rankings("hours", "today", country="IN")["list"]["when"] == f"{day(0)} to {day(0)}"
+assert A.rankings("hours", country="IN")["list"]["platform"] == "all"         # all platforms unless named
+hs = A.rankings("hours_streamed", "7d", country="IN")
+assert hs["top"][0]["name"] == "rachitroo_1" and hs["top"][0]["display"].endswith(" h live"), hs   # 240 min a day
+assert "begin on" in A.site_info("coverage")["text"] and "viewbot" in A.site_info("flags")["text"].lower()
+scene.categories = lambda region, limit=200, rng="1m": {"updated": 0, "rows": [
+    {"game": "BGMI", "slug": "bgmi", "viewers": 1000, "hw30": 500000, "peak30": 90000},
+    {"game": "GTA 6", "slug": "gta-6", "viewers": 9000, "hw30": 800000, "peak30": 50000}]}
+gr = A.game_rankings("hours", "7d", "in")
+assert [x["game"] for x in gr["top"]] == ["GTA 6", "BGMI"] and A.game_rankings("peak")["top"][0]["game"] == "BGMI"
+ytextra.window_superchats = lambda d0, d1: {"yt:UCmortal": {"usd": 120.5, "inr": 10000, "count": 12},
+                                             "yt:UCjonathan": {"usd": 300.0, "inr": 25000, "count": 30}}
+sc = A.superchats("7d", country="IN")
+assert [x["name"] for x in sc["top"]] == ["Jonathan Gaming", "MortaL"] and sc["top"][0]["inr"] == "25,000", sc
+assert A.superchats("24h", sid="yt:UCmortal")["super_chats"]["count"] == 12
+assert A.superchats("24h", sid="yt:UCnobody")["super_chats"] is None
+assert {"game_rankings", "superchats"} <= {t["name"] for t in A.TOOLS} and set(A._FN) == {t["name"] for t in A.TOOLS}
+print("HOLDOUT FIXES OK")

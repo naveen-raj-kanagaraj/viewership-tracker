@@ -125,6 +125,8 @@ for said, kind in (("CLARIFY Best by peak or hours?", "CLARIFY"), ("OFFTOPIC I'm
                    ("NODATA: nothing on record.", "NODATA")):
     res = ask.run("x", "global", [], emit, model_says(("text", said)))
     assert res["kind"] == kind and not res["text"].startswith(kind), res
+res = ask.run("x", "global", [], emit, model_says(("text", "ANSWER: ")))   # nothing written (7 Dec holdout)
+assert res["kind"] == "NODATA" and "differently" in res["text"], res
 print("MARKERS OK")
 
 # thinking blocks come back whole, with their signature (4 Dec eval: 10 of 34 failed 'each thinking block must

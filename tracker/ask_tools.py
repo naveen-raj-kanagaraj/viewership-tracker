@@ -19,7 +19,7 @@ from tracker import events, ranks, scene, store
 
 SITE = "https://live.letsgrowesports.com"
 PLATFORMS = ("youtube", "kick", "twitch", "tiktok", "all")
-PERIODS = ("24h", "3d", "7d", "30d", "3m", "6m", "ytd", "1y", "all")
+PERIODS = ("today", "24h", "3d", "7d", "30d", "3m", "6m", "ytd", "1y", "all")
 METRIC_KEYS = {           # the name the model uses -> the rankings' metric (period added), and what it means
     "peak": ("peak", "peak live viewers"),
     "avg": ("avg", "average live viewers"),
@@ -27,6 +27,7 @@ METRIC_KEYS = {           # the name the model uses -> the rankings' metric (per
     "views": ("views", "views gained (YouTube) / past-stream views (Kick, Twitch)"),
     "subs_gained": ("subs", "subscribers / followers gained"),
     "followers": ("size", "subscribers / followers (total)"),
+    "hours_streamed": ("streamed", "hours streamed (time live)"),
 }
 NAME_NOISE = re.compile(r"(official|gaming|gamer|games|yt|live|plays|tv|stream(s|er|ing)?|channel|ttv|the)$")
 
@@ -270,7 +271,8 @@ def resolve(name: str, platform: str = "") -> dict:
             return {**done("none"), "note": f"{target} isn't on this site"}   # (7 Dec: 'scout' gave Scouter, 158 peak)
 
     word = re.compile(r"(?<![a-z0-9])" + re.escape(ql) + r"(?![a-z0-9])") if len(ql) >= 3 else None
-    cands = []
+    typed = re.findall(r"[a-z0-9]{3,}", ql)  # every word typed must be in a 'starts with' / whole-word match (7 Dec
+    cands = []                                # holdout: 'Hector Gaming' matched Hector Ruiz once 'gaming' was dropped)
     for n, r in idx["rows"]:
         if pfx and not r[0].startswith(pfx):
             continue
@@ -283,6 +285,10 @@ def resolve(name: str, platform: str = "") -> dict:
             tier = 2
         else:
             continue
+        if tier and not exact:
+            ct = re.sub(r"[^a-z0-9]", "", r[2] + _handle(r))
+            if not all(w in ct for w in typed):
+                continue
         cands.append(info(r, tier, exact))
     def keep(c):                              # follower count not fetched yet: a real streamer by hours watched here
         big = (c["subs"] or 0) >= min_subs or (c["subs"] is None and c["hours_30d"] >= UNKNOWN_HOURS)
@@ -303,10 +309,16 @@ def resolve(name: str, platform: str = "") -> dict:
     cands = [c for c in cands if not (c["sid"] in seen_sid or seen_sid.add(c["sid"]))]
     cands.sort(key=lambda c: (bool(c["last"]) and c["last"] < now - 365 * 86400,      # quiet for a year: last
                               -(c["subs"] or 0), not (c["last"] >= now - 30 * 86400), -c["hours"]))
-    top = cands[0]
-    if top["tier"] < 3 and (len(cands) == 1 or (top["subs"] or 0) >= ratio * max(cands[1]["subs"] or 0, 1)):
+    people, seen_p = [], set()               # one person on several platforms is one choice, not several (owner, 7 Dec):
+    for c in cands:                           # same cleaned name = same creator; their biggest channel stands for them
+        k = norm_name(c["name"]) or c["sid"]
+        if k not in seen_p:
+            seen_p.add(k)
+            people.append(c)
+    top = people[0]
+    if len(people) == 1 or (top["subs"] or 0) >= ratio * max(people[1]["subs"] or 0, 1):
         return done("auto", top)
-    return done("choices", choices=cands[:CHOICES])
+    return done("choices", choices=people[:CHOICES])
 
 
 def find_channel(name: str, platform: str = "", limit: int = 6) -> dict:
@@ -338,7 +350,8 @@ def live_now(region: str = "global", platform: str = "", game: str = "", limit: 
     india = region == "in"
     g = _game_name(game) if game else ""
     d = scene.live_data(scene.slug(g) if g else "", region)
-    live = [x for x in d.get("live") or [] if not platform or x.get("platform") == platform]
+    platform = "" if platform in ("all", None) else platform    # 7 Dec holdout: 'all' matched nothing, so "who's biggest
+    live = [x for x in d.get("live") or [] if not platform or x.get("platform") == platform]   # now" named no stream
     page = f"{SITE}{'/india' if india else '/global'}" + (f"/c/{scene.slug(g)}" if g else "")
     return {"as_of": as_of(d.get("updated")), "region": "India" if india else "worldwide", "game": g or "all",
             "viewers_now": _num(d.get("india_total") if india else d.get("live_total"), india),
@@ -402,18 +415,112 @@ def _bounded(fn, wait: float = None):
     return box.get("v")
 
 
-def rankings(metric: str = "peak", period: str = "30d", platform: str = "youtube", country: str = "", category: str = "",
+def tracking_from() -> str:
+    """The first day of the site's daily numbers (rankings and date ranges)."""
+    return ranks._R.get("daily_from") or ranks._R.get("first_day") or ""
+
+
+def _period_dates(period: str, date_from: str = "", date_to: str = "", month: str = ""):
+    d0, d1 = _dates(period, date_from, date_to, month)
+    if d0:
+        return d0, d1
+    n = {"24h": 1, "3d": 3, "7d": 7, "30d": 30, "3m": 91, "6m": 182, "1y": 365}.get(period, 7)
+    t = ist_now().date()
+    return (t - timedelta(days=n - 1)).isoformat(), t.isoformat()
+
+
+def _streamed_rank(period, date_from, date_to, month, platform, country, category, name, limit):
+    """Channels by hours streamed (time live), from the same day sums as the rankings' date ranges."""
+    d0, d1 = _period_dates("today" if period == "today" else period, date_from, date_to, month)
+    start = tracking_from()
+    if start and d1 < start:
+        return {"error": f"no data for {d0} to {d1}: the site's daily numbers begin on {start}", "as_of": as_of()}
+    vals = _bounded(lambda: ranks._range_base(max(d0, start or d0), d1), None)
+    if vals is None:
+        return {"error": "the site is still adding up those dates; ask again in a minute", "as_of": as_of()}
+    R = ranks._R.get("rows") or {}
+    india = (country or "").upper() == "IN"
+    out = []
+    for sid, per in vals.items():
+        r = R.get(sid)
+        if not r or (platform not in ("", "all") and r.get("platform") != platform) or \
+                (country and r.get("country") != country.upper()[:2]) or (category and r.get("category") != category) or \
+                (r.get("shorts_live")):
+            continue
+        mins = sum((v[2] or 0) for v in per.values())
+        if mins:
+            out.append((mins / 60, r))
+    out.sort(key=lambda t: -t[0])
+    rows = [{"rank": i + 1, "name": r["name"], "platform": r["platform"], **_num(round(h, 1), india, " h live"),
+             "page": ch_page(r["sid"], _region(country))} for i, (h, r) in enumerate(out)]
+    res = {"as_of": as_of(), "list": {"metric": "hours streamed (time live)", "when": f"{d0} to {d1}",
+                                      "platform": platform or "all", "country": "India" if india else (country or "worldwide")},
+           "top": rows[:max(1, min(limit, 25))], "channels_ranked": len(rows)}
+    if name:
+        q = norm_name(name)
+        res["matches"] = [x for x in rows if q and q in norm_name(x["name"])][:5]
+    return res
+
+
+def game_rankings(metric: str = "hours", period: str = "7d", region: str = "in", limit: int = 10) -> dict:
+    """Games and categories ranked by hours watched, peak or viewers now (the games page)."""
+    region = "in" if region in ("in", "india", "IN") else "global"
+    rng = {"24h": "24h", "today": "24h", "7d": "7d", "30d": "1m", "1m": "1m", "3m": "3m", "6m": "6m", "ytd": "ytd",
+           "1y": "1y", "all": "all"}.get(period, "7d")
+    d = scene.categories(region, limit=200, rng=rng)
+    key = {"hours": "hw30", "peak": "peak30", "viewers_now": "viewers"}.get(metric, "hw30")
+    india = region == "in"
+    rows = sorted((r for r in d.get("rows") or [] if r.get(key)), key=lambda r: -(r.get(key) or 0))
+    return {"as_of": as_of(d.get("updated")), "region": "India" if india else "worldwide", "range": rng,
+            "metric": {"hw30": "hours watched", "peak30": "peak viewers", "viewers": "viewers now"}[key],
+            "top": [{"rank": i + 1, "game": r["game"], **_num(r.get(key), india, " h" if key == "hw30" else ""),
+                     "page": f"{SITE}{'/india' if india else ''}/c/{r['slug']}"} for i, r in enumerate(rows[:max(1, min(limit, 25))])],
+            "links": [f"{SITE}{'/india' if india else ''}/games"]}
+
+
+def superchats(period: str = "7d", date_from: str = "", date_to: str = "", month: str = "", country: str = "",
+               sid: str = "", limit: int = 10) -> dict:
+    """Super Chats (YouTube, the channels the site reads chat for): a ranking of channels, or one channel (sid)."""
+    from tracker import ytextra
+    d0, d1 = _period_dates(period, date_from, date_to, month)
+    w = ytextra.window_superchats(d0, d1)
+    R = ranks._R.get("rows") or {}
+    india = (country or "").upper() == "IN" or not country
+    disp = lambda v: {"inr": _num(v["inr"], True, "")["display"], "usd": f"${v['usd']:,.2f}", "count": v["count"]}
+    if sid:
+        v = w.get(sid)
+        return {"as_of": as_of(), "when": f"{d0} to {d1}", "channel": (R.get(sid) or {}).get("name") or sid,
+                "super_chats": disp(v) if v else None,
+                "note": "" if v else "no Super Chats recorded in these days (the site reads Super Chats only on the "
+                                     "channels it follows closely, and only while they stream)",
+                "links": [ch_page(sid, "in")]}
+    rows = [(s_, v) for s_, v in w.items() if not country or (R.get(s_) or {}).get("country") == country.upper()[:2]]
+    rows.sort(key=lambda t: -t[1]["usd"])
+    return {"as_of": as_of(), "when": f"{d0} to {d1}", "country": country or "all",
+            "top": [{"rank": i + 1, "name": (R.get(s_) or {}).get("name") or s_, **disp(v)} for i, (s_, v) in enumerate(rows[:max(1, min(limit, 25))])],
+            "note": "Super Chats are read only on the channels the site follows closely (the biggest Indian YouTube streamers)."}
+
+
+def rankings(metric: str = "hours", period: str = "7d", platform: str = "all", country: str = "", category: str = "",
              game: str = "", date_from: str = "", date_to: str = "", month: str = "", name: str = "", limit: int = 10,
              _wait: float = None) -> dict:
     """The rankings page's lists: a period (24h ... all) or any dates / a month. With name, that channel's real place."""
     if metric not in METRIC_KEYS:
         return {"error": f"metric must be one of {', '.join(METRIC_KEYS)}"}
     base, label = METRIC_KEYS[metric]
-    platform = platform if platform in PLATFORMS else "youtube"
+    platform = platform if platform in PLATFORMS else "all"
+    if period == "today":                     # today in IST, not the last 24 hours (7 Dec holdout: 'aaj')
+        date_from = date_to = ist_now().date().isoformat()
+    start = tracking_from()
+    if metric == "hours_streamed":
+        return _streamed_rank(period, date_from, date_to, month, platform, country, category, name, limit)
     country = (country or "").upper()[:2]
     g = _game_name(game) if game else ""
     india = country == "IN"
     d0, d1 = _dates(period, date_from, date_to, month)
+    if d0 and start and d1 < start:           # before the site's daily data begins: say so, never 0 (7 Dec holdout)
+        return {"error": f"no data for {d0} to {d1}: the site's daily numbers begin on {start}", "tracking_from": start,
+                "as_of": as_of()}
     if d0:
         if base == "size":
             return {"error": "followers (total) has no date range: use a period"}
@@ -423,7 +530,7 @@ def rankings(metric: str = "peak", period: str = "30d", platform: str = "youtube
         key = d.get("metric") or base + "_range"
         when = f"{d0} to {d1}"
     else:
-        period = period if period in PERIODS else "30d"
+        period = "24h" if period == "today" else period if period in PERIODS else "30d"
         key = base if base == "size" else f"{base}_{period}"
         d = ranks.top(platform, key, country, category, limit=10 ** 6, game=g)
         when = "now" if base == "size" else {"24h": "last 24 hours", "3d": "last 3 days", "7d": "last 7 days",
@@ -503,7 +610,7 @@ def channel_stats(sid: str) -> dict:
 
 def compare(sids: list, period: str = "30d") -> dict:
     """Two to four channels side by side over a period, from the rankings' numbers."""
-    period = period if period in PERIODS else "30d"
+    period = "24h" if period == "today" else period if period in PERIODS else "30d"
     R = ranks._R.get("rows") or {}
     rows = []
     for sid in (sids or [])[:4]:
@@ -693,13 +800,27 @@ SITE_INFO = {
     "predict": "Predict & Win: a free game on the site where people predict tournament results before matches start "
                "and climb a leaderboard. The site never shares players' names, handles or picks here.",
     "ask": "This Ask box answers from the site's own numbers only. Visitors get 1 question, signed-in accounts 4.",
+    "updates": "Live viewer counts: every few seconds for tracked tournaments and the biggest streams, and a full sweep "
+               "of every platform about every 2 minutes. Rankings rebuild about every 30 minutes. Subscriber, follower "
+               "and view counts are read once a day. Tournament trackers read every 2 seconds while the official "
+               "broadcast is live.",
+    "flags": "Flags: the site leaves out numbers it can't trust and marks others. Viewbotted channels (far more viewers "
+             "than followers), restreams and look-alike channels are blocked from rankings once found. SHORTS LIVE marks "
+             "YouTube channels that stream in the Shorts feed, where every swipe counts as a viewer; they are left out "
+             "of the rankings unless 'Include Shorts lives' is on. The site never says a channel cheats: it only leaves "
+             "out or marks numbers.",
+    "coverage": "YouTube, Twitch and Kick are read in full for India and worldwide; TikTok lives only in part (a few "
+                "thousand viewers at a time). Daily numbers (rankings, dates) begin on " + "{start}" + "; tournament "
+                "trackers can go back further.",
 }
 
 
 def site_info(topic: str = "overview") -> dict:
     t = (topic or "overview").lower().strip()
+    if t in ("tracking", "start", "history", "since"):
+        t = "coverage"
     key = t if t in SITE_INFO else next((k for k in SITE_INFO if k in t or t in k), "overview")
-    return {"topic": key, "text": SITE_INFO[key], "other_topics": sorted(SITE_INFO),
+    return {"topic": key, "text": SITE_INFO[key].replace("{start}", tracking_from() or "late October 2026"), "other_topics": sorted(SITE_INFO),
             "links": [f"{SITE}/rankings" if key in ("rankings", "peak", "average", "hours_watched", "views", "followers")
                       else f"{SITE}/events" if key == "tournaments" else f"{SITE}/predict" if key == "predict" else SITE]}
 
@@ -720,7 +841,8 @@ TOOLS = [
      "platform or game.", "input_schema": _s({"region": {"type": "string", "enum": ["global", "in"]}, "platform": _PLAT,
                                               "game": _STR, "limit": {"type": "integer"}})},
     {"name": "rankings", "description": "The site's streamer rankings. metric: peak, avg, hours (hours watched), views "
-     "(gained), subs_gained, followers (total). period: 24h, 3d, 7d, 30d, 3m, 6m, ytd, 1y, all; or month YYYY-MM; or "
+     "(gained), subs_gained, followers (total), hours_streamed (time live). platform: all (default) or one. period: today "
+     "(IST), 24h, 3d, 7d, 30d, 3m, 6m, ytd, 1y, all; or month YYYY-MM (this month = the current month); or "
      "date_from/date_to YYYY-MM-DD (IST days; use for yesterday, last week). country: IN for India. name: a channel's "
      "real place in that list.",
      "input_schema": _s({"metric": {"type": "string", "enum": list(METRIC_KEYS)}, "period": {"type": "string", "enum": list(PERIODS)},
@@ -741,12 +863,21 @@ TOOLS = [
      "average, official vs watch parties, platforms, top watch parties.", "input_schema": _s({"name": _STR}, ["name"])},
     {"name": "watch_parties", "description": "Watch parties of one tournament (top by peak and hours, live now), or "
      "every watch party live now if no tournament is given.", "input_schema": _s({"tournament": _STR})},
+    {"name": "game_rankings", "description": "Games and categories ranked by hours watched, peak or viewers now, in "
+     "India or worldwide, over 24h, 7d, 30d, 3m, 6m, ytd, 1y or all.",
+     "input_schema": _s({"metric": {"type": "string", "enum": ["hours", "peak", "viewers_now"]}, "period": _STR,
+                         "region": {"type": "string", "enum": ["global", "in"]}, "limit": {"type": "integer"}})},
+    {"name": "superchats", "description": "YouTube Super Chats: channels ranked by Super Chats over a period or dates "
+     "(country IN for India), or one channel's total (sid from find_channel). period: today, 24h, 7d, 30d; or "
+     "date_from/date_to YYYY-MM-DD; or month YYYY-MM.",
+     "input_schema": _s({"period": _STR, "date_from": _STR, "date_to": _STR, "month": _STR, "country": _STR, "sid": _STR,
+                         "limit": {"type": "integer"}})},
     {"name": "site_info", "description": "How the site works: " + ", ".join(sorted(SITE_INFO)) + ".",
      "input_schema": _s({"topic": _STR})},
 ]
 _FN = {"find_channel": find_channel, "live_now": live_now, "rankings": rankings, "channel_stats": channel_stats,
        "compare": compare, "rising": rising, "game_stats": game_stats, "tournament_summary": tournament_summary,
-       "watch_parties": watch_parties, "site_info": site_info}
+       "watch_parties": watch_parties, "site_info": site_info, "game_rankings": game_rankings, "superchats": superchats}
 MAX_CHARS = 9000
 
 
