@@ -139,6 +139,8 @@ askeval.HOLDOUT = _hold
 at = askeval._next_ist(0, 30)
 assert 0 < at - time.time() <= 86400
 askeval.schedule("claude-sonnet-5-5", "holdout", ["date-05"], at)
+askeval.schedule("claude-sonnet-5-5", "holdout", ["date-05"], at)        # a second start doesn't add a copy
+assert len(askeval.pending()) == 1, askeval.pending()
 assert askeval.pending()[0][3] == '["date-05"]' and "Scheduled: date-05" in askeval.admin_body()
 assert "Run holdout" in askeval.admin_body()
 from tracker import web as _w, auth as _a

@@ -227,3 +227,6 @@ for rg in ("in", "global"):
 assert 'id="ask"' not in scenepage.build_html(cat="bgmi", cat_name="BGMI", region="in")
 ask.enabled = _en
 print("BOX OK")
+res = ask.run("x", "global", [], lambda e, d: None, model_says(("text", "ANSWER: It depends. - **Live:** every 2 minutes.")))
+assert "**" not in res["text"], res
+print("PLAIN TEXT OK")

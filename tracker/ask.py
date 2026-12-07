@@ -439,6 +439,7 @@ def run(q: str, region: str = "global", history: list = None, emit=lambda ev, d:
     m = re.match(r"\s*(ANSWER|NODATA|CLARIFY|OFFTOPIC)\b\s*:?\s*", final_text)
     kind = m.group(1) if m else "ANSWER"
     text = final_text[m.end():] if m else final_text.strip()
+    text = text.replace("**", "").replace("__", "")   # plain text only (7 Dec holdout: one reply came in bold)
     if not text.strip():                      # nothing written (7 Dec holdout: a blank 'answer'): say so, not counted
         kind, text = "NODATA", "I couldn't put an answer together for that one. Try asking it a little differently."
     return {"kind": kind, "text": text.strip(), "tools": tools_log, "usage": usage_all, "usd": cost(usage_all, mdl),
