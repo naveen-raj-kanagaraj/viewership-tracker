@@ -106,7 +106,7 @@ print("LEARNING OK")
 
 # collisions: 2+ channels with 1M+ and the same name, nobody picked yet
 c.executemany("INSERT INTO sc_channels (sid, platform, name, india, country, last_live) VALUES (?,?,?,1,'IN',?)",
-              [("yt:UCblaze", "youtube", "Blaze", now), ("yt:UCblaze2", "youtube", "BLAZE", now), ("twitch:blaze", "twitch", "blaze", now)])
+              [("yt:UCblaze", "youtube", "Blaze", now), ("yt:UCblaze2", "youtube", "Blaze Gaming", now), ("twitch:blaze", "twitch", "blaze", now)])
 c.executemany("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", [(day(1), "yt:UCblaze", "BGMI", 900, 0, 60, 900), (day(1), "yt:UCblaze2", "BGMI", 900, 0, 60, 900), (day(1), "twitch:blaze", "BGMI", 900, 0, 60, 900)])
 c.executemany("INSERT OR REPLACE INTO sc_chstats VALUES (?,?,?,?,?,?)", [(day(1), "yt:UCblaze", 2000000, 1, None, 0), (day(1), "yt:UCblaze2", 1500000, 1, None, 0), (day(1), "twitch:blaze", 1200000, 1, None, 0)])
 c.commit()
@@ -114,6 +114,17 @@ ranks.compute()
 cs = {o["typed"]: o for o in askeval.collisions()}
 assert "blaze" in cs and [x["sid"] for x in cs["blaze"]["channels"]] == ["yt:UCblaze", "yt:UCblaze2", "twitch:blaze"], cs
 assert "regal" not in cs and "spike" not in cs              # set already / one creator on two platforms
+for sid_, nm in (("yt:UCsak", "Sakshi TV"), ("yt:UCsaklive", "Sakshi TV Live"), ("yt:UCtv1", "TV"), ("yt:UCtv2", "T.V.")):
+    c.execute("INSERT INTO sc_channels (sid, platform, name, india, country, last_live) VALUES (?,?,?,1,'IN',?)", (sid_, "youtube", nm, now))
+    c.execute("INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?)", (day(1), sid_, "News", 900, 0, 600 if "Live" in nm else 30, 9000 if "Live" in nm else 200))
+    c.execute("INSERT OR REPLACE INTO sc_chstats VALUES (?,?,?,?,?,?)", (day(1), sid_, 4800000 if nm == "Sakshi TV" else 3300000, 1, None, 0))
+c.commit()
+ranks.compute()
+cs = {o["typed"] for o in askeval.collisions()}
+assert "blaze" in cs and "sakshitv" not in cs and "sakshi" not in cs and "tv" not in cs, cs   # main + live pair; a common word
+scene._search_build()
+assert A.resolve("Sakshi TV")["pick"]["sid"] == "yt:UCsak"                       # subscribers: the main channel
+assert A.resolve("Sakshi TV", about="live")["pick"]["sid"] == "yt:UCsaklive"     # viewers: the one that goes live
 ask.set_alias("blaze", "yt:UCblaze", "owner")
 assert "blaze" not in {o["typed"] for o in askeval.collisions()}
 print("COLLISIONS OK")

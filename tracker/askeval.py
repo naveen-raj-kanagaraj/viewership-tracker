@@ -262,6 +262,14 @@ def schedule(mdl: str, file: str, only: list, at: int):
 def sched_loop():
     """Starts scheduled runs when due (kept in ask.db, so a restart doesn't lose them)."""
     time.sleep(60)
+    try:                                      # copies left from before schedule() skipped them (8 Dec)
+        with ask._lock:
+            c = _tables()
+            c.execute("DELETE FROM eval_sched WHERE done=0 AND rowid NOT IN (SELECT MIN(rowid) FROM eval_sched WHERE done=0 "
+                      "GROUP BY at, file, only)")
+            c.commit()
+    except Exception as e:
+        print(f"Ask eval schedule: {str(e)[:150]}")
     while True:
         try:
             with ask._lock:
@@ -323,7 +331,7 @@ def admin_body(key: str = "", run_id: int = None, only_failed: bool = False, reg
         f'<td class="n">{(r["ms"] or 0) / 1000:.1f} s</td><td>{E(r["status"] or "")}</td></tr>' for r in rs)
     buttons = "".join(f'<form method="post" action="/admin/ask/eval" style="display:inline">{hid}<input type="hidden" name="model" value="{m}">'
                       f'<button class="btn" type="submit">Run test on {n}</button></form> '
-                      for m, n in (("claude-sonnet-5-5", "Sonnet 5.5"), ("claude-haiku-4-5-20251001", "Haiku 4.5")))
+                      for m, n in (("claude-sonnet-5-5", "Sonnet 5.5"),))   # Haiku button gone (owner, 8 Dec)
     rid = run_id or (rs[0]["id"] if rs else None)
     det = ""
     if rid:
@@ -367,6 +375,8 @@ def admin_body(key: str = "", run_id: int = None, only_failed: bool = False, reg
 
 # ---------- names: collisions for the owner, and how often names pick themselves (owner, 4 Dec) -----------------------
 BIG = 1_000_000
+GENERIC = {"tv", "ch", "channel", "official", "fc", "show", "capital", "live", "news", "gaming", "music", "sports",
+           "india", "vlog", "vlogs", "games", "media", "studio", "studios", "films", "network", "radio", "kids", "the"}
 
 
 def collisions(limit: int = 60) -> list:
@@ -388,6 +398,13 @@ def collisions(limit: int = 60) -> list:
         plats = [sid.split(":")[0] for sid, _ in g]
         if len(set(plats)) == len(plats):     # one per platform: the same creator (IShowSpeed on YouTube and Twitch),
             continue                          # which the Ask box treats as one (owner, 7 Dec)
+        if n in GENERIC or len(n) <= 2:       # a common word, not a name (owner, 8 Dec: 'tv', 'ch', 'official')
+            continue
+        bare = {re.sub(r"[^\w]|_|\blive\b", "", x["name"].lower().replace("live", "")) for _, x in g}
+        if len(bare) == 1:                    # 'Sakshi TV' and 'Sakshi TV Live': one creator's main and live channels,
+            continue                          # settled by the question (viewers: the live one; subscribers: the main)
+        if not any(x.get("country") == "IN" for _, x in g):
+            continue                          # India-relevant only (owner, 8 Dec)
         g.sort(key=lambda t: -(t[1].get("size") or 0))
         out.append({"typed": n, "top": g[0][1].get("size") or 0, "india": any(x.get("country") == "IN" for _, x in g), "channels": [
             {"sid": sid, "name": x["name"], "platform": sid.split(":")[0].replace("yt", "youtube"),

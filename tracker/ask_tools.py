@@ -216,7 +216,7 @@ def _aliases() -> dict:
         return {}
 
 
-def resolve(name: str, platform: str = "") -> dict:
+def resolve(name: str, platform: str = "", about: str = "") -> dict:
     """Which channel a typed name means. Name match is the gate (exact, starts with, a whole word, then close
     spellings only if nothing matched); then subscribers / followers, activity in the last 30 days, hours watched on
     the site. Under MIN_SUBS and fan / clip channels only when typed exactly; 12+ months quiet goes last.
@@ -309,22 +309,25 @@ def resolve(name: str, platform: str = "") -> dict:
     cands = [c for c in cands if not (c["sid"] in seen_sid or seen_sid.add(c["sid"]))]
     cands.sort(key=lambda c: (bool(c["last"]) and c["last"] < now - 365 * 86400,      # quiet for a year: last
                               -(c["subs"] or 0), not (c["last"] >= now - 30 * 86400), -c["hours"]))
-    people, seen_p = [], set()               # one person on several platforms is one choice, not several (owner, 7 Dec):
+    people, group = [], {}                    # one person on several platforms is one choice, not several (owner, 7 Dec):
     for c in cands:                           # same cleaned name = same creator; their biggest channel stands for them
         k = norm_name(c["name"]) or c["sid"]
-        if k not in seen_p:
-            seen_p.add(k)
+        if k not in group:
             people.append(c)
+        group.setdefault(k, []).append(c)
     top = people[0]
+    if about == "live":                       # a question about streams / viewers: the creator's channel that goes live
+        top = max(group[norm_name(top["name"]) or top["sid"]], key=lambda c: (c["hours_30d"], c["subs"] or 0))
+        people = [top] + people[1:]           # most ('Sakshi TV' vs 'Sakshi TV Live', owner 8 Dec)
     if len(people) == 1 or (top["subs"] or 0) >= ratio * max(people[1]["subs"] or 0, 1):
         return done("auto", top)
     return done("choices", choices=people[:CHOICES])
 
 
-def find_channel(name: str, platform: str = "", limit: int = 6) -> dict:
+def find_channel(name: str, platform: str = "", limit: int = 6, about: str = "") -> dict:
     """Channels for a name, nickname or typo (resolve()). One clear match: that channel. Not sure: the choices go to
     the person as buttons and the question waits for their pick."""
-    r = resolve(name, platform)
+    r = resolve(name, platform, about)
     if r.get("error"):
         return {"error": r["error"]}
     def detail(c):
@@ -839,8 +842,10 @@ _STR = {"type": "string"}
 _PLAT = {"type": "string", "enum": list(PLATFORMS)}
 TOOLS = [
     {"name": "find_channel", "description": "Find channels by name, handle, nickname or a misspelling. Returns sids for "
-     "the other lookups. If several match, ask the user which one.",
-     "input_schema": _s({"name": _STR, "platform": {"type": "string", "enum": list(PLATFORMS[:-1])}}, ["name"])},
+     "the other lookups. about: live for questions about streams, viewers or hours (picks the creator's channel that "
+     "goes live most, e.g. 'X Live'), channel for subscribers or views (their main channel).",
+     "input_schema": _s({"name": _STR, "platform": {"type": "string", "enum": list(PLATFORMS[:-1])},
+                         "about": {"type": "string", "enum": ["live", "channel"]}}, ["name"])},
     {"name": "live_now", "description": "Who is live right now and total viewers, worldwide or India, optionally one "
      "platform or game.", "input_schema": _s({"region": {"type": "string", "enum": ["global", "in"]}, "platform": _PLAT,
                                               "game": _STR, "limit": {"type": "integer"}})},

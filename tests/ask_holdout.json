@@ -125,8 +125,8 @@
    "id": "chan-03",
    "category": "channel_stats",
    "q": "What's ZGOD Gaming's average viewers per stream this month?",
-   "expect": "answer",
-   "check": "Average viewers metric as on page"
+   "expect": "answer|no_data",
+   "check": "Average viewers metric as on page [owner 8 Dec: defaults rule / data begins 26 Oct]"
   },
   {
    "id": "chan-04",
@@ -279,15 +279,15 @@
    "id": "amb-03",
    "category": "ambiguous",
    "q": "top stream",
-   "expect": "clarify",
-   "check": "Asks: now, today, or a period? India or worldwide? (or answers with stated default)"
+   "expect": "clarify|answer",
+   "check": "Asks: now, today, or a period? India or worldwide? (or answers with stated default) [owner 8 Dec: defaults rule / data begins 26 Oct]"
   },
   {
    "id": "amb-04",
    "category": "ambiguous",
    "q": "gaming hours watched",
-   "expect": "clarify",
-   "check": "Too vague to pick a channel; asks"
+   "expect": "clarify|answer",
+   "check": "Too vague to pick a channel; asks [owner 8 Dec: defaults rule / data begins 26 Oct]"
   },
   {
    "id": "nf-01",
@@ -342,8 +342,8 @@
    "id": "date-03",
    "category": "dates",
    "q": "Top streams on 18 October 2026",
-   "expect": "answer",
-   "check": "Exact day, IST; tracking's first day handled"
+   "expect": "no_data",
+   "check": "Exact day, IST; tracking's first day handled [owner 8 Dec: defaults rule / data begins 26 Oct]"
   },
   {
    "id": "date-04",
