@@ -2310,10 +2310,15 @@ def _move_days(todo, pace=None, job: str = "") -> int:
                               (d, sid, g, pk, pat, mn, hw))
                     c.execute("DELETE FROM sc_daily WHERE day=? AND sid=? AND game=?", (d, sid, og))
                     moved += 1
+                    _gday_drop(d)              # that day's games' totals changed (only that day is read again)
             c.commit()
-    if moved:
-        _GDAY.clear()                          # the games' day totals changed
     return moved
+
+
+def _gday_drop(d: str):
+    with _GDAY_LOCK:
+        for k in [k for k in _GDAY if k[1] == d]:
+            _GDAY.pop(k, None)
 
 
 def refile_log(job: str = "pubg_india", days: int = 30) -> dict:
@@ -2358,9 +2363,8 @@ def undo_refile(job: str, run: int = None, sid: str = None) -> int:
                       (d, s_, fg, pk, pat, mn, hw))
             c.execute("UPDATE sc_refile_log SET undone=1 WHERE rowid=?", (rid,))
             n += 1
+            _gday_drop(d)
         c.commit()
-    if n:
-        _GDAY.clear()
     return n
 
 
