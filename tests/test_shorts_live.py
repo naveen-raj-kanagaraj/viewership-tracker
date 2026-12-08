@@ -78,4 +78,10 @@ assert 'id="cshorts"' in rankpage.build_html("in")
 assert ranks.SHORTS_RX.search("Live 🔥 Playing Indian Bike Driving 3D #VerticalLive") and not ranks.SHORTS_RX.search("Short break, back soon")
 L = scene._lives("yt:UCloop")
 assert len(L) == 3 and L[0]["shorts"] and L[2]["shorts"] and L[0]["title"].startswith("GTA 5 LIVE"), L
+# a name search builds only the matching rows, at their real places (8 Dec: rankings search took 8 to 20 s)
+for k in (dict(), dict(shorts=True)):
+    full = ranks.top("all", "peak_7d", limit=10 ** 6, **k)["rows"]
+    some = ranks.top("all", "peak_7d", limit=200, want=lambda r: "a" in r["name"].lower(), **k)["rows"]
+    assert [(r["sid"], r["rank"]) for r in some] == [(r["sid"], r["rank"]) for r in full if "a" in r["name"].lower()], (some, full)
+    assert ranks.top("all", "peak_7d", limit=2, **k)["rows"] == full[:2]
 print("SHORTS LIVE OK")
