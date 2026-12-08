@@ -1419,10 +1419,12 @@ def scene_lookup():
         with __import__("tracker").store.reading():
             known = {r[0] for r in scene._db().execute(
                 f"SELECT sid FROM sc_channels WHERE sid IN ({','.join('?' * len(allsids)) or 'NULL'})", allsids)}
-        try:
-            ytextra.track_found(res)            # every channel found is followed from now on (daily stats)
-        except Exception as e:
-            print(f"Track found: {str(e)[:100]}")
+        def follow():                         # every channel found is followed from now on (daily stats); in the
+            try:                              # background: it waits for the database writer (8 Dec: up to 30 s)
+                ytextra.track_found(res)
+            except Exception as e:
+                print(f"Track found: {str(e)[:100]}")
+        threading.Thread(target=follow, daemon=True, name="track-found").start()
         return {k: [{**x, "known": x["sid"] in known} for x in L] for k, L in res.items()}
     return _memo(f"/api/lookup:{q.lower()}", 600, _jdump(build), "application/json")
 
@@ -1569,10 +1571,12 @@ def _topch_search(plat, metric, country, category, game, d0, d1, q, sh=False):
         b = min(d1, _dt.now(events.REPORT_TZ).strftime("%Y-%m-%d"))
         base = (metric or "peak").split("_")[0]
         base = base if base in ranks.RANGE_BASES + ranks.MONTH_BASES else "peak"
-        d = ranks.top_range(plat, base, country, category, d0, b, limit=10 ** 6, game=game, shorts=sh)
+    want = lambda r: q in (r.get("name") or "").lower() or q in r["sid"].lower()   # only the matches are built
+    if d0 or d1:
+        d = ranks.top_range(plat, base, country, category, d0, b, limit=200, game=game, shorts=sh, want=want)
     else:
-        d = ranks.top(plat, metric, country, category, limit=10 ** 6, game=game, shorts=sh)
-    hits = [r for r in d.get("rows") or [] if q in (r.get("name") or "").lower() or q in r["sid"].lower()]
+        d = ranks.top(plat, metric, country, category, limit=200, game=game, shorts=sh, want=want)
+    hits = d.get("rows") or []
     other = []                                # the same name elsewhere, and why it isn't in this list
     if len(hits) < 5:
         from tracker import scene

@@ -1165,30 +1165,47 @@ def kick_info(slug: str) -> dict:
     return j
 
 
-def lookup(q: str) -> dict:
-    """Channels matching q on YouTube (channel search), Twitch (channel search) and Kick (exact channel name)."""
+def lookup(q: str, wait: float = 6.0) -> dict:
+    """Channels matching q on YouTube (channel search), Twitch (channel search) and Kick (exact channel name). The three
+    are asked at once and whatever hasn't answered within `wait` seconds is left out (8 Dec: one after another, the
+    compare page's search took 30 to 60 s)."""
+    from concurrent.futures import ThreadPoolExecutor, wait as _wait
     out = {"youtube": [], "twitch": [], "kick": []}
-    try:
-        out["youtube"] = yt_channel_search(q)
-    except Exception:
-        pass
-    if platforms._keys("twitch"):
-        try:
-            for x in (platforms._get("twitch", "https://api.twitch.tv/helix/search/channels", {"query": q, "first": 6}).get("data") or []):
-                out["twitch"].append({"sid": "twitch:" + x["broadcaster_login"].lower(), "name": x.get("display_name") or x["broadcaster_login"],
-                                      "logo": x.get("thumbnail_url") or "", "live": bool(x.get("is_live")),
-                                      "subs_text": x.get("game_name") or "", "handle": x["broadcaster_login"]})
-        except Exception:
-            pass
+
+    def yt():
+        return yt_channel_search(q)
+
+    def tw():
+        res = []
+        for x in (platforms._get("twitch", "https://api.twitch.tv/helix/search/channels", {"query": q, "first": 6}).get("data") or []):
+            res.append({"sid": "twitch:" + x["broadcaster_login"].lower(), "name": x.get("display_name") or x["broadcaster_login"],
+                        "logo": x.get("thumbnail_url") or "", "live": bool(x.get("is_live")),
+                        "subs_text": x.get("game_name") or "", "handle": x["broadcaster_login"]})
+        return res
+
     slug = re.sub(r"[^a-z0-9_-]", "", q.lower().replace(" ", ""))[:40]
+
+    def kk():
+        res = []
+        for x in (platforms._get("kick", "https://api.kick.com/public/v1/channels", [("slug", slug)]).get("data") or []):
+            live = (x.get("stream") or {}).get("is_live")
+            res.append({"sid": "kick:" + x["slug"].lower(), "name": x["slug"], "logo": "", "live": bool(live),
+                        "subs_text": (x.get("category") or {}).get("name") or "", "handle": x["slug"]})
+        return res
+    jobs = {"youtube": yt}
+    if platforms._keys("twitch"):
+        jobs["twitch"] = tw
     if slug and platforms._keys("kick"):
+        jobs["kick"] = kk
+    ex = ThreadPoolExecutor(max_workers=3)
+    futs = {ex.submit(f): k for k, f in jobs.items()}
+    done, _ = _wait(futs, timeout=wait)
+    for f in done:
         try:
-            for x in (platforms._get("kick", "https://api.kick.com/public/v1/channels", [("slug", slug)]).get("data") or []):
-                live = (x.get("stream") or {}).get("is_live")
-                out["kick"].append({"sid": "kick:" + x["slug"].lower(), "name": x["slug"], "logo": "", "live": bool(live),
-                                    "subs_text": (x.get("category") or {}).get("name") or "", "handle": x["slug"]})
+            out[futs[f]] = f.result() or []
         except Exception:
             pass
+    ex.shutdown(wait=False)
     return out
 
 

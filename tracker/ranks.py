@@ -886,11 +886,24 @@ def _creator_keys(at) -> dict:
     return _CK["v"]
 
 
+def _pick(rows: list, limit: int, want):
+    """[(place, row)]: the first `limit` rows, or every row `want(row)` is true for (a name search: only those are built,
+    not all ~150,000; 8 Dec: rankings search took 8 to 20 s)."""
+    if want is None:
+        return list(enumerate(rows[:limit], 1))
+    return [(i, r) for i, r in enumerate(rows, 1) if want(r)][:limit]
+
+
 def top(platform: str = "youtube", metric: str = "size", country: str = "", category: str = "", limit: int = 100, game: str = "",
-        shorts: bool = False) -> dict:
+        shorts: bool = False, want=None) -> dict:
     """shorts: include Shorts-feed lives (owner, 6 Dec: out of every list by default, with an 'Include Shorts lives' switch;
     always out of the views lists)."""
     from tracker import scene
+    mk = (platform, metric, country, category, game, shorts, _R["at"], int(time.time() // 120) if game else 0)
+    hit = _TOPM.get(mk)                       # the same list again (typing a name in the search box): kept 2 minutes
+    if hit and time.time() - hit[0] < 120:
+        d, rows, wr, game = hit[1], hit[2], hit[3], hit[4]
+        return {**d, "rows": _top_rows(rows, limit, want, game, wr)}
     by_game = bool(game) and metric.split("_")[0] in ("peak", "avg", "live")
     gl = game_live(game) if game else {}
     at = _R["at"]
@@ -921,19 +934,30 @@ def top(platform: str = "youtube", metric: str = "size", country: str = "", cate
     if platform == "all":                     # the same creator on YouTube and Kick: once, with the other as 'also'
         from tracker import ytextra
         rows = ytextra.one_per_creator(rows, metric, keys=_creator_keys(at))
+    wr = None
     if country and rows and WORLD_RANKS:      # each channel's place worldwide in the same list (off: see WORLD_RANKS)
         try:
             wr = _world50(platform, metric, "", game, gl, by_game)       # the Global page's list: no section filter
-            rows = [{**r, "world_rank": wr.get(r["sid"]) if (wr.get(r["sid"]) or 999) <= WORLD_TOP else None} for r in rows]
         except Exception as e:
             print(f"World ranks: {str(e)[:80]}")
     games = _game_list(platform, category, country, at)
     if category and category != "Gaming" and platform == "youtube":
         games = []
-    return {"platform": platform, "metric": metric, "total": len(rows), "updated": at, "games": games,
-            "history_from": _R.get("first_day"),
-            "rows": [{**r, "game": game or r["game"], "rank": i + 1, "now": _now_live(r["sid"])} for i, r in enumerate(rows[:limit])],
-            "categories": cats, "countries": [{"code": a, "name": b} for a, b in ctrs]}
+    d = {"platform": platform, "metric": metric, "total": len(rows), "updated": at, "games": games,
+         "history_from": _R.get("first_day"), "categories": cats, "countries": [{"code": a, "name": b} for a, b in ctrs]}
+    if len(_TOPM) > 60:
+        _TOPM.clear()
+    _TOPM[mk] = (time.time(), d, rows, wr, game)
+    return {**d, "rows": _top_rows(rows, limit, want, game, wr)}
+
+
+_TOPM = {}
+
+
+def _top_rows(rows, limit, want, game, wr):
+    return [{**r, "game": game or r["game"], "rank": i, "now": _now_live(r["sid"]),
+             **({"world_rank": wr.get(r["sid"]) if (wr.get(r["sid"]) or 999) <= WORLD_TOP else None} if wr is not None else {})}
+            for i, r in _pick(rows, limit, want)]
 
 
 # ---- any dates (owner, 29 Nov: "give an option to choose the dates") -------------------------------------------------
@@ -1079,7 +1103,7 @@ def _range_row(r, v, x=None):
 
 
 def top_range(platform: str, base: str, country: str, category: str, d0: str, d1: str, limit: int = 100,
-              game: str = "", shorts: bool = False) -> dict:
+              game: str = "", shorts: bool = False, want=None) -> dict:
     """The channel rankings for any dates: the same channels as the rankings (same exclusions: viewbots, blocked,
     not streamers), ranked by peak / average viewers / hours watched between d0 and d1. Rows carry peak_range,
     avg_range, live_range; world_rank is the place in the same list worldwide (top 50)."""
@@ -1108,9 +1132,9 @@ def top_range(platform: str, base: str, country: str, category: str, d0: str, d1
             rows = ytextra.one_per_creator(rows, metric, keys=_creator_keys(at))
         return rows
     rows = ranked(country)
+    wr = None
     if country and rows and WORLD_RANKS:
         wr = {r["sid"]: i + 1 for i, r in enumerate(ranked("", cap=WORLD_TOP + 200, cat="")[:WORLD_TOP])}   # the Global page's list
-        rows = [{**r, "world_rank": wr.get(r["sid"])} for r in rows]
     with _lock:
         cats = [] if platform == "all" else \
             sorted({r["category"] for r in _R["rows"].values() if r["platform"] == platform and r["category"]}, key=str.lower)
@@ -1121,7 +1145,8 @@ def top_range(platform: str, base: str, country: str, category: str, d0: str, d1
         games = []
     return {"platform": platform, "metric": metric, "from": d0, "to": d1, "total": len(rows), "updated": at, "month_x": bool(mxx),
             "games": games, "history_from": _R.get("first_day"),
-            "rows": [{**r, "rank": i + 1, "now": _now_live(r["sid"])} for i, r in enumerate(rows[:limit])],
+            "rows": [{**r, "rank": i, "now": _now_live(r["sid"]), **({"world_rank": wr.get(r["sid"])} if wr is not None else {})}
+                     for i, r in _pick(rows, limit, want)],
             "categories": cats, "countries": [{"code": a, "name": b} for a, b in ctrs]}
 
 

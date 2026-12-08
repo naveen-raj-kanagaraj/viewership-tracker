@@ -5446,7 +5446,40 @@ def _search_build():
 def _publish(by: dict, R: dict):
     rows = sorted(by.values(), key=lambda x: -(x[11] or 0))   # biggest first, so the first matches are the ones to show
     games = {x.get("game") for x in R.values() if x.get("game")} | set(_SIDX.get("games") or [])
-    _SIDX.update(rows=rows, games=sorted(set(g for g in games if g) | {g for g, _ in GAMES}), ts=time.time())
+    blobs = {"global": _blob(range(len(rows)), rows), "in": _blob([i for i, r in enumerate(rows) if r[10]], rows)}
+    _SIDX.update(rows=rows, games=sorted(set(g for g in games if g) | {g for g, _ in GAMES}), ts=time.time(), blobs=blobs)
+
+
+def _blob(idx, rows) -> dict:
+    """Every name (and stored title) joined into one string, so a search is one fast scan in C instead of a Python loop
+    over ~1 million channels (8 Dec: 2 to 2.6 s a search). \x00 between rows: no match runs across two channels."""
+    idx = list(idx)
+    out = {"idx": idx}
+    for k, col in (("names", 2), ("titles", 3)):
+        starts, parts, pos = [], [], 0
+        for i in idx:
+            t = rows[i][col] or ""
+            starts.append(pos)
+            parts.append(t)
+            pos += len(t) + 1
+        out[k] = ("\x00".join(parts), starts)
+    return out
+
+
+def _find(blob: tuple, idx: list, q: str, limit: int, skip=None) -> list:
+    """Row indexes (in index order) whose text contains q, at most limit, leaving out those skip(i) is true for."""
+    import bisect
+    text, starts = blob
+    out, pos, n = [], 0, len(starts)
+    while len(out) < limit:
+        i = text.find(q, pos)
+        if i < 0:
+            break
+        k = bisect.bisect_right(starts, i) - 1
+        if not (skip and skip(idx[k])):
+            out.append(idx[k])
+        pos = starts[k + 1] if k + 1 < n else len(text)
+    return out
 
 
 def _search_quick():
@@ -5546,18 +5579,22 @@ def search(q: str, region: str = "in", limit: int = 20) -> dict:
         _search_build()
     with _lock:
         live = {sid: x for sid, x in _LIVE.items()}
-    by_name, by_title = [], []
-    for r in _SIDX["rows"]:
-        if region == "in" and not r[10]:
-            continue
-        lv = live.get(r[0])
-        if q in r[2]:
-            if len(by_name) < limit:
-                by_name.append(r)
-        elif len(by_title) < limit and (q in r[3] or lv and q in (lv.get("title") or "").lower()):
-            by_title.append(r)
-        if len(by_name) >= limit and len(by_title) >= limit:
-            break
+    rows, bl = _SIDX["rows"], (_SIDX.get("blobs") or {}).get("in" if region == "in" else "global")
+    if bl and "\x00" not in q:
+        by_name = [rows[i] for i in _find(bl["names"], bl["idx"], q, limit)]
+        by_title = [rows[i] for i in _find(bl["titles"], bl["idx"], q, limit, skip=lambda i: q in rows[i][2])]
+    else:
+        by_name, by_title = [], []
+        for r in rows:
+            if region == "in" and not r[10]:
+                continue
+            if q in r[2]:
+                if len(by_name) < limit:
+                    by_name.append(r)
+            elif len(by_title) < limit and q in r[3]:
+                by_title.append(r)
+            if len(by_name) >= limit and len(by_title) >= limit:
+                break
     have = {r[0] for r in by_name + by_title}
     for sid, x in live.items():                       # live right now but newer than the index
         if sid in have or region == "in" and not x.get("india", True):
