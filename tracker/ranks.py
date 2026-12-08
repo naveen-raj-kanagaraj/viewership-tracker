@@ -531,6 +531,7 @@ def _save_days(d0: str, d1: str, days: dict):
         with open(tmp, "wb") as f:
             pickle.dump({"from": d0, "to": d1, "at": time.time(), "days": days}, f, protocol=pickle.HIGHEST_PROTOCOL)
         os.replace(tmp, DAYS)
+        _PD.update(mt=None, v=None)          # written in this process (tests, a rankings run here): read it next time
     except Exception as e:
         print(f"Ranks days: {str(e)[:100]}")
 
@@ -543,16 +544,34 @@ def _days():
     except OSError:
         return None
     if _PD["mt"] != mt:
+        if _PD["v"] is not None:              # a newer file: load it in the background and answer from the one we have
+            with _PD_LOCK:                    # (8 Dec 05:00 IST: 'top streamer yesterday' waited on a 10-20 s reload
+                if not _PD.get("loading"):    #  under a rankings build and gave up)
+                    _PD["loading"] = True
+                    threading.Thread(target=_days_load, args=(DAYS, mt, True), daemon=True, name="ranks-days").start()
+            return _PD["v"]
         with _PD_LOCK:
             if _PD["mt"] != mt:
-                try:
-                    with open(DAYS, "rb") as f:
-                        _PD["v"] = pickle.load(f)
-                except Exception as e:
-                    print(f"Ranks days: {str(e)[:100]}")
-                    _PD["v"] = None
-                _PD["mt"] = mt
+                _days_load(DAYS, mt, False)
     return _PD["v"]
+
+
+def _days_load(path, mt, warm):
+    try:
+        with open(path, "rb") as f:
+            v = pickle.load(f)
+        _PD["v"] = v
+    except Exception as e:
+        print(f"Ranks days: {str(e)[:100]}")
+        if _PD["v"] is None:
+            _PD["v"] = None
+    _PD["mt"] = mt
+    _PD["loading"] = False
+    if warm:
+        try:                                  # today and yesterday summed from the new file straight away
+            warm_days()
+        except Exception as e:
+            print(f"Ranks days warm: {str(e)[:100]}")
 
 
 def _clean(rows: dict) -> int:
