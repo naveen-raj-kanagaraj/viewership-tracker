@@ -56,7 +56,7 @@ call = model_says(("tool", "find_channel", {"name": "naman"}), ("text", "ANSWER:
 r = ask.ask("How big is Naman?", "in", [], w, emit, call)
 assert r["kind"] == "answer" and r["counted"] and r["left"] == 0, r
 assert "".join(d for e, d in ev if e == "delta").startswith("MortaL peaked at 9,000"), ev   # marker never shown
-assert ("status", "find_channel") in ev
+assert ("status", {"tool": "find_channel", "text": "Looking up mortal…"}) in ev or any(e[0] == "status" and e[1]["tool"] == "find_channel" for e in ev), ev
 body = call.calls[1]
 assert body["messages"][-1]["content"][0]["type"] == "tool_result" and "MortaL" in body["messages"][-1]["content"][0]["content"]
 assert body["system"][0]["cache_control"] == {"type": "ephemeral"} and body["tools"][-1]["cache_control"]
@@ -198,6 +198,24 @@ hits = [ask.ask(f"rate {i}", "global", [], ask.ident(None, "", "10.1.1.1"), emit
         for i in range(ask.IP_PER_MIN + 1)]
 assert hits[-1]["locked"]["message"] == ask.MSG_SLOW and "kind" in hits[0]
 ask.ANON_LIMIT = 1
+# rollout modes (owner, 8 Dec): admin -> signed-in accounts -> everyone
+ask.SWITCH.write_text('{"mode": "signed_in"}'); ask._SW["at"] = 0
+assert ask.mode() == "signed_in" and ask.enabled()
+anon = ask.ident(None, "", "10.9.9.9")
+assert not ask.state(anon)["enabled"] and ask.ask("x", "global", [], anon, emit, model_says())["locked"]["why"] == "off"
+usr = asker("user", 40)
+assert ask.state(usr)["enabled"]
+ask.SWITCH.write_text('{"mode": "admin"}'); ask._SW["at"] = 0
+assert ask.mode() == "admin" and not ask.enabled() and not ask.state(usr)["enabled"] and ask.state(adm)["enabled"]
+ask.SWITCH.write_text('{"mode": "everyone"}'); ask._SW["at"] = 0
+assert ask.state(anon)["enabled"]
+ask.SWITCH.write_text('{"enabled": true}'); ask._SW["at"] = 0
+assert ask.mode() == "everyone"
+assert ask.MSG_SIGNIN == f"Sign in to ask {ask.USER_LIMIT} more." and ask.MSG_USED.startswith("That's all your free questions. Want more? Email")
+assert ask.status_text("find_channel", {"name": "MortaL"}) == "Looking up MortaL…" and ask.status_text("live_now", {}) == "Checking live data…"
+f = {}
+ask._faces({"rows": [{"sid": "yt:UCx", "name": "SNAX GAMING", "logo": "https://x/y.jpg"}], "sid": "kick:mortal", "name": "MortaL"}, f)
+assert f["snax gaming"]["logo"] == "https://x/y.jpg" and f["mortal"]["platform"] == "kick", f
 print("SWITCH AND RATE OK")
 
 # the log: who (id only), counted, tokens, cost; nothing personal

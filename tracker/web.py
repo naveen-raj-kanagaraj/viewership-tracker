@@ -1112,7 +1112,7 @@ def ask_post():
                 yield f"event: done\ndata: {json.dumps({'timeout': True, 'error': ask.MSG_TIMEOUT, 'url': url, 'label': label})}\n\n"
                 return
             if ev == "status":
-                last_tool = d
+                last_tool = d.get("tool") if isinstance(d, dict) else d
             elif ev == "delta":
                 texting = True
             yield f"event: {ev}\ndata: {json.dumps(d, ensure_ascii=False)}\n\n"

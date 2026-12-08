@@ -314,8 +314,9 @@ def admin_body(key: str = "", run_id: int = None, only_failed: bool = False, reg
     when = lambda ts: datetime.fromtimestamp(ts, events.REPORT_TZ).strftime("%d %b %H:%M") if ts else "-"
     spent = ask.spent()
     status = (f'<div class="card"><h2>Ask box</h2><table>'
-              f'<tr><td>On for everyone</td><td>{"yes" if ask.enabled() else "no"} <span class="mut">(tracker/live/ask.json enabled: '
-              f'{bool(sw.get("enabled"))}; ASK_ENABLED: {os.getenv("ASK_ENABLED", "1")})</span></td></tr>'
+              f'<tr><td>Who sees it</td><td>{ {"admin": "Admin only (testing)", "signed_in": "Signed-in accounts", "everyone": "Everyone"}[ask.mode()]} '
+              f'<span class="mut">(tracker/live/ask.json mode: {E(str(sw.get("mode") or ("everyone" if sw.get("enabled") else "admin")))}; '
+              f'ASK_ENABLED: {os.getenv("ASK_ENABLED", "1")})</span></td></tr>'
               f'<tr><td>API key on the server</td><td>{"yes" if ask.key() else "<b class=bad>no</b>: add ANTHROPIC_API_KEY to .env"}</td></tr>'
               f'<tr><td>Model</td><td>{E(ask.model())}</td></tr>'
               f'<tr><td>Spend this month</td><td>${spent:.2f} of ${ask.MONTHLY_USD:.0f}{" <b class=bad>resting</b>" if spent >= ask.MONTHLY_USD else ""}</td></tr>'

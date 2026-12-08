@@ -80,6 +80,7 @@ def stub(body, on_text):
     return [{"type": "text", "text": t}], "end_turn", {"input_tokens": 50, "output_tokens": 5}
 ask.key = lambda: "k"
 ask.enabled = lambda: True
+ask.allowed = lambda who: True
 who = lambda u: {"uid": u, "ids": [u], "kind": "user", "limit": 4, "admin": False, "iph": ""}
 ev = []
 r = ask.ask("how big is regal", "in", [], who("u:1"), lambda e, d: ev.append(e), call=stub)

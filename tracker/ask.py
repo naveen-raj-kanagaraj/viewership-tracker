@@ -42,8 +42,8 @@ MAX_TOOLS = 6
 IP_PER_MIN = int(os.getenv("ASK_IP_PER_MIN", "4"))
 CACHE_SEC = 60
 CONTACT = "mail2lge@gmail.com"
-MSG_SIGNIN = "Sign in to ask more questions."
-MSG_USED = f"You've used all your free questions. For more access, email us at {CONTACT}"
+MSG_SIGNIN = f"Sign in to ask {USER_LIMIT} more."
+MSG_USED = f"That's all your free questions. Want more? Email {CONTACT}"
 MSG_REST = "Ask is resting until next month"
 MSG_SLOW = "Too many questions from here in a minute. Try again shortly."
 MSG_ERROR = "Ask couldn't answer right now. Try again in a minute. This didn't use a question."
@@ -90,8 +90,24 @@ def switch() -> dict:
     return _SW["d"]
 
 
+def mode() -> str:
+    """Who sees the box: 'admin' (testing), 'signed_in' (accounts only) or 'everyone'. tracker/live/ask.json
+    {"mode": ...}; an older {"enabled": true} means everyone. ASK_ENABLED=0 in .env: admin only, whatever the file says."""
+    sw = switch()
+    m = sw.get("mode") or ("everyone" if sw.get("enabled") else "admin")
+    if os.getenv("ASK_ENABLED", "1") == "0" or not key() or m not in ("admin", "signed_in", "everyone"):
+        return "admin"
+    return m
+
+
 def enabled() -> bool:
-    return os.getenv("ASK_ENABLED", "1") != "0" and bool(switch().get("enabled")) and bool(key())
+    """On for at least someone besides the admin: the pages include the box (state() says who sees it)."""
+    return mode() != "admin"
+
+
+def allowed(who: dict) -> bool:
+    m = mode()
+    return bool(key()) and (bool(who.get("admin")) or m == "everyone" or (m == "signed_in" and who.get("kind") == "user"))
 
 
 # ---------- ask.db -----------------------------------------------------------------------------------------------------
@@ -258,7 +274,7 @@ def state(who: dict) -> dict:
     """What the box shows before a question: on / off, questions left, and the locked message if any."""
     n = used(who["ids"])
     left = max(0, who["limit"] - n)
-    st = {"enabled": enabled() or (who.get("admin") and bool(key())), "left": left, "limit": who["limit"],
+    st = {"enabled": allowed(who), "left": left, "limit": who["limit"],
           "signed_in": who["kind"] == "user", "locked": None}
     if spent() >= MONTHLY_USD:
         st["locked"] = {"why": "resting", "message": MSG_REST}
@@ -303,7 +319,10 @@ Your reply.
   NODATA: the lookups don't have it.
   CLARIFY: one short question back, when the question is ambiguous (for example "who's best?": best by peak viewers, hours watched or growth?).
   OFFTOPIC: not about this site or its data. Say politely you only answer questions about live.letsgrowesports.com.
-- 2 to 5 short sentences, plain text, no markdown, no tables, no emojis, no em dashes.
+- Layout, plain text (no markdown, no tables, no emojis, no em dashes, no filler like "Great question" or "Here's what I found"):
+  First line: the headline, the one thing asked for, as "Name · number what", using the display string exactly (for example "SNAX GAMING · 2,11,073 peak viewers" or "BGMI · 1,52,300 watching now"). For a NODATA, CLARIFY or OFFTOPIC reply, or a how-the-site-works answer, write a plain sentence instead.
+  Then 1 or 2 short sentences: the period or default used, and any note or flag.
+  A list of 3 or more channels or games: after the headline, one line each, "1. Name | Platform | number what" (Platform empty for a game), at most 10 lines.
 - End an ANSWER or NODATA with "As of" and the time from the lookups' as_of (for example "As of 22:40 IST."), then a new line with 1 to 3 links from the lookups' "links" or "page" fields, each on its own line. Never invent a link. Write the reply once: never correct or comment on your own reply inside it.
 - A channel or stream with stream_type in the data is a 24/7 stream: whenever you name it, say so in a few words ("a 24/7 loop of reruns", "a 24/7 clock stream, not a creator"). They are left out of the creator rankings, so never call one a top streamer.
 - Match results and predictions: don't predict; point to Predict & Win, the site's free prediction game: https://live.letsgrowesports.com/predict. Never call it betting or gambling.
@@ -392,7 +411,7 @@ def run(q: str, region: str = "global", history: list = None, emit=lambda ev, d:
         if isinstance(h, dict) and h.get("q") and h.get("a"):
             msgs += [{"role": "user", "content": str(h["q"])[:500]}, {"role": "assistant", "content": str(h["a"])[:1500]}]
     msgs.append({"role": "user", "content": q})
-    mdl, usage_all, tools_log = mdl or model(), {}, []
+    mdl, usage_all, tools_log, faces = mdl or model(), {}, [], {}
     body = {"model": mdl, "max_tokens": 2000, "system": _system(region), "tools": _tools(), "messages": msgs}   # room for
                                                                           # thinking: 700 left a reply empty (7 Dec holdout)
     final_text = ""
@@ -433,17 +452,18 @@ def run(q: str, region: str = "global", history: list = None, emit=lambda ev, d:
             {k: v for k, v in b.items() if not k.startswith("_")} for b in blocks]}]
         results = []
         for b in uses:
-            emit("status", b["name"])
+            emit("status", {"tool": b["name"], "text": status_text(b["name"], b.get("input") or {})})
             out = ask_tools.run(b["name"], b.get("input") or {})
             tools_log.append({"name": b["name"], "args": b.get("input"), "ms": out.pop("_ms", None),
                               "error": out.get("error")})
             if trace is not None:                                   # the accuracy test checks numbers against these
                 trace.append(out)
+            _faces(out, faces)
             if b["name"] == "find_channel" and out.get("choices"):  # not sure which channel: the person picks (owner,
                 if st["sent"]:                                      # 4 Dec); no more model calls for this question
                     emit("reset", None)
                 return {"kind": "CLARIFY", "text": "Which one did you mean?", "choices": out["choices"][:ask_tools.CHOICES],
-                        "typed": out.get("query", ""), "tools": tools_log, "usage": usage_all, "usd": cost(usage_all, mdl),
+                        "typed": out.get("query", ""), "tools": tools_log, "usage": usage_all, "usd": cost(usage_all, mdl), "faces": faces,
                         "ms": int((time.time() - t0) * 1000), "model": mdl}
             results.append({"type": "tool_result", "tool_use_id": b["id"], "content": json.dumps(out, ensure_ascii=False, default=str)})
         body["messages"] = body["messages"] + [{"role": "user", "content": results}]
@@ -454,7 +474,47 @@ def run(q: str, region: str = "global", history: list = None, emit=lambda ev, d:
     if not text.strip():                      # nothing written (7 Dec holdout: a blank 'answer'): say so, not counted
         kind, text = "NODATA", "I couldn't put an answer together for that one. Try asking it a little differently."
     return {"kind": kind, "text": text.strip(), "tools": tools_log, "usage": usage_all, "usd": cost(usage_all, mdl),
-            "ms": int((time.time() - t0) * 1000), "model": mdl}
+            "ms": int((time.time() - t0) * 1000), "model": mdl, "faces": faces}
+
+
+STATUS = {"live_now": "Checking live data", "rankings": "Reading the rankings", "channel_stats": "Reading the channel",
+          "compare": "Comparing channels", "rising": "Checking who is rising", "game_stats": "Reading the game",
+          "game_rankings": "Ranking the games", "superchats": "Adding up Super Chats", "tournament_summary": "Reading the tournament",
+          "watch_parties": "Checking watch parties", "site_info": "Checking how the site works"}
+
+
+def status_text(tool: str, args: dict) -> str:
+    """The small line under the box while a lookup runs ('Looking up MortaL…')."""
+    if tool == "find_channel" and args.get("name"):
+        return f"Looking up {str(args['name'])[:40]}…"
+    if tool in ("game_stats",) and args.get("game"):
+        return f"Reading {str(args['game'])[:30]}…"
+    if tool == "tournament_summary" and args.get("name"):
+        return f"Reading {str(args['name'])[:40]}…"
+    return STATUS.get(tool, "Looking it up") + "…"
+
+
+def _faces(out, faces: dict, depth: int = 0):
+    """Channels named in a lookup's result, for the answer's rows and links: {name lower: {sid, name, platform, logo}}."""
+    if depth > 4 or len(faces) > 60:
+        return
+    if isinstance(out, dict):
+        sid, nm = out.get("sid"), out.get("name")
+        if isinstance(sid, str) and isinstance(nm, str) and ":" in sid:
+            r = (ranks_rows().get(sid) or {})
+            faces.setdefault(nm.strip().lower(), {"sid": sid, "name": nm, "platform": sid.split(":")[0].replace("yt", "youtube"),
+                                                  "logo": out.get("logo") or r.get("logo") or ""})
+        for v in out.values():
+            if isinstance(v, (dict, list)):
+                _faces(v, faces, depth + 1)
+    elif isinstance(out, list):
+        for v in out[:40]:
+            _faces(v, faces, depth + 1)
+
+
+def ranks_rows() -> dict:
+    from tracker import ranks
+    return ranks._R.get("rows") or {}
 
 
 def _ckey(q, region, history) -> str:
@@ -481,7 +541,7 @@ def _ask(q: str, region: str, history: list, who: dict, emit, call=None, pick: d
     region = "in" if region == "in" else "global"
     if not q:
         return {"error": "empty"}
-    if not (enabled() or (who.get("admin") and key())):
+    if not allowed(who):
         return {"locked": {"why": "off", "message": "Ask is switched off right now."}}
     st = state(who)
     if st["locked"]:
@@ -521,7 +581,7 @@ def _ask(q: str, region: str, history: list, who: dict, emit, call=None, pick: d
          tok_cr=u.get("cache_read_input_tokens", 0), tok_out=u.get("output_tokens", 0), usd=0.0 if cached else res["usd"],
          model=res.get("model", ""), counted=int(counted))
     left = max(0, who["limit"] - used(who["ids"]))
-    out = {"kind": res["kind"].lower(), "text": res["text"], "left": left, "counted": counted}
+    out = {"kind": res["kind"].lower(), "text": res["text"], "left": left, "counted": counted, "faces": res.get("faces") or {}}
     if res.get("choices"):
         out.update(choices=res["choices"], typed=res.get("typed", ""))
     return out
