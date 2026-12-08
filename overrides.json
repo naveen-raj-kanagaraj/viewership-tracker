@@ -32,7 +32,8 @@
   "kick:munnabhai_gaming",
   "twitch:rachitroo_1",
   "twitch:officialmaxtern",
-  "yt:UC2zdAZeihqvLsUsNx3et8gQ"
+  "yt:UC2zdAZeihqvLsUsNx3et8gQ",
+  "yt:UCLw6oSW5ZmS18a8vBEZMkeQ"
  ],
  "not_india": [
   "twitch:guddu_kim",
@@ -198,7 +199,8 @@
   "yt:UCGRBy7V7q8kzJWDc3ra2F3Q",
   "yt:UCPkqR7hSey_U1w4Kcd06gyw",
   "yt:UC4LXCXjcThGeIKd5HMyFKGQ",
-  "yt:UCGEZON6HL8o0pAIlwg0BApQ"
+  "yt:UCGEZON6HL8o0pAIlwg0BApQ",
+  "yt:UCMDo0jGZEUKWG8qY9k1vDnQ"
  ],
  "category": {
   "yt:UCIsEhwBMPkRHsEgqYAPQHsA": "Sports",
@@ -884,7 +886,23 @@
   "yt:UCLm0x_AaU5wMdKOg8Q5C44w": "2026-12-07",
   "yt:UCjfLvySkE9ZxTeAu0lrinUQ": "2026-12-07",
   "yt:UChV_a9h7ka-dAdUHxA0qw0Q": "2026-12-07",
-  "yt:UCPcqD6uZhfWBEQ2E8YKnc7Q": "2026-12-08"
+  "yt:UCPcqD6uZhfWBEQ2E8YKnc7Q": "2026-12-08",
+  "kick:toggamer": "2026-12-08",
+  "kick:aditiplays": "2026-12-08",
+  "kick:mohgyani": "2026-12-08",
+  "yt:UC-crZTQNRzZgzyighTKF0nQ": "2026-12-08",
+  "yt:UCbg8V1kty3s1kcCch2VHwEw": "2026-12-08",
+  "yt:UCxeDOBpK_gyHWVPBJ_0DOJA": "2026-12-08",
+  "yt:UCRrdtx3f8Yy4R_PDSTtPefQ": "2026-12-08",
+  "yt:UC0yXUUIaPVAqZLgRjvtMftw": "2026-12-08",
+  "yt:UCtnHxTn2yi8Fs3R7EnuYKBA": "2026-12-08",
+  "yt:UCLw6oSW5ZmS18a8vBEZMkeQ": "2026-12-08",
+  "yt:UCMDo0jGZEUKWG8qY9k1vDnQ": "2026-12-08",
+  "yt:UC6U2cqz0umDCArR2NgHoKdA": "2026-12-08",
+  "yt:UCTfIZ1b-owZUHAg_rZ6PiWQ": "2026-12-08",
+  "yt:UCCtLowYK6eXXn38yMpIEiyA": "2026-12-08",
+  "yt:UCwBRazq-yCnP-e2H3Edvm_g": "2026-12-08",
+  "yt:UC2xkhhnMRcYkYXeq9off7RQ": "2026-12-08"
  },
  "notes": {
   "twitch:sazof36": "634 followers, 17,184 peak: viewbots",
@@ -1545,6 +1563,22 @@
   "yt:UCLm0x_AaU5wMdKOg8Q5C44w": "checked 7 Dec: Indian gaming / real lives, category fits: fine",
   "yt:UCjfLvySkE9ZxTeAu0lrinUQ": "checked 7 Dec: Indian gaming / real lives, category fits: fine",
   "yt:UChV_a9h7ka-dAdUHxA0qw0Q": "checked 7 Dec: Indian gaming / real lives, category fits: fine",
-  "yt:UCPcqD6uZhfWBEQ2E8YKnc7Q": "PUBG MOBILE Mongolia: Mongolian PUBG Mobile esports channel (titles in Mongolian, PMGC [MN]); was filed as Indian (8 Dec)"
+  "yt:UCPcqD6uZhfWBEQ2E8YKnc7Q": "PUBG MOBILE Mongolia: Mongolian PUBG Mobile esports channel (titles in Mongolian, PMGC [MN]); was filed as Indian (8 Dec)",
+  "kick:toggamer": "1,096 followers, peak 378, avg 36 (3%); BGMI / GTA, Indian: ok",
+  "kick:aditiplays": "412 followers, peak 204, avg 89 (22%, under the 25% line); BGMI, Hindi chat: ok, watch",
+  "kick:mohgyani": "274 followers, peak 203, avg 13; Bigg Boss watch party titled 24x7 but 7.6 h in 30d, BGMI too, Indian bio: ok, watch",
+  "yt:UC-crZTQNRzZgzyighTKF0nQ": "News18 Punjab: Punjabi news; fine",
+  "yt:UCbg8V1kty3s1kcCch2VHwEw": "Kreupasanam: Malayalam devotional lives; fine",
+  "yt:UCxeDOBpK_gyHWVPBJ_0DOJA": "Rahul Easwar: Malayalam debate / talk, News & Politics; fine",
+  "yt:UCRrdtx3f8Yy4R_PDSTtPefQ": "Arrow Gaming: Free Fire India tournaments; fine",
+  "yt:UC0yXUUIaPVAqZLgRjvtMftw": "Ravish Kumar: Hindi news; fine",
+  "yt:UCtnHxTn2yi8Fs3R7EnuYKBA": "Xylem SSLC: Kerala exam classes, Education; fine",
+  "yt:UCLw6oSW5ZmS18a8vBEZMkeQ": "AAWARI GAMER: 1.12M subs, Free Fire 1.5-2.5 h streams, Hinglish INR Super Chats: Indian. Same title every stream and diamond-seller Super Chats, 7d views 4x subs: watch for a loop",
+  "yt:UCMDo0jGZEUKWG8qY9k1vDnQ": "AG playz: 10.2K subs, 1.1M views in a day, same title every live (CHAINED TOGETHER), 13-24 min Shorts lives: looped Shorts-feed live",
+  "yt:UC6U2cqz0umDCArR2NgHoKdA": "TP YASH LIVE: Free Fire guild tests, 2-4 h streams, UID Super Chats, 79K subs: real; ok",
+  "yt:UCTfIZ1b-owZUHAg_rZ6PiWQ": "ipreeet: BGMI crate openings / BMIC watch parties; fine",
+  "yt:UCCtLowYK6eXXn38yMpIEiyA": "BIN ZAID GAMING: YouTube country IN, Hinglish Super Chats, Free Fire rank push 2-3 h: ok",
+  "yt:UCwBRazq-yCnP-e2H3Edvm_g": "MAZE xD: GTA 6 and reaction streams, Hindi; fine",
+  "yt:UC2xkhhnMRcYkYXeq9off7RQ": "MADHU PENNEM GAMING: Free Fire, 3-5 h streams; fine"
  }
 }
