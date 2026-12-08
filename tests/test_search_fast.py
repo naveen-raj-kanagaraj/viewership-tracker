@@ -41,4 +41,9 @@ for q in ("mortal", "snax gam", "zzq", "jonathan", "xa", "tv", "regalab", "live 
         got = [c["sid"] for c in r["channels"] if c["by"] == "name"], [c["sid"] for c in r["channels"] if c["by"] == "title"]
         assert got == old(q, region), (q, region)
 assert worst < 0.5, worst
+# saved to disk and read back after a restart: the same answers
+a = scene.search("jonathan", "global")
+scene._sidx_save()
+scene._SIDX.update(rows=[], blobs={}, ts=0)
+assert scene._sidx_load() and scene.search("jonathan", "global")["channels"] == a["channels"]
 print("SEARCH FAST OK", round(worst, 3), "s worst")

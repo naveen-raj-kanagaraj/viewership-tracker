@@ -5436,6 +5436,8 @@ def _search_build():
             for sid, r in old.items():
                 by.setdefault(sid, r)
         _publish(by, R)
+        if done:
+            _sidx_save()
     except Exception as e:
         print(f"Search index: {str(e)[:150]}")
         _SIDX["failed"] = _SIDX.get("failed", 0) + 1
@@ -5547,6 +5549,10 @@ def game_hw_loop():
                     _game_hw(_db(), region, d0, today.strftime("%Y-%m-%d"), stale=6 * 3600)
             GAME_HW_STATUS.update(at=time.time(), took=round(time.time() - t0, 1), days=len(_GDAY), error=None)
             _gday_save()
+            for rg in ("global", "in"):        # the search box's tournament peaks, rebuilt here, not in a search
+                if time.time() - (_TPK.get(rg) or (0,))[0] > 200:
+                    _TPK.pop(rg, None)
+                    _tour_peaks(rg)
             for k in (("global", "1m"), ("in", "1m"), ("global", "7d"), ("in", "7d")):   # Ask's games lists
                 if time.time() - (_CATM.get(k) or (0,))[0] > 200:
                     _CATM[k] = (time.time(), categories(k[0], limit=200, rng=k[1], lite=True))
@@ -5558,7 +5564,41 @@ def game_hw_loop():
 GAME_HW_STATUS = {}
 
 
+def _sidx_path():
+    return os.path.join(os.path.dirname(os.path.abspath(store.DB_PATH)), "search_index.pkl")   # beside the database
+
+
+def _sidx_save():
+    """The full index on disk, so a restart (every update) doesn't leave search with only the ranked channels for the
+    half hour a full build takes (8 Dec)."""
+    import pickle
+    try:
+        tmp = _sidx_path() + ".tmp"
+        with open(tmp, "wb") as f:
+            pickle.dump({"at": time.time(), "rows": _SIDX["rows"], "games": _SIDX.get("games") or []}, f,
+                        protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, _sidx_path())
+    except Exception as e:
+        print(f"Search index save: {str(e)[:100]}")
+
+
+def _sidx_load() -> bool:
+    import pickle
+    try:
+        with open(_sidx_path(), "rb") as f:
+            d = pickle.load(f)
+        if d.get("rows") and not _SIDX.get("full"):
+            _publish({r[0]: r for r in d["rows"]}, {})
+            _SIDX["games"] = sorted(set(_SIDX.get("games") or []) | set(d.get("games") or []))
+            _SIDX["from_disk"] = round(d.get("at") or 0)
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def search_index_loop():
+    _sidx_load()
     while True:
         _search_quick()
         threading.Thread(target=_search_build, daemon=True, name="search-build").start() if not _SIDX["busy"] else None
@@ -5576,9 +5616,12 @@ def search(q: str, region: str = "in", limit: int = 20) -> dict:
         return {"channels": [], "categories": []}
     region = _region(region)
     if not _SIDX["ts"]:
-        _search_build()
-    with _lock:
-        live = {sid: x for sid, x in _LIVE.items()}
+        _search_quick()                       # never the full build inside a search: the rankings' channels for now
+    try:                                      # a copy without the scanner's lock (dict() copies in one step)
+        live = dict(_LIVE)
+    except RuntimeError:
+        with _lock:
+            live = dict(_LIVE)
     rows, bl = _SIDX["rows"], (_SIDX.get("blobs") or {}).get("in" if region == "in" else "global")
     if bl and "\x00" not in q:
         by_name = [rows[i] for i in _find(bl["names"], bl["idx"], q, limit)]
@@ -5615,6 +5658,20 @@ def search(q: str, region: str = "in", limit: int = 20) -> dict:
             "tournaments": search_tours(q, region)}
 
 
+_TPK = {}
+
+
+def _tour_peaks(region: str) -> dict:
+    """{tournament: best peak}, kept 5 minutes: a GROUP BY over every tournament reading ran on each search (8 Dec)."""
+    hit = _TPK.get(region)
+    if hit and time.time() - hit[0] < 300:
+        return hit[1]
+    with store.reading():
+        rec = {r[0]: r[1] for r in _db().execute("SELECT tour, MAX(peak) FROM sc_tour WHERE region=? GROUP BY tour", (region,))}
+    _TPK[region] = (time.time(), rec)
+    return rec
+
+
 def search_tours(q: str, region: str = "global", limit: int = 6) -> list:
     """Tournaments whose name (or short tag: 'pmgc') matches q: this site's trackers (their own page), editions on
     Liquipedia and every tournament streamed here (its category page), plus Predict & Win when it fits."""
@@ -5634,8 +5691,7 @@ def search_tours(q: str, region: str = "global", limit: int = 6) -> list:
         out.append({"name": nm, "game": g, "art": tour_art(g), "url": f"/e/{key}/", "status": "tracked", "start": pr.get("start"),
                     "end": pr.get("end"), "rank": 0})
         tags.add(tour_tag(nm))
-    with store.reading():
-        rec = {r[0]: r[1] for r in _db().execute("SELECT tour, MAX(peak) FROM sc_tour WHERE region=? GROUP BY tour", (region,))}
+    rec = _tour_peaks(region)
     lp = {t["name"]: t for t in liquipedia.tours()}
     for name in set(lp) | set(rec):
         if not hit(name) or tour_tag(name) in tags:
