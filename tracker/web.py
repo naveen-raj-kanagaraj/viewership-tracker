@@ -1165,6 +1165,8 @@ def api_memdiag():
     if request.args.get("big"):
         out["big"] = memdiag.big()
         out["row_owners"] = memdiag.row_owners()
+    if request.args.get("stacks"):
+        out["stacks"] = memdiag.stacks()
     return _json(out)
 
 
