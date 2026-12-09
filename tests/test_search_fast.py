@@ -45,5 +45,5 @@ assert worst < 0.5, worst
 a = scene.search("jonathan", "global")
 scene._sidx_save()
 scene._SIDX.update(rows=[], blobs={}, ts=0)
-assert scene._sidx_load() and scene.search("jonathan", "global")["channels"] == a["channels"]
+assert scene._sidx_load() and scene.search("jonathan", "global")["channels"] == a["channels"]   # (off on the site: SIDX_DISK)
 print("SEARCH FAST OK", round(worst, 3), "s worst")

@@ -5436,7 +5436,7 @@ def _search_build():
             for sid, r in old.items():
                 by.setdefault(sid, r)
         _publish(by, R)
-        if done:
+        if done and SIDX_DISK:
             _sidx_save()
     except Exception as e:
         print(f"Search index: {str(e)[:150]}")
@@ -5597,8 +5597,12 @@ def _sidx_load() -> bool:
     return False
 
 
+SIDX_DISK = False         # 9 Dec: off while the site's outage is looked into (a ~1M-row pickle saved and read at start)
+
+
 def search_index_loop():
-    _sidx_load()
+    if SIDX_DISK:
+        _sidx_load()
     while True:
         _search_quick()
         threading.Thread(target=_search_build, daemon=True, name="search-build").start() if not _SIDX["busy"] else None
