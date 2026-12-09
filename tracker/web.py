@@ -1153,6 +1153,18 @@ def admin_ask_eval():
     return redirect("/admin/ask" + (f"?key={quote(key)}" if key and not _auth.is_admin() else ""))
 
 
+@app.route("/api/memdiag")
+def api_memdiag():
+    """What holds the tracker's memory (full access only): ?types=1 adds object counts by type (slow: seconds)."""
+    if not _auth.full():
+        return Response("{}", status=403, mimetype="application/json")
+    from tracker import memdiag, scene
+    out = {"memory": scene.mem_guard(), "sizes": memdiag.sizes()}
+    if request.args.get("types"):
+        out["types"] = memdiag.types()
+    return _json(out)
+
+
 @app.route("/api/india/titles")
 def api_india_titles():
     """Channels counted as Indian only from their titles, for review (full access only)."""
