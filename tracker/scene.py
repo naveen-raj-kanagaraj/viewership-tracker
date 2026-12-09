@@ -5533,6 +5533,17 @@ def _gday_load():
         pass
 
 
+def mem_loop():
+    """Memory checked every 30 s (game_hw_loop's 2 minutes is too slow when it runs out)."""
+    time.sleep(60)
+    while True:
+        try:
+            mem_guard()
+        except Exception as e:
+            print(f"Memory check: {str(e)[:100]}", flush=True)
+        time.sleep(30)
+
+
 def game_hw_loop():
     """Keeps the games' day totals (India and worldwide, 31 days) built, so a game question or the games page never
     waits on 30 days of sc_daily: finished days once per 6 hours, today and yesterday every 2 minutes. Kept on disk."""
@@ -5547,7 +5558,6 @@ def game_hw_loop():
             print(f"First record: {str(e)[:100]}")
     while True:
         t0 = time.time()
-        mem_guard()
         GAME_HW_STATUS.update(started=t0)
         try:
             today = datetime.now(events.REPORT_TZ).date()
@@ -5590,11 +5600,22 @@ def mem_guard() -> dict:
         _TREV["v"] = None
         out["emptied"] = time.strftime("%H:%M")
         print(f"Memory low ({out['available_mb']} MB free, tracker {out.get('rss_mb')} MB): speed caches emptied", flush=True)
+    if out.get("available_mb") is not None and out["available_mb"] < MEM_RESTART_MB:
+        from tracker import autoupdate
+        if time.time() - autoupdate._BOOT > 900:  # a clean restart in a minute beats the kernel's OOM killer after 40+
+            try:                              # minutes of thrashing with the site down (9 Dec)
+                with store._lock:
+                    _flush_daily(store.main())
+                    store.main().commit()
+            except Exception as e:
+                print(f"Flush before memory restart: {str(e)[:100]}", flush=True)
+            autoupdate._restart(f"memory low: {out['available_mb']} MB free, tracker {out.get('rss_mb')} MB")
     MEM_STATUS.update(out, at=int(time.time()))
     return out
 
 
 MEM_STATUS = {}
+MEM_RESTART_MB = int(os.getenv("MEM_RESTART_MB", "1500"))   # free memory below this: save and restart in place
 
 
 def _sidx_path():

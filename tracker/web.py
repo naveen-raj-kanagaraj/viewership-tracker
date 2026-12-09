@@ -2310,6 +2310,7 @@ __import__("tracker.platprobe", fromlist=["x"]).start()      # can the server re
 __import__("tracker.tiktok", fromlist=["x"]).start()         # TikTok Live accounts for the whole site (own thread)
 threading.Thread(target=__import__("tracker.scene", fromlist=["scene"]).search_index_loop, daemon=True).start()   # search in memory
 threading.Thread(target=__import__("tracker.scene", fromlist=["scene"]).game_hw_loop, daemon=True, name="game-hw").start()   # games' day totals
+threading.Thread(target=__import__("tracker.scene", fromlist=["scene"]).mem_loop, daemon=True, name="mem").start()   # memory guard
 
 
 def _title_hold():                            # once: channels the 8 Dec title rule would drop stay Indian until reviewed
