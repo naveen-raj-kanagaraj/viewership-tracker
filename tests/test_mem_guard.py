@@ -18,4 +18,9 @@ ranks._TOPM["x"] = 1
 real = open
 scene.mem_guard()
 assert called and called[0].startswith("memory low"), called
+# date-range sums: at most RNG_KEEP ranges, the newest kept (9 Dec: every range ever asked stayed in memory)
+for i in range(30):
+    ranks._rng_put((f"2026-11-{i % 28 + 1:02d}", f"x{i}"), {"a": i})
+    time.sleep(0.001)
+assert len(ranks._RNG) == ranks.RNG_KEEP and ("2026-11-02", "x29") in ranks._RNG
 print("MEM GUARD OK")

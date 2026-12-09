@@ -978,6 +978,21 @@ _RNG = {}          # (d0, d1) -> (built at, {sid: {game: (hours watched, peak, m
 _PM = {}           # "v": ((d0, d1), built at, {sid: {game: ...}}) the last month, summed by the rankings job
 _RNG_LOCK = threading.Lock()
 _RNG_BUSY = {}     # (d0, d1) -> Event: one build per range, everyone else waits for it
+RNG_KEEP = int(os.getenv("RNG_KEEP", "12"))
+
+
+def _rng_put(k, v):
+    """Keep a range's sums: at most RNG_KEEP ranges and 6 hours each, newest kept. 9 Dec: only the slow path ever
+    dropped old ranges, so every date anyone asked for (calendar, Ask, tests) stayed in memory, ~150,000 channels
+    each, and the tracker grew ~100 MB a minute."""
+    now = time.time()
+    for kk in [kk for kk, x in list(_RNG.items()) if now - x[0] > 6 * 3600]:
+        _RNG.pop(kk, None)
+    _RNG[k] = (now, v)
+    if len(_RNG) > RNG_KEEP:
+        for kk, _ in sorted(list(_RNG.items()), key=lambda kv: kv[1][0])[:len(_RNG) - RNG_KEEP]:
+            if kk != k:
+                _RNG.pop(kk, None)
 
 
 def _range_add(out, sid, g, h, pk, mn):
@@ -1001,7 +1016,7 @@ def _range_base(d0: str, d1: str) -> dict:
     k, ttl = (d0, d1), (300 if d1 >= today else 6 * 3600)
     m = _R.get("month")
     if m and m[0] == k and (not _RNG.get(k) or _RNG[k][0] < m[1]):
-        _RNG[k] = (time.time(), m[2])        # from the rankings job: refreshed with every set of rankings
+        _rng_put(k, m[2])                     # from the rankings job: refreshed with every set of rankings
     pd = _days()
     if pd and pd["from"] <= d0 and d1 <= pd["to"]:  # summed in memory from the rankings job's days: under a second
         hit = _RNG.get(k)
@@ -1013,7 +1028,7 @@ def _range_base(d0: str, d1: str) -> dict:
                 for sid, gs in per.items():
                     for g, (h, pk, mn) in gs.items():
                         _range_add(out, sid, g, h, pk, mn)
-        _RNG[k] = (time.time(), out)
+        _rng_put(k, out)
         return out
     while True:
         hit = _RNG.get(k)
@@ -1041,10 +1056,7 @@ def _range_base(d0: str, d1: str) -> dict:
                     if (mn is None or mn < 10) or (h and mn >= 30 and pk > 8 * h * 60 / mn):
                         pk = None             # the rankings' peak rule: 10+ minutes live, not 8x the day's average
                     _range_add(out, sid, g, h, pk, mn)
-            now = time.time()
-            for kk in [kk for kk, v in list(_RNG.items()) if now - v[0] > 6 * 3600]:
-                _RNG.pop(kk, None)
-            _RNG[k] = (now, out)
+            _rng_put(k, out)
             return out
         finally:
             with _RNG_LOCK:
