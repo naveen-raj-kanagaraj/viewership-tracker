@@ -2087,7 +2087,12 @@ def _norm(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", (name or "").lower())
 
 
+_NN_LOCK = threading.Lock()
+
+
 def _nn_build():
+    if not _NN_LOCK.acquire(blocking=False):   # 9 Dec: the startup job and a page both built it, two ~1M-entry maps at once
+        return
     try:
         m = {}
         with store.reading():
@@ -2100,6 +2105,7 @@ def _nn_build():
         print(f"Channel name map: {str(e)[:100]}")
     finally:
         _NN["busy"] = False
+        _NN_LOCK.release()
 
 
 def linked(sid: str) -> list:

@@ -4922,6 +4922,16 @@ def _prev_ranks(c, region, game, sec, period) -> dict:
     hit = _PR.get(key)
     if hit and time.time() - hit[0] < 3600:
         return hit[1]
+    with _PR_LOCK:
+        lk = _PR_KEYLOCK.setdefault(key, threading.Lock())
+    with lk:                                  # 9 Dec: four page requests read the same day range at once, each holding
+        hit = _PR.get(key)                    # its own copy: the first reads it, the others wait and use it
+        if hit and time.time() - hit[0] < 3600:
+            return hit[1]
+        return _prev_ranks_read(c, q, args, key, sec)
+
+
+def _prev_ranks_read(c, q, args, key, sec) -> dict:
     tot, gt = {}, {}
     for r in c.execute(q + " GROUP BY d.sid, d.game HAVING MAX(d.peak) >= ?", args + [RANK_MIN_PEAK]):
         if sec and sec != "esports" and section_of(r["game"]) != sec:
@@ -4932,11 +4942,14 @@ def _prev_ranks(c, region, game, sec, period) -> dict:
     out["__games__"] = {g: i + 1 for i, (g, _) in enumerate(sorted(gt.items(), key=lambda kv: -kv[1]))}
     if len(_PR) > 400:
         _PR.clear()
+        _PR_KEYLOCK.clear()
     _PR[key] = (time.time(), out)
     return out
 
 
 _PR = {}
+_PR_LOCK = threading.Lock()
+_PR_KEYLOCK = {}
 
 
 RANK_PERIODS = {"day": 1, "3d": 3, "week": 7, "month": 30, "3m": 91, "6m": 182, "1y": 365, "all": 3650}
