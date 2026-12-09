@@ -5146,30 +5146,51 @@ _DY = {}
 
 
 def _daily(c, tbl, w, a, key, days: int = 30) -> list:
-    """Per IST day for the last `days` days (cached until the next scan: 4-17 s under load on 19 Nov)."""
-    k = (tbl, w, a, key, days, _SCANMEM.get("ts"))
-    hit = _DY.get(k)
-    if hit and time.time() - hit[0] < 300:
-        return hit[1]
-    v = _daily_read(c, tbl, w, a, key, days)
-    if len(_DY) > 2000:
-        _DY.clear()
-    _DY[k] = (time.time(), v)
-    return v
+    """Per IST day for the last `days` days. Days before today don't change: read once per date (kept 6 hours); today
+    is read again at most every 2 minutes. 9 Dec: the whole 30 days (655K readings) was read with fetchall for every
+    new scan, by every page at once, three copies held at a time; now streamed, one read per key at a time."""
+    today = datetime.now(events.REPORT_TZ).date()
+    t_today = datetime.combine(today, datetime.min.time(), events.REPORT_TZ).timestamp()
+    t0 = datetime.combine(today - timedelta(days=days - 1), datetime.min.time(), events.REPORT_TZ).timestamp()
+    kp, kt = (tbl, w, a, key, days, "past", today.isoformat()), (tbl, w, a, key, "today", today.isoformat())
+    with _DY_LOCK:
+        lk = _DY_KEYLOCK.setdefault((tbl, w, a, key), threading.Lock())
+    with lk:
+        past = _DY.get(kp)
+        if not past or time.time() - past[0] > 6 * 3600:
+            past = (time.time(), _daily_read(c, tbl, w, a, key, t0, t_today))
+            _DY[kp] = past
+        cur = _DY.get(kt)
+        if not cur or time.time() - cur[0] > SCENE_SEC:
+            cur = (time.time(), _daily_read(c, tbl, w, a, key, t_today, None))
+            _DY[kt] = cur
+        if len(_DY) > 2000:
+            _DY.clear()
+            _DY_KEYLOCK.clear()
+    return past[1] + [z for z in cur[1] if z["day"] not in {x["day"] for x in past[1]}]
 
 
-def _daily_read(c, tbl, w, a, key, days: int = 30) -> list:
-    """Per IST day for the last `days` days: peak watching at once, when, and hours watched. Oldest first."""
-    t0 = datetime.combine(datetime.now(events.REPORT_TZ).date() - timedelta(days=days - 1), datetime.min.time(),
-                          events.REPORT_TZ).timestamp()
-    rows = c.execute(f"SELECT ts, viewers FROM {tbl} WHERE game=? AND ts>=?{w} ORDER BY ts", (key, t0, *a)).fetchall()
-    out = {}
-    for i, (ts, v) in enumerate(rows):
+_DY_LOCK = threading.Lock()
+_DY_KEYLOCK = {}
+
+
+def _daily_read(c, tbl, w, a, key, t0, t1=None) -> list:
+    """Per IST day from t0 to t1: peak watching at once, when, and hours watched. Oldest first. Read row by row (a
+    reading counts until the next one, at most 2 scan intervals; the last one counts one interval)."""
+    q = f"SELECT ts, viewers FROM {tbl} WHERE game=? AND ts>=?" + (" AND ts<?" if t1 else "") + f"{w} ORDER BY ts"
+    out, prev = {}, None
+    def add(ts, v, nxt):
         d = datetime.fromtimestamp(ts, events.REPORT_TZ).strftime("%Y-%m-%d")
         z = out.setdefault(d, {"day": d, "peak": 0, "at": ts, "hw": 0.0})
         if v > z["peak"]:
             z["peak"], z["at"] = v, ts
-        z["hw"] += v * min(rows[i + 1][0] - ts if i + 1 < len(rows) else SCENE_SEC, SCENE_SEC * 2) / 3600
+        z["hw"] += v * min(nxt - ts if nxt is not None else SCENE_SEC, SCENE_SEC * 2) / 3600
+    for ts, v in c.execute(q, (key, t0, *((t1,) if t1 else ()), *a)):
+        if prev:
+            add(prev[0], prev[1], ts)
+        prev = (ts, v)
+    if prev:
+        add(prev[0], prev[1], None)
     return [{**z, "hw": round(z["hw"])} for _, z in sorted(out.items())]
 
 
