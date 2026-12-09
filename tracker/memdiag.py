@@ -101,3 +101,26 @@ def row_owners(sample: int = 5) -> list:
                 else:
                     out.append({"held_by": type(ref2).__name__, "len": _n(ref2)})
     return out[:40]
+
+
+def stacks(minlen: int = 50000) -> dict:
+    """What every thread is doing (the tracker's own frames only, grouped), and any local list / dict / iterator of
+    minlen+ items a running function holds: 9 Dec a list of 591,625 sqlite Rows was being looped over somewhere."""
+    groups, held = Counter(), []
+    for tid, f in sys._current_frames().items():
+        sig = []
+        while f is not None:
+            fn = f.f_code.co_filename
+            if "/tracker/" in fn:
+                where = f"{fn.rsplit('/', 1)[-1]}:{f.f_lineno} {f.f_code.co_name}"
+                sig.append(where)
+                try:
+                    for k, v in list(f.f_locals.items()):
+                        n = len(v) if isinstance(v, (list, dict, set, tuple)) else (v.__length_hint__() if type(v).__name__.endswith("iterator") and hasattr(v, "__length_hint__") else 0)
+                        if n >= minlen:
+                            held.append({"at": where, "local": k, "type": type(v).__name__, "len": n})
+                except Exception:
+                    pass
+            f = f.f_back
+        groups[" < ".join(sig[:4]) or "(not tracker code)"] += 1
+    return {"threads": sum(groups.values()), "groups": groups.most_common(40), "held": held}
