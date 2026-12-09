@@ -5540,6 +5540,7 @@ def game_hw_loop():
             print(f"First record: {str(e)[:100]}")
     while True:
         t0 = time.time()
+        mem_guard()
         GAME_HW_STATUS.update(started=t0)
         try:
             today = datetime.now(events.REPORT_TZ).date()
@@ -5562,6 +5563,31 @@ def game_hw_loop():
 
 
 GAME_HW_STATUS = {}
+
+
+def mem_guard() -> dict:
+    """The tracker's own memory and the server's free memory. Under 3 GB free, the caches added for speed are emptied
+    (9 Dec: the server ran out of memory four times, the OOM killer stopped the tracker and the site went down)."""
+    out = {}
+    try:
+        with open("/proc/self/status") as f:
+            out["rss_mb"] = next((int(x.split()[1]) // 1024 for x in f if x.startswith("VmRSS:")), None)
+        with open("/proc/meminfo") as f:
+            out["available_mb"] = next((int(x.split()[1]) // 1024 for x in f if x.startswith("MemAvailable:")), None)
+    except Exception:
+        return out
+    if out.get("available_mb") is not None and out["available_mb"] < 3000:
+        from tracker import ranks
+        ranks._TOPM.clear()
+        _CATM.clear()
+        _TREV["v"] = None
+        out["emptied"] = time.strftime("%H:%M")
+        print(f"Memory low ({out['available_mb']} MB free, tracker {out.get('rss_mb')} MB): speed caches emptied", flush=True)
+    MEM_STATUS.update(out, at=int(time.time()))
+    return out
+
+
+MEM_STATUS = {}
 
 
 def _sidx_path():
