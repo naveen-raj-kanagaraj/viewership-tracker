@@ -5613,12 +5613,15 @@ def mem_loop():
     """Memory checked every 30 s (game_hw_loop's 2 minutes is too slow when it runs out), and the scan watched: no
     scan saved for SCAN_ALERT_MIN minutes sends the owner a Telegram alert, at most once an hour."""
     time.sleep(60)
-    boot, sent = time.time(), 0
+    boot, sent, trimmed = time.time(), 0, 0
     while True:
         try:
             mem_guard()
         except Exception as e:
             print(f"Memory check: {str(e)[:100]}", flush=True)
+        if time.time() - trimmed > TRIM_SEC:
+            trimmed = time.time()
+            _trim()
         try:
             age = time.time() - (_SCANMEM.get("saved") or boot)
             if age > SCAN_ALERT_MIN * 60 and time.time() - boot > 1800 and time.time() - sent > 3600:
@@ -5633,6 +5636,29 @@ def mem_loop():
 
 
 SCAN_ALERT_MIN = int(os.getenv("SCAN_ALERT_MIN", "45"))
+TRIM_SEC = int(os.getenv("TRIM_SEC", "300"))
+
+
+def _rss_mb():
+    try:
+        with open("/proc/self/status") as f:
+            return next((int(x.split()[1]) // 1024 for x in f if x.startswith("VmRSS:")), None)
+    except Exception:
+        return None
+
+
+def _trim():
+    """Hand memory Python has freed back to the system (glibc keeps it per thread arena; with ~180 threads the tracker
+    grew ~100 MB a minute after every restart with no cache growing, 9 Dec). MEM_STATUS['trim'] shows what it gave back:
+    a big number means fragmentation, a small one a real leak."""
+    try:
+        import ctypes
+        a = _rss_mb()
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+        b = _rss_mb()
+        MEM_STATUS["trim"] = {"before_mb": a, "after_mb": b, "at": int(time.time())}
+    except Exception as e:
+        MEM_STATUS["trim"] = {"error": str(e)[:80]}
 
 
 def game_hw_loop():
