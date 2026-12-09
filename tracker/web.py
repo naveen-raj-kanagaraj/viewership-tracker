@@ -1162,6 +1162,9 @@ def api_memdiag():
     out = {"memory": scene.mem_guard(), "sizes": memdiag.sizes()}
     if request.args.get("types"):
         out["types"] = memdiag.types()
+    if request.args.get("big"):
+        out["big"] = memdiag.big()
+        out["row_owners"] = memdiag.row_owners()
     return _json(out)
 
 

@@ -54,3 +54,50 @@ def types(top: int = 25) -> dict:
     grow = sorted(((k, v - prev.get(k, 0)) for k, v in c.items()), key=lambda x: -x[1])[:top] if prev else []
     return {"took_s": round(time.time() - t0, 1), "objects": sum(c.values()), "top": c.most_common(top),
             "grew_since_last": grow, "threads": __import__("threading").active_count()}
+
+
+def big(minlen: int = 20000) -> list:
+    """Every module-level container (and one level inside dicts) with minlen+ items: where the memory sits."""
+    out = []
+    for mn, m in list(sys.modules.items()):
+        if not (mn.startswith("tracker") or mn in ("__main__",)):
+            continue
+        for k, v in list(vars(m).items()):
+            if isinstance(v, (dict, list, set, tuple)):
+                n = _n(v)
+                if n and n >= minlen:
+                    out.append((f"{mn}.{k}", type(v).__name__, n))
+                if isinstance(v, dict) and n and n < 5000:
+                    for kk, vv in list(v.items())[:200]:
+                        if isinstance(vv, (dict, list, set, tuple)):
+                            n2 = _n(vv)
+                            if n2 and n2 >= minlen:
+                                out.append((f"{mn}.{k}[{str(kk)[:40]}]", type(vv).__name__, n2))
+                            if isinstance(vv, tuple):
+                                for i, x in enumerate(vv[:4]):
+                                    n3 = _n(x) if isinstance(x, (dict, list, set)) else None
+                                    if n3 and n3 >= minlen:
+                                        out.append((f"{mn}.{k}[{str(kk)[:40]}][{i}]", type(x).__name__, n3))
+    out.sort(key=lambda x: -x[2])
+    return out[:60]
+
+
+def row_owners(sample: int = 5) -> list:
+    """Who holds sqlite3.Row objects: the containers referring to a few of them."""
+    import sqlite3
+    rows = [o for o in gc.get_objects() if type(o) is sqlite3.Row][:sample * 50:50]
+    out = []
+    for r in rows[:sample]:
+        for ref in gc.get_referrers(r):
+            if ref is rows or isinstance(ref, type(sys._getframe())):
+                continue
+            out.append({"type": type(ref).__name__, "len": _n(ref)})
+            for ref2 in gc.get_referrers(ref)[:4]:
+                if isinstance(ref2, dict) and "__name__" in ref2:
+                    nm = [k for k, v in ref2.items() if v is ref]
+                    out.append({"module": ref2.get("__name__"), "names": nm})
+                elif type(ref2).__name__ == "frame":
+                    out.append({"frame": f"{ref2.f_code.co_filename.split('/')[-1]}:{ref2.f_lineno} {ref2.f_code.co_name}"})
+                else:
+                    out.append({"held_by": type(ref2).__name__, "len": _n(ref2)})
+    return out[:40]
