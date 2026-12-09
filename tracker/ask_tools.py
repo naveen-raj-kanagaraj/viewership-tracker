@@ -504,29 +504,22 @@ def superchats(period: str = "7d", date_from: str = "", date_to: str = "", month
             "note": "Super Chats are read only on the channels the site follows closely (the biggest Indian YouTube streamers)."}
 
 
-_TOP = {}
-
-
-def _top(platform, key, country, category, g):
-    """ranks.top's whole list, kept until the next set of rankings (8 Dec: 'top streamers this week' took 9 s: every
-    question re-sorted ~150,000 channels)."""
-    k = (platform, key, country, category, g, ranks._R.get("at"))
-    hit = _TOP.get(k)
-    if hit is not None:
-        return hit
-    d = ranks.top(platform, key, country, category, limit=10 ** 6, game=g)
-    if len(_TOP) > 200:
-        _TOP.clear()
-    _TOP[k] = d
-    return d
+def _want(name: str):
+    """The rows a name question needs (ranks.top / top_range build only those, at their real places)."""
+    if not name:
+        return None
+    nq, raw = norm_name(ALIASES.get(name.lower(), name)), name.lower()
+    return lambda r: raw in (r.get("name") or "").lower() or norm_name(r.get("name")) == nq or raw in r["sid"].lower()
 
 
 def warm_top():
-    """Right after each set of rankings: the lists people ask about most (hours / peak, 24 hours / 7 / 30 days,
-    worldwide and India, every platform)."""
+    """Right after each set of rankings: the lists people ask about most, so the first question doesn't wait. ranks.top
+    keeps each sorted list (references, no copies) for 2 minutes.
+    9 Dec: this used to keep a full copy of every list (~150,000 rows each) in ask_tools._TOP, 12 more after every
+    rankings build and never dropped: the server ran out of memory and the site went down (OOM kills, 9 Dec)."""
     for key in ("live_7d", "peak_7d", "live_30d", "peak_30d", "live_24h", "peak_24h"):
         for country in ("", "IN"):
-            _top("all", key, country, "", "")
+            ranks.top("all", key, country, "", limit=1)
 
 
 def rankings(metric: str = "hours", period: str = "7d", platform: str = "all", country: str = "", category: str = "",
@@ -553,7 +546,8 @@ def rankings(metric: str = "hours", period: str = "7d", platform: str = "all", c
     if d0:
         if base == "size":
             return {"error": "followers (total) has no date range: use a period"}
-        d = _bounded(lambda: ranks.top_range(platform, base, country, category, d0, d1, limit=10 ** 6, game=g), _wait)
+        n = 6 if name else max(1, min(limit, 25))
+        d = _bounded(lambda: ranks.top_range(platform, base, country, category, d0, d1, limit=n, game=g, want=_want(name)), _wait)
         if d is None:                         # still being worked out: it keeps going and is kept for 6 hours
             return {"error": "the site is still adding up those dates; ask again in a minute", "as_of": as_of()}
         key = d.get("metric") or base + "_range"
@@ -561,7 +555,7 @@ def rankings(metric: str = "hours", period: str = "7d", platform: str = "all", c
     else:
         period = "24h" if period == "today" else period if period in PERIODS else "30d"
         key = base if base == "size" else f"{base}_{period}"
-        d = _top(platform, key, country, category, g)
+        d = ranks.top(platform, key, country, category, limit=6 if name else max(1, min(limit, 25)), game=g, want=_want(name))
         when = "now" if base == "size" else {"24h": "last 24 hours", "3d": "last 3 days", "7d": "last 7 days",
                                               "30d": "last 30 days", "3m": "last 3 months", "6m": "last 6 months",
                                               "ytd": "this year", "1y": "last 12 months", "all": "all time"}[period]
@@ -583,8 +577,7 @@ def rankings(metric: str = "hours", period: str = "7d", platform: str = "all", c
         "platform": platform, "metric": label, "when": when, "country": "India" if india else (country or "worldwide"),
         "category": category or "all", "game": g or "all"}, "channels_ranked": d.get("total", len(rows)), "links": [link]}
     if name:
-        nq, raw = norm_name(ALIASES.get(name.lower(), name)), name.lower()
-        hits = [r for r in rows if raw in (r.get("name") or "").lower() or norm_name(r.get("name")) == nq or raw in r["sid"].lower()]
+        hits = rows                           # only the matching rows were built, at their real places
         out["matches"] = [row(r) for r in hits[:6]]
         if not hits:
             out["note"] = "Not in this list: the rankings are streamers only (live streams to 10+ viewers), filtered as above."

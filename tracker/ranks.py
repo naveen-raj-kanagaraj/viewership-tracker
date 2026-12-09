@@ -945,9 +945,12 @@ def top(platform: str = "youtube", metric: str = "size", country: str = "", cate
         games = []
     d = {"platform": platform, "metric": metric, "total": len(rows), "updated": at, "games": games,
          "history_from": _R.get("first_day"), "categories": cats, "countries": [{"code": a, "name": b} for a, b in ctrs]}
-    if len(_TOPM) > 60:
+    now_ = time.time()                        # only this set of rankings, only 2 minutes: an older list would keep a
+    for k_ in [k_ for k_, v in list(_TOPM.items()) if k_[6] != _R["at"] or now_ - v[0] > 120]:   # whole old set alive
+        _TOPM.pop(k_, None)
+    if len(_TOPM) > 40:
         _TOPM.clear()
-    _TOPM[mk] = (time.time(), d, rows, wr, game)
+    _TOPM[mk] = (now_, d, rows, wr, game)
     return {**d, "rows": _top_rows(rows, limit, want, game, wr)}
 
 
