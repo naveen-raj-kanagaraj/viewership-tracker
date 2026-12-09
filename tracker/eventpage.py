@@ -107,7 +107,9 @@ def data(key: str = None) -> dict:
         return {"name": "No event", "ticks": 0, "now": time.time()}
     with _cache_lock:
         hit = _cache.get(ev["key"])
-        if hit and time.time() - hit[0] < (6 if hit[1].get("official_live") else 30):   # live numbers come from memory (_overlay)
+        ttl = 6 if hit and hit[1].get("official_live") else (STILL_TTL if hit and hit[1].get("_still") else 30)
+        if hit and time.time() - hit[0] < ttl:   # live numbers come from memory (_overlay); an event with no new readings
+                                                 # since the last build is rebuilt every 30 minutes, not every 30 s
             return _settled({**hit[1], "now": time.time()}, ev["key"])
         if hit:                                  # any copy, however old: answer now, rebuild in the background (26 Nov,
             if ev["key"] not in _REFRESHING:     # PMGC Day 1: a 5-minute-old copy made every request rebuild the stats
@@ -121,7 +123,23 @@ def data(key: str = None) -> dict:
                 _REFRESHING.add(ev["key"])
                 threading.Thread(target=_refresh, args=(ev["key"],), daemon=True).start()
             return _settled({**disk, "now": time.time()}, ev["key"])
-    return _build(ev)
+    lk = _cold_lock(ev["key"])                   # nothing in memory or on disk: one request builds, the rest wait for it
+    with lk:
+        hit = _cache.get(ev["key"])
+        if hit:
+            return _settled({**hit[1], "now": time.time()}, ev["key"])
+        return _build(ev)
+
+
+def _cold_lock(key):
+    with _cache_lock:
+        return _COLD.setdefault(key, threading.Lock())
+
+
+_COLD = {}
+STILL_TTL = 1800
+REBUILD_MAX = threading.BoundedSemaphore(2)   # 9 Dec: 11 event pages rebuilt at once (each reads every sample of its event),
+                                              # with bots walking the event pages: gigabytes held at the same time
 
 
 def _settled(d: dict, key: str) -> dict:
@@ -175,6 +193,9 @@ def _disk_save(key: str, out: dict):
 
 
 def _refresh(key):
+    if not REBUILD_MAX.acquire(blocking=False):   # two rebuilds running: keep serving the copy, the next request tries again
+        _REFRESHING.discard(key)
+        return
     try:
         ev = events.get(key)
         if ev:
@@ -182,6 +203,7 @@ def _refresh(key):
     except Exception as e:
         print(f"Event page data {key}: {str(e)[:120]}")
     finally:
+        REBUILD_MAX.release()
         _REFRESHING.discard(key)
 
 
@@ -280,6 +302,8 @@ def _build(ev: dict) -> dict:
     if events.PRESETS.get(ev["key"], {}).get("roster"):
         out["roster"] = _roster(out)
     with _cache_lock:
+        prev = _cache.get(ev["key"])
+        out["_still"] = bool(prev and prev[1].get("ticks") == out.get("ticks") and not out.get("official_live"))
         _cache[ev["key"]] = (time.time(), out)
     _disk_save(ev["key"], out)
     return out
