@@ -28,7 +28,11 @@ from datetime import date, datetime, timedelta, timezone
 from tracker import events, platforms, store
 
 SCENE_SEC = int(os.getenv("SCENE_SEC", "120"))
-LIVE_GAP = int(os.getenv("LIVE_GAP", "900"))   # live at two scans this close: counted live all the time in between
+SCENE_BUSY_SEC = int(os.getenv("SCENE_BUSY_SEC", "1200"))   # between scans while a tournament is on (its counter first)
+# live at two scans this close: counted live all the time in between. Must cover the slowest planned gap: during a
+# tournament scans are SCENE_BUSY_SEC (20 min) apart (9 Dec: with 4-minute and then 15-minute caps, every channel
+# outside the tournament lost most of its hours on event days).
+LIVE_GAP = int(os.getenv("LIVE_GAP", str(max(900, SCENE_BUSY_SEC + 600))))
 FRESH_SEC = int(os.getenv("SCENE_FRESH_SEC", "3600"))     # a late scan never blanks the pages (25 Nov: 14-minute scans
                                                            # crossed the old 15-minute line and every live number showed 0)
 SCENE_YT_SEC = int(os.getenv("SCENE_YT_SEC", "300"))
@@ -3207,6 +3211,7 @@ def cycle(now: float = None) -> dict:
     CYCLE["fetch_s"] = round(t_st - (CYCLE.get("started") or t_st))      # health page: reading the platforms
     _store(rows, now, last)
     _SCANMEM["saved"] = time.time()
+    _prev_save()
     CYCLE["store_s"] = round(time.time() - t_st)                          # health page: writing it down
     if rejected:                              # remember them (and their country) so they aren't looked up again
         with store._lock:
@@ -3766,10 +3771,48 @@ def overloaded() -> bool:
     return bool(CYCLE.get("running") and time.time() - (CYCLE.get("started") or time.time()) > 2 * SCENE_SEC)
 
 
+def _prev_path():
+    return os.path.join(os.path.dirname(os.path.abspath(store.DB_PATH)), "scene_prev.pkl")
+
+
+def _prev_save():
+    """When each channel was last seen live, on disk: after a restart (an update, a crash) the first scan still counts
+    the minutes since the last one before it, if within LIVE_GAP (owner, 9 Dec: 'i want our site to always track')."""
+    import pickle
+    try:
+        now = time.time()
+        d = {k: v for k, v in list(_PREVGAME.items()) if now - v[1] <= LIVE_GAP}
+        tmp = _prev_path() + ".tmp"
+        with open(tmp, "wb") as f:
+            pickle.dump(d, f, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, _prev_path())
+    except Exception as e:
+        print(f"Last-seen save: {str(e)[:100]}")
+
+
+def _prev_load() -> int:
+    import pickle
+    try:
+        with open(_prev_path(), "rb") as f:
+            d = pickle.load(f)
+        now = time.time()
+        n = 0
+        for k, v in d.items():
+            if now - v[1] <= LIVE_GAP and k not in _PREVGAME:
+                _PREVGAME[k] = v
+                n += 1
+        return n
+    except Exception:
+        return 0
+
+
 def run_forever():
     if _STATE["running"]:
         return
     _STATE["running"] = True
+    n = _prev_load()
+    if n:
+        print(f"Last seen live: {n} channels from before the restart")
     threading.Thread(target=ct_seed, daemon=True).start()   # the US Central day so far (worldwide "today")
     threading.Thread(target=run_fast, daemon=True).start()
     threading.Thread(target=run_twitch_full, daemon=True).start()
@@ -3797,7 +3840,6 @@ def run_forever():
         time.sleep(max(10, (SCENE_BUSY_SEC if _event_busy() else SCENE_SEC) - (time.time() - t0)))
 
 
-SCENE_BUSY_SEC = int(os.getenv("SCENE_BUSY_SEC", "1200"))
 
 
 def _event_on_air() -> bool:
@@ -5534,14 +5576,29 @@ def _gday_load():
 
 
 def mem_loop():
-    """Memory checked every 30 s (game_hw_loop's 2 minutes is too slow when it runs out)."""
+    """Memory checked every 30 s (game_hw_loop's 2 minutes is too slow when it runs out), and the scan watched: no
+    scan saved for SCAN_ALERT_MIN minutes sends the owner a Telegram alert, at most once an hour."""
     time.sleep(60)
+    boot, sent = time.time(), 0
     while True:
         try:
             mem_guard()
         except Exception as e:
             print(f"Memory check: {str(e)[:100]}", flush=True)
+        try:
+            age = time.time() - (_SCANMEM.get("saved") or boot)
+            if age > SCAN_ALERT_MIN * 60 and time.time() - boot > 1800 and time.time() - sent > 3600:
+                from tracker import eventlog
+                m = MEM_STATUS
+                eventlog._send(f"Tracker: no live scan saved for {age / 60:.0f} min (memory: tracker {m.get('rss_mb')} MB, "
+                               f"{m.get('available_mb')} MB free). Viewer hours are not being counted.")
+                sent = time.time()
+        except Exception as e:
+            print(f"Scan alert: {str(e)[:100]}", flush=True)
         time.sleep(30)
+
+
+SCAN_ALERT_MIN = int(os.getenv("SCAN_ALERT_MIN", "45"))
 
 
 def game_hw_loop():
