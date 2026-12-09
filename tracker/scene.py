@@ -28,6 +28,7 @@ from datetime import date, datetime, timedelta, timezone
 from tracker import events, platforms, store
 
 SCENE_SEC = int(os.getenv("SCENE_SEC", "120"))
+LIVE_GAP = int(os.getenv("LIVE_GAP", "900"))   # live at two scans this close: counted live all the time in between
 FRESH_SEC = int(os.getenv("SCENE_FRESH_SEC", "3600"))     # a late scan never blanks the pages (25 Nov: 14-minute scans
                                                            # crossed the old 15-minute line and every live number showed 0)
 SCENE_YT_SEC = int(os.getenv("SCENE_YT_SEC", "300"))
@@ -3250,7 +3251,7 @@ def ct_midnight(ts: float = None) -> float:
     return datetime(d.year, d.month, d.day, tzinfo=CT).timestamp()
 
 
-def _ct_add(rows, now, dt, fpk):
+def _ct_add(rows, now, dt, fpk, dts=None):
     day = datetime.fromtimestamp(now, CT).strftime("%Y-%m-%d")
     if _CTD["day"] != day:
         _CTD.update(day=day, m={})
@@ -3263,8 +3264,9 @@ def _ct_add(rows, now, dt, fpk):
         pk = max(x["viewers"], fpk.get(x["sid"], 0))
         if pk > e[0]:
             e[0], e[1] = pk, int(now)
-        e[2] += dt / 60
-        e[3] += x["viewers"] * dt / 3600
+        d_ = (dts or {}).get(x["sid"], dt)
+        e[2] += d_ / 60
+        e[3] += x["viewers"] * d_ / 3600
 
 
 def ct_seed():
@@ -3336,10 +3338,14 @@ def _store(rows, now, last):
     day = datetime.fromtimestamp(now, events.REPORT_TZ).strftime("%Y-%m-%d")
     fpk = dict(_FPEAK)                        # 2-second readings since the last scan: the true peak in between
     _FPEAK.clear()
-    grace = set()
+    grace, dts = set(), {}
     for x in rows:                            # a channel that switched game mid-stream: for SWITCH_GRACE seconds the
         sid = x["sid"]                        # audience is still the old stream's, so it doesn't set the new game's peak
         pg, seen = _PREVGAME.get(sid, (None, 0))  # (19 Nov: neyoo went from a 47K watch party to GTA 6 and the first
+        if seen and 0 < now - seen <= LIVE_GAP:   # live at the last scan and now: live all the time in between, however
+            dts[sid] = now - seen             # long the scan took (9 Dec: each scan counted at most 4 minutes, so when a
+                                              # scan took longer, every channel lost the rest: hours watched 10-50% under
+                                              # Streams Charts for the same average, Windah Basudara 12 h of 25.6 h)
         if pg is not None and pg != x["game"] and now - seen < 1800:     # GTA 6 reading, 46K, became his GTA 6 peak)
             _SWITCH[sid] = (x["game"], now)
         sw_ = _SWITCH.get(sid)
@@ -3353,7 +3359,7 @@ def _store(rows, now, last):
     vpk = dict(_VPEAK)
     _VPEAK.clear()
     try:
-        _ct_add(rows, now, dt, fpk)
+        _ct_add(rows, now, dt, fpk, dts)
     except Exception as e:
         print(f"Central day: {str(e)[:100]}")
     with store._lock:
@@ -3391,13 +3397,14 @@ def _store(rows, now, last):
             k = (day, x["sid"], x["game"])
             pk = 0 if x["sid"] in grace else max(x["viewers"], fpk.get(x["sid"], 0))
             e = buf.get(k)
+            d_ = dts.get(x["sid"], dt)
             if e is None:
-                buf[k] = [pk, int(now), dt / 60, x["viewers"] * dt / 3600]
+                buf[k] = [pk, int(now), d_ / 60, x["viewers"] * d_ / 3600]
             else:
                 if pk > e[0]:
                     e[0], e[1] = pk, int(now)
-                e[2] += dt / 60
-                e[3] += x["viewers"] * dt / 3600
+                e[2] += d_ / 60
+                e[3] += x["viewers"] * d_ / 3600
         if now - _DBUF.get("at", 0) >= DAILY_FLUSH or _DBUF.get("day") not in (None, day):
             _flush_daily(c)
             _DBUF.update(at=now, day=day)
@@ -3412,7 +3419,7 @@ def _store(rows, now, last):
                              last_ts=excluded.last_ts, n=sc_vstreams.n+1, hw=sc_vstreams.hw+excluded.hw,
                              peak_at=CASE WHEN excluded.peak > sc_vstreams.peak THEN excluded.peak_at ELSE sc_vstreams.peak_at END,
                              peak=MAX(sc_vstreams.peak, excluded.peak)""",
-                          (vid, x["sid"], int(now), int(now), pk, int(now), int(v or 0) * dt / 3600))
+                          (vid, x["sid"], int(now), int(now), pk, int(now), int(v or 0) * dts.get(x["sid"], dt) / 3600))
         def totals(rs, key):
             out = {}
             for x in rs:
