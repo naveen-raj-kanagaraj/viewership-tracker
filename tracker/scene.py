@@ -1109,7 +1109,28 @@ def platform_india(p: str, errors: dict) -> list:
                 wide += get({"game_id": cid} if p == "twitch" else {"category_id": cid})
         except Exception as e:
             errors[f"{p} category {name}"] = str(e)[:120]
-    return [r for r in rows + wide if indian(r)]
+    known = []
+    if p == "twitch":                         # Indian channels we already know, asked for by name: one in English
+        try:                                  # with ~200 viewers is below the top 2,000 worldwide at US prime time and
+            known = [r for r in platforms._tw_logins(_known_twitch()) if r["viewers"] >= MIN_VIEWERS]   # in no Indian
+        except Exception as e:                # language or category (9 Dec: InvadingDarkness live, not on the site)
+            errors["twitch known India"] = str(e)[:120]
+    return [r for r in rows + wide if indian(r)] + known
+
+
+_KTW = {"at": 0, "logins": []}
+KNOWN_TW_MAX = int(os.getenv("KNOWN_TW_MAX", "3000"))
+
+
+def _known_twitch() -> list:
+    """Twitch logins of channels marked Indian that streamed in the last 30 days, biggest last-seen first (30 min)."""
+    if time.time() - _KTW["at"] < 1800 and _KTW["logins"]:
+        return _KTW["logins"]
+    with store.reading():
+        rows = _db().execute("SELECT sid FROM sc_channels WHERE platform='twitch' AND COALESCE(india,0)=1 AND last_live>=? "
+                             "ORDER BY last_live DESC LIMIT ?", (time.time() - 30 * 86400, KNOWN_TW_MAX)).fetchall()
+    _KTW.update(at=time.time(), logins=[r[0].split(":", 1)[1] for r in rows if ":" in r[0]])
+    return _KTW["logins"]
 
 # (game, words in a platform category or a stream title). Order matters: the first match wins.
 GAMES = [
@@ -5800,6 +5821,9 @@ def search(q: str, region: str = "in", limit: int = 20) -> dict:
     rows, bl = _SIDX["rows"], (_SIDX.get("blobs") or {}).get("in" if region == "in" else "global")
     if bl and "\x00" not in q:
         by_name = [rows[i] for i in _find(bl["names"], bl["idx"], q, limit)]
+        if " " in q and len(by_name) < limit:    # "invading darkness" finds InvadingDarkness (9 Dec)
+            got = {r[0] for r in by_name}
+            by_name += [rows[i] for i in _find(bl["names"], bl["idx"], q.replace(" ", ""), limit) if rows[i][0] not in got]
         by_title = [rows[i] for i in _find(bl["titles"], bl["idx"], q, limit, skip=lambda i: q in rows[i][2])]
     else:
         by_name, by_title = [], []
