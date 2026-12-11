@@ -10,7 +10,7 @@ PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>__TITLE__</title><meta name="description" content="__DESC__"><meta name="theme-color" content="#07070b">
 <meta property="og:type" content="website"><meta property="og:site_name" content="letsgrowesports"><meta property="og:title" content="__TITLE__">
-<meta property="og:description" content="__DESC__"><meta property="og:url" content="__SITE__/predict/pmgc"><meta name="twitter:card" content="summary">
+<meta property="og:description" content="__DESC__"><meta property="og:url" content="__SITE____BASE__"><meta name="twitter:card" content="summary">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <style>
@@ -51,14 +51,15 @@ label.f{display:block;font:700 12px "Barlow Condensed",sans-serif;letter-spacing
 .qt{font-weight:700;font-size:18px;line-height:1.3}.qs{color:var(--mut);font-size:13.5px;margin-top:3px}
 .fld{margin-top:12px;width:100%;display:flex;align-items:center;gap:10px;min-height:54px;padding:8px 12px;background:var(--card2);border:1px solid var(--line);border-radius:11px;cursor:pointer;text-align:left}
 .fld:hover{border-color:#34344a}.fld .ph{color:var(--mut);flex:1}.fld .v{flex:1;display:flex;align-items:center;gap:10px;font-weight:700;min-width:0}
-.fld .v span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fld svg{flex:none;color:var(--mut)}
+.fld .v span{overflow-wrap:anywhere;min-width:0}.fld svg{flex:none;color:var(--mut)}
 .chips{flex:1;display:flex;flex-wrap:wrap;gap:6px}.chip{display:inline-flex;align-items:center;gap:6px;background:#1b1b27;border-radius:8px;padding:4px 8px 4px 5px;font-size:13.5px;font-weight:600}
+.fl{width:18px;height:13.5px;border-radius:2px;vertical-align:-1px;margin-right:5px;object-fit:cover;box-shadow:0 0 0 1px rgba(255,255,255,.12)}.tile .fl{margin:0 3px 0 0}
 .lg{width:34px;height:34px;flex:none;display:grid;place-items:center}.lg img{width:100%;height:100%;object-fit:contain}
 .chip .lg{width:22px;height:22px}.ini{width:100%;height:100%;border-radius:8px;display:grid;place-items:center;background:linear-gradient(135deg,#2a2a3a,#191924);font:700 12px "Barlow Condensed",sans-serif;color:#cfcfe0}
 .yn{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.yn button{padding:14px;border-radius:11px;border:1px solid var(--line);background:var(--card2);font-weight:700;font-size:17px;cursor:pointer}
 .yn button.on{background:var(--lime);color:#0b0b12;border-color:var(--lime)}
 .slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.slot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px 6px;border-radius:11px;background:var(--card2);border:1px dashed #33334a;min-height:96px;font-weight:700;font-size:12.5px;line-height:1.2;text-align:center;min-width:0}
-.slot.f{border-style:solid;border-color:#3a5a12;background:#141c0b}.slot .r{font:700 15px "Barlow Condensed",sans-serif;color:var(--gold)}.slot .lg{width:32px;height:32px}.slot .nm{max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.slot.f{border-style:solid;border-color:#3a5a12;background:#141c0b}.slot .r{font:700 15px "Barlow Condensed",sans-serif;color:var(--gold)}.slot .lg{width:32px;height:32px}.slot .nm{max-width:100%;overflow-wrap:anywhere;text-align:center}
 .slot .e{color:var(--mut);font-weight:500}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}@media(max-width:420px){.grid{gap:6px}}
 .tile{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px 8px;border-radius:11px;border:1px solid var(--line);background:var(--card2);cursor:pointer;font-size:12px;font-weight:600;line-height:1.15;text-align:center;transition:transform .12s,border-color .12s}
@@ -82,7 +83,7 @@ label.f{display:block;font:700 12px "Barlow Condensed",sans-serif;letter-spacing
 .win .kick{margin-bottom:2px}.win h2{font:700 30px/1.05 "Barlow Condensed",sans-serif;margin:0 0 12px;text-transform:uppercase;letter-spacing:.01em}
 .wr{display:flex;align-items:center;gap:12px;padding:10px 2px;border-top:1px solid var(--line)}
 .wr .rk{font:700 22px "Barlow Condensed",sans-serif;width:30px;color:var(--mut);font-variant-numeric:tabular-nums}
-.wr .nm{flex:1;min-width:0}.wr .nm b{display:block;font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wr .nm span{color:var(--mut);font-size:13px}
+.wr .nm{flex:1;min-width:0}.wr .nm b{display:block;font-weight:700;font-size:16px;overflow-wrap:anywhere}.wr .nm span{color:var(--mut);font-size:13px}
 .wr .pt{font:700 24px "Barlow Condensed",sans-serif;color:var(--lime);font-variant-numeric:tabular-nums}.wr .pt small{font:600 12px Barlow,sans-serif;color:var(--mut);margin-left:3px}
 .by{color:var(--mut);font-size:12px;margin-top:10px}
 .rules{color:var(--mut);font-size:13.5px}.rules li{margin:4px 0}
@@ -127,18 +128,19 @@ label.f{display:block;font:700 12px "Barlow Condensed",sans-serif;letter-spacing
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let S=null,P={},F={handle:'',name:''},EDIT=false,OFF=0,SHQ=null,SHSEL=[];
 const store={get(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const DK='pmgc26g_draft';
+const DK='__DK__',BASE='__BASE__',RQ='__RQ__';
 function toast(t,err){const e=$('toast');e.textContent=t;e.className='toast'+(err?' err':'');e.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display='none',2600)}
 const TM=()=>Object.fromEntries((S?S.teams:[]).map(t=>[t.n,t]));
 function ini(n){return n.replace(/^(the|team)\s+/i,'').split(/\s+/).map(w=>w[0]).join('').slice(0,3).toUpperCase()}
 function lg(n,cls){const t=TM()[n];return `<span class="lg ${cls||''}">${t&&t.logo?`<img src="${esc(t.logo)}" alt="" loading="lazy" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ini',textContent:'${esc(ini(n))}'}))">`:`<span class="ini">${esc(ini(n))}</span>`}</span>`}
+function nm(n){const t=TM()[n];return (t&&t.f?`<img class="fl" src="${esc(t.f)}" alt="">`:'')+esc(n)}
 const CHEV='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>';
 const G='<svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.9 6.2C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 7l7.2 5.6c4.2-3.9 7.1-9.6 7.1-17.1z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C1 16.4 0 20.1 0 24s1 7.6 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.2-5.6c-2 1.4-4.7 2.3-8.7 2.3-6.3 0-11.6-4.1-13.5-9.9l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg>';
 const done=q=>{const v=P[q.id];return q.kind==='multi'||q.kind==='rank'?Array.isArray(v)&&v.length===q.pick:!!v};
 const handleOk=()=>/^@?[a-zA-Z0-9._]{1,30}$/.test(F.handle.trim())&&/[a-zA-Z0-9]/.test(F.handle);
 function nDone(){return S.questions.filter(done).length}
 function shut(){return S&&S.closed}
-async function load(){try{const r=await fetch('/predict/pmgc/api/state',{cache:'no-store',credentials:'same-origin'});S=await r.json();OFF=S.now*1000-Date.now()}catch(e){$('app').innerHTML='<div class="card">Could not load. Check your connection and refresh.</div>';return}
+async function load(){try{const r=await fetch(BASE+'/api/state',{cache:'no-store',credentials:'same-origin'});S=await r.json();OFF=S.now*1000-Date.now()}catch(e){$('app').innerHTML='<div class="card">Could not load. Check your connection and refresh.</div>';return}
  const me=S.me;const d=store.get(DK)||{};
  if(me&&me.picks&&!EDIT){P=JSON.parse(JSON.stringify(me.picks))}else if(d.p){P=d.p}
  F.handle=(me&&me.handle)||d.h||'';F.name=(me&&me.display)||d.n||(me&&me.name)||'';
@@ -163,14 +165,14 @@ function render(){setTimeout(()=>{const w=$('wshare');if(w)w.onclick=shareWin},0
  h+=S.questions.map((q,i)=>qcard(q,i,false)).join('');a.innerHTML=h;
  $('ih').oninput=e=>{F.handle=e.target.value.trim().replace(/^@/,'');save();bar()};$('nm').oninput=e=>{F.name=e.target.value;save()};
  bindQs();$('sbar').style.display='';bar()}
-function fieldV(q){const v=P[q.id];if(q.kind==='multi'){return v&&v.length?`<span class="chips">${v.map(n=>`<span class="chip">${lg(n)}${esc(n)}</span>`).join('')}</span>`:`<span class="ph">Select ${q.pick} teams</span>`}
- if(q.kind==='team')return v?`<span class="v">${lg(v)}<span>${esc(v)}</span></span>`:'<span class="ph">Select a team</span>';
- return v?`<span class="v"><span>${esc(v)}</span></span>`:`<span class="ph">${q.id==='q6'?'Select a range':'Select a number'}</span>`}
+function fieldV(q){const v=P[q.id];if(q.kind==='multi'){return v&&v.length?`<span class="chips">${v.map(n=>`<span class="chip">${lg(n)}<span>${nm(n)}</span></span>`).join('')}</span>`:`<span class="ph">Select ${q.pick} teams</span>`}
+ if(q.kind==='team')return v?`<span class="v">${lg(v)}<span>${nm(v)}</span></span>`:'<span class="ph">Select a team</span>';
+ return v?`<span class="v"><span>${q.unit?esc(v+' '+(v==='1'?q.unit[0]:q.unit[1])):esc(v)}</span></span>`:`<span class="ph">${q.ph||(q.id==='q6'?'Select a range':'Select a number')}</span>`}
 function qcard(q,i,ro){const ok=!ro&&done(q);let body='';const mine=S.me&&S.me.picks?S.me.picks[q.id]:undefined;
  if(ro){body=roBody(q,mine)}
  else if(q.kind==='yesno'){body=`<div class="yn">${q.options.map(o=>`<button type="button" class="${P[q.id]===o?'on':''}" data-yn="${q.id}" data-o="${o}">${o}</button>`).join('')}</div>`}
- else if(q.kind==='rank'){const v=P[q.id]||[];body=`<div class="slots">${[0,1,2].map(k=>v[k]?`<div class="slot f"><span class="r">#${k+1}</span>${lg(v[k])}<span class="nm">${esc(v[k])}</span></div>`:`<div class="slot"><span class="r">#${k+1}</span><span class="e">Tap a team below</span></div>`).join('')}</div>
-  <div class="grid">${S.teams.map(t=>{const k=v.indexOf(t.n);return `<button type="button" class="tile ${k>=0?'on':''}" data-rk="${esc(t.n)}">${k>=0?`<span class="b">${k+1}</span>`:''}${lg(t.n)}<span>${esc(t.n)}</span></button>`}).join('')}</div>`}
+ else if(q.kind==='rank'){const v=P[q.id]||[];body=`<div class="slots">${[0,1,2].map(k=>v[k]?`<div class="slot f"><span class="r">#${k+1}</span>${lg(v[k])}<span class="nm">${nm(v[k])}</span></div>`:`<div class="slot"><span class="r">#${k+1}</span><span class="e">Tap a team below</span></div>`).join('')}</div>
+  <div class="grid">${S.teams.map(t=>{const k=v.indexOf(t.n);return `<button type="button" class="tile ${k>=0?'on':''}" data-rk="${esc(t.n)}">${k>=0?`<span class="b">${k+1}</span>`:''}${lg(t.n)}<span>${nm(t.n)}</span></button>`}).join('')}</div>`}
  else{body=`<button type="button" class="fld" data-f="${q.id}">${fieldV(q)}${CHEV}</button>`}
  return `<div class="q ${ok?'ok':''}" id="c_${q.id}"><div class="qh"><span class="qn">${ok?'✓':i+1}</span><span class="tag">${esc(q.tag)}</span></div><div class="qt">${esc(q.title)}</div>${q.sub?`<div class="qs">${esc(q.sub)}</div>`:''}${body}</div>`}
 function isRight(q,o){const a=S.answers[q.id];if(a==null)return false;return Array.isArray(a)?a.includes(o):a===o}
@@ -178,10 +180,10 @@ function roBody(q,mine){const pc=(S.crowd||{})[q.id]||{},a=S.answers[q.id];let h
  if(mine!==undefined){const mv=Array.isArray(mine)?mine:[mine];let verdict='';if(a!=null&&(Array.isArray(a)?a.length:a)){if(q.kind==='rank'){const n=mv.filter((t,k)=>a[k]===t).length;verdict=n?`<span class="ok-t">${n}/3 in the right spot</span>`:'<span class="no-t">0/3</span>'}else if(q.kind==='multi'){const n=mv.filter(t=>a.includes(t)).length;verdict=`<span class="${n?'ok-t':'no-t'}">${n}/6 right</span>`}else verdict=isRight(q,mv[0])?'<span class="ok-t">Right</span>':'<span class="no-t">Wrong</span>'}
   h+=`<div class="mypick">Your pick: <b>${mv.map((x,k)=>(q.kind==='rank'?'#'+(k+1)+' ':'')+esc(x)).join(', ')}</b> ${verdict}</div>`}
  if(a!=null&&(Array.isArray(a)?a.length:a))h+=`<div class="mypick">Answer: <b class="ok-t">${(Array.isArray(a)?a:[a]).map((x,k)=>(q.kind==='rank'?'#'+(k+1)+' ':'')+esc(x)).join(', ')}</b></div>`;
- const src=q.kind==='rank'?(S.crowd||{}).q8_first||{}:pc;const ent=Object.entries(src).filter(e=>e[1]>0);
- if(S.closed&&ent.length)h+=`<div class="qs" style="margin-top:12px">${q.kind==='rank'?'Everyone\'s pick for #1':q.kind==='multi'?'Share of players who picked each team':'Everyone\'s picks'}</div><div class="res">${ent.map(([o,n])=>`<div class="bar ${(Array.isArray(mine)?(q.kind==='rank'?mine[0]===o:mine.includes(o)):mine===o)?'mine':''} ${isRight(q,o)&&q.kind!=='rank'?'right':''}"><div class="fill" style="width:${n}%"></div>${S.teams.some(t=>t.n===o)?lg(o,''):''}<span>${esc(o)}</span><span class="pc">${n}%</span></div>`).join('')}</div>`;
+ const src=q.kind==='rank'?(S.crowd||{})[RQ+'_first']||{}:pc;const ent=Object.entries(src).filter(e=>e[1]>0);
+ if(S.closed&&ent.length)h+=`<div class="qs" style="margin-top:12px">${q.kind==='rank'?'Everyone\'s pick for #1':q.kind==='multi'?'Share of players who picked each team':'Everyone\'s picks'}</div><div class="res">${ent.map(([o,n])=>`<div class="bar ${(Array.isArray(mine)?(q.kind==='rank'?mine[0]===o:mine.includes(o)):mine===o)?'mine':''} ${isRight(q,o)&&q.kind!=='rank'?'right':''}"><div class="fill" style="width:${n}%"></div>${S.teams.some(t=>t.n===o)?lg(o,'')+`<span>${nm(o)}</span>`:`<span>${esc(o)}</span>`}<span class="pc">${n}%</span></div>`).join('')}</div>`;
  else if(S.closed&&!mine)h+='<div class="qs" style="margin-top:10px">The crowd split shows once 20 people have played.</div>';
- if(!S.closed&&!S.me)h+=`<button type="button" class="fld" onclick="location.href='/auth/google?next=%2Fpredict%2Fpmgc'"><span class="ph">Sign in to answer</span>${CHEV}</button>`;
+ if(!S.closed&&!S.me)h+=`<button type="button" class="fld" onclick="location.href='/auth/google?next='+encodeURIComponent(BASE)"><span class="ph">Sign in to answer</span>${CHEV}</button>`;
  return h}
 function resultsHead(){const me=S.me;if(!me||!me.picks)return `<div class="card gate"><h2>Overall results</h2><p>Picks are locked: the Gauntlet is on. Here's what everyone predicted, question by question.</p></div>`;
  return `<div class="card done"><h2>${S.answers&&Object.keys(S.answers).length?(me.pts||0)+' points':'You\'re in'}</h2><p>${Object.keys(S.answers||{}).length?(me.right||0)+(S.final?' right answers. Final results.':' right answers so far. Results fill in as the Gauntlet finishes.'):'Picks are locked. Results come in after the Gauntlet on 27 Nov.'} Playing as <b style="color:var(--ink)">@${esc(me.handle)}</b>.</p></div>`}
@@ -206,7 +208,7 @@ async function winCard(){if(!window.lgeStrap){window.STRAP_H=130;window.lgeStrap
  lgeStrap(x,W,H,{when:lgeWhen()});return c}
 async function shareWin(){const b=$('wshare');b.disabled=true;try{const c=await winCard();const blob=await new Promise(r=>c.toBlob(r,'image/png'));
  const f=new File([blob],'pmgc-predict-win-winners.png',{type:'image/png'});
- if(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],text:'PMGC 2026 Gauntlet Predict & Win: final top 10 '+location.origin+'/predict/pmgc @letsgrowesports'});return}catch(e){if(e&&e.name==='AbortError')return}}
+ if(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],text:'PMGC 2026 Gauntlet Predict & Win: final top 10 '+location.origin+BASE+' @letsgrowesports'});return}catch(e){if(e&&e.name==='AbortError')return}}
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=f.name;a.click()}finally{b.disabled=false}}
 function lb(){if(S.final)return '';if(!S.show_lb||!S.leaderboard.length)return '';return `<div class="card"><div class="tag" style="margin-bottom:8px">LEADERBOARD</div><table class="lbt">${S.leaderboard.map(r=>`<tr><td class="rk">${r.rank}</td><td><b>${esc(r.name||r.handle)}</b><div class="qs" style="margin:0">@${esc(r.handle)} · ${r.right} right</div></td><td class="p">${r.pts}</td></tr>`).join('')}</table></div>`}
 function doneCard(){const me=S.me,p=me.picks;const show=q=>{const v=p[q.id];return Array.isArray(v)?v.map((x,k)=>(q.kind==='rank'?'#'+(k+1)+' ':'')+x).join(', '):v};
@@ -214,12 +216,12 @@ function doneCard(){const me=S.me,p=me.picks;const show=q=>{const v=p[q.id];retu
  <div class="sum">${S.questions.map(q=>`<div><span>${esc(q.tag)}</span><b>${esc(show(q))}</b></div>`).join('')}</div>
  <div class="row"><button class="btn" id="edit">Change picks</button><button class="btn l" id="share">Challenge friends</button></div></div>`}
 function bindDone(){$('edit').onclick=()=>{EDIT=true;P=JSON.parse(JSON.stringify(S.me.picks));render();scrollTo({top:0})};$('share').onclick=share}
-async function share(){const u=location.origin+'/predict/pmgc',t='I just made my PMGC 2026 Gauntlet predictions. Think you can call it better?';
+async function share(){const u=location.origin+BASE,t='I just made my PMGC 2026 Gauntlet predictions. Think you can call it better?';
  if(navigator.share){try{await navigator.share({title:'PMGC Predict & Win',text:t,url:u});return}catch(e){}}
  try{await navigator.clipboard.writeText(t+' '+u);toast('Link copied')}catch(e){location.href='https://wa.me/?text='+encodeURIComponent(t+' '+u)}}
 function bindQs(){document.querySelectorAll('[data-yn]').forEach(b=>b.onclick=()=>{P[b.dataset.yn]=b.dataset.o;upd(b.dataset.yn)});
  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>openSheet(S.questions.find(q=>q.id===b.dataset.f)));
- document.querySelectorAll('[data-rk]').forEach(b=>b.onclick=()=>{const v=P.q8||[];const n=b.dataset.rk,k=v.indexOf(n);if(k>=0)v.splice(k,1);else if(v.length<3)v.push(n);else{toast('Top 3 is full. Tap a picked team to remove it.');return}P.q8=v;upd('q8')})}
+ document.querySelectorAll('[data-rk]').forEach(b=>b.onclick=()=>{const v=P[RQ]||[];const n=b.dataset.rk,k=v.indexOf(n);if(k>=0)v.splice(k,1);else if(v.length<3)v.push(n);else{toast('Top 3 is full. Tap a picked team to remove it.');return}P[RQ]=v;upd(RQ)})}
 function upd(id){save();const i=S.questions.findIndex(q=>q.id===id);const el=$('c_'+id);const tmp=document.createElement('div');tmp.innerHTML=qcard(S.questions[i],i,false);el.replaceWith(tmp.firstChild);bindQs();bar()}
 function bar(){const n=nDone(),t=S.questions.length,hk=handleOk();$('pt').innerHTML=`<b>${n} of ${t}</b> answered${n===t&&!hk?' · add your Instagram ID':''}`;$('pb').style.width=(100*n/t)+'%';const g=$('go');g.disabled=!(n===t&&hk);g.textContent=S.me&&S.me.picks?'Save changes':'Submit picks'}
 function openSheet(q){SHQ=q;const multi=q.kind==='multi';SHSEL=multi?[...(P[q.id]||[])]:[P[q.id]].filter(Boolean);
@@ -230,21 +232,49 @@ function sheetState(){const q=SHQ,multi=q.kind==='multi';$('shc').textContent=mu
  $('shd').disabled=multi&&SHSEL.length!==q.pick;$('shd').textContent=multi?(SHSEL.length===q.pick?'Done':`Pick ${q.pick-SHSEL.length} more`):'Done';
  $('shl').querySelectorAll('[data-o]').forEach(b=>{const on=SHSEL.includes(b.dataset.o);b.classList.toggle('on',on);b.classList.toggle('dim',multi&&!on&&SHSEL.length>=q.pick);b.querySelector('.ck').textContent=on?'✓':''})}
 function drawSheet(){const q=SHQ,multi=q.kind==='multi',f=$('shq').value.trim().toLowerCase(),team=q.kind==='team'||multi;$('shl').classList.toggle('one',!multi);
- $('shl').innerHTML=q.options.filter(o=>!f||o.toLowerCase().includes(f)).map(o=>`<button type="button" class="opt" data-o="${esc(o)}">${team?lg(o):q.id==='q7'?`<span class="num">${esc(o)}</span>`:''}<span>${q.id==='q7'?(o==='1'?'1 team':o+' different teams'):esc(o)}</span><span class="ck"></span></button>`).join('')||'<div class="qs" style="padding:12px">No team matches.</div>';
+ $('shl').innerHTML=q.options.filter(o=>!f||o.toLowerCase().includes(f)).map(o=>`<button type="button" class="opt" data-o="${esc(o)}">${team?lg(o):q.num?`<span class="num">${esc(o)}</span>`:''}<span>${team?nm(o):q.num?(o==='1'?'1 '+q.unit[0]:o+' '+q.unit[1]):esc(o)}</span><span class="ck"></span></button>`).join('')||'<div class="qs" style="padding:12px">No team matches.</div>';
  $('shl').querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{const o=b.dataset.o;if(!multi){P[q.id]=o;SHSEL=[o];sheetState();setTimeout(()=>{closeSheet();upd(q.id)},120);return}
   const k=SHSEL.indexOf(o);if(k>=0)SHSEL.splice(k,1);else if(SHSEL.length<q.pick)SHSEL.push(o);else{toast(`That's ${q.pick} already. Untick one to swap.`);return}sheetState()});sheetState()}
 $('shq').oninput=drawSheet;$('shx').onclick=closeSheet;$('sh').onclick=e=>{if(e.target===$('sh'))closeSheet()};
 $('shd').onclick=()=>{if(SHQ.kind==='multi'&&SHSEL.length===SHQ.pick){P[SHQ.id]=[...SHSEL];closeSheet();upd(SHQ.id)}};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 $('go').onclick=async()=>{const g=$('go');if(g.disabled)return;g.disabled=true;g.textContent='Saving...';
- try{const r=await fetch('/predict/pmgc/api/submit',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({handle:F.handle,name:F.name,picks:P})});const j=await r.json();
+ try{const r=await fetch(BASE+'/api/submit',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({handle:F.handle,name:F.name,picks:P})});const j=await r.json();
   if(!r.ok){toast(j.error||'Could not save. Try again.',true);g.disabled=false;bar();return}
   toast(j.edited?'Changes saved':'You\'re in! Picks saved');EDIT=false;await load();scrollTo({top:0,behavior:'smooth'})}catch(e){toast('No connection. Try again.',true);g.disabled=false;bar()}};
 load();setInterval(()=>{if(S&&(S.closed||!S.me||(S.me.picks&&!EDIT)))load()},60000);
-setInterval(async()=>{if(!S||S.closed)return;try{const j=await (await fetch('/predict/pmgc/api/state',{cache:'no-store',credentials:'same-origin'})).json();if(j.closed){S=j;render();toast('Picks are locked')}else if(j.lock!==S.lock){S.lock=j.lock;S.lock_text=j.lock_text;$('lockw').textContent=j.lock_text}}catch(e){}},20000);
+setInterval(async()=>{if(!S||S.closed)return;try{const j=await (await fetch(BASE+'/api/state',{cache:'no-store',credentials:'same-origin'})).json();if(j.closed){S=j;render();toast('Picks are locked')}else if(j.lock!==S.lock){S.lock=j.lock;S.lock_text=j.lock_text;$('lockw').textContent=j.lock_text}}catch(e){}},20000);
 </script></body></html>"""
 
 
-def build_html() -> str:
-    return (PAGE.replace("__TITLE__", TITLE).replace("__DESC__", DESC)
+# The Grand Finals game (tracker/pmgcf.py) uses this page with its own words (owner, 11 Dec).
+FINALS = {
+    "base": "/predict/pmgc", "dk": "pmgc26f_draft", "rq": "q2",
+    "title": "PMGC 2026 Grand Finals · Predict & Win",
+    "desc": "Call the PMGC 2026 champion, the top 3, Team SouL's finish and chicken dinners, the most finishes and the peak "
+            "viewership. Free to play.",
+    "text": [
+        ("PMGC 2026 · ISTANBUL · THE GAUNTLET", "PMGC 2026 · GRAND FINALS"),
+        ("<b>26-27 Nov</b> · 16 teams · 12 matches · the top 6 go straight to the Grand Finals",
+         "<b>From 11 Dec</b> · 16 teams from 11 countries · one champion"),
+        ("Answer all 8 questions.", "Answer all 7 questions."),
+        ("Finalists and the top 3 earn points for each right team.", "The top 3 earns points for each team in the right spot."),
+        ("the Gauntlet is on.", "the Grand Finals are on."),
+        ("Results fill in as the Gauntlet finishes.", "Results fill in as the Grand Finals finish."),
+        ("Results come in after the Gauntlet on 27 Nov.", "Results come in after the Grand Finals."),
+        ("GAUNTLET · FINAL RESULTS", "GRAND FINALS · FINAL RESULTS"),
+        ("PMGC 2026 GAUNTLET // PREDICT & WIN", "PMGC 2026 GRAND FINALS // PREDICT & WIN"),
+        ("PMGC 2026 Gauntlet Predict & Win: final top 10", "PMGC 2026 Grand Finals Predict & Win: final top 10"),
+        ("I just made my PMGC 2026 Gauntlet predictions.", "I just made my PMGC 2026 Grand Finals predictions."),
+    ]}
+GAUNTLET = {"base": "/predict/pmgc-gauntlet", "dk": "pmgc26g_draft", "rq": "q8", "title": TITLE, "desc": DESC, "text": []}
+
+
+def build_html(cfg: dict = None) -> str:
+    cfg = cfg or FINALS
+    h = PAGE
+    for a, b in cfg["text"]:
+        h = h.replace(a, b)
+    return (h.replace("__TITLE__", cfg["title"]).replace("__DESC__", cfg["desc"]).replace("__BASE__", cfg["base"])
+            .replace("__DK__", cfg["dk"]).replace("__RQ__", cfg["rq"]).replace("%2Fpredict%2Fpmgc", cfg["base"].replace("/", "%2F"))
             .replace("__SITE__", eventpage.SITE_URL))

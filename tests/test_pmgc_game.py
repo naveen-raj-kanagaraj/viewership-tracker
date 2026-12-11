@@ -79,24 +79,24 @@ except pmgc.GameError:
 
 # routes: page, state (no-store), submit needs sign-in, admin pages
 cl = web.app.test_client()
-r = cl.get("/predict/pmgc")
+r = cl.get("/predict/pmgc-gauntlet")
 assert r.status_code == 200 and b"Predict" in r.data
-r = cl.get("/predict/pmgc/api/state")
+r = cl.get("/predict/pmgc-gauntlet/api/state")
 j = r.get_json()
 assert r.headers["Cache-Control"] == "no-store" and j["me"] is None and j["auth"] is True and len(j["questions"]) == 8
 pmgc.save(lock=time.time() + 3600)
-r = cl.post("/predict/pmgc/api/submit", json={"handle": "x", "picks": A})
+r = cl.post("/predict/pmgc-gauntlet/api/submit", json={"handle": "x", "picks": A})
 assert r.status_code == 401
 assert cl.get("/pmgc/logo/nope").status_code == 404
 r = cl.get("/pmgc/logo/team-soul")
 assert r.status_code == 200 and "86400" in r.headers["Cache-Control"]
 k = "k" * 20
-assert cl.get("/admin/pmgc").status_code == 404 and cl.get(f"/admin/pmgc?key={k}").status_code == 200
-assert b"PMGC Gauntlet" in cl.get(f"/admin/pmgc?key={k}").data
-r = cl.post("/admin/pmgc/act", data={"key": k, "action": "settings", "lock": "2026-11-26T17:00", "prize": "UC for the top 3", "show_lb": "1"})
+assert cl.get("/admin/pmgc-gauntlet").status_code == 404 and cl.get(f"/admin/pmgc-gauntlet?key={k}").status_code == 200
+assert b"PMGC 2026 Gauntlet" in cl.get(f"/admin/pmgc-gauntlet?key={k}").data
+r = cl.post("/admin/pmgc-gauntlet/act", data={"key": k, "action": "settings", "lock": "2026-11-26T17:00", "prize": "UC for the top 3", "show_lb": "1"})
 assert r.status_code == 302 and pmgc.settings()["prize"] == "UC for the top 3"
 assert abs(pmgc.settings()["lock"] - 1795692600) < 1                       # 26 Nov 2026 17:00 IST
-assert cl.get(f"/admin/pmgc.csv?key={k}").status_code == 200
+assert cl.get(f"/admin/pmgc-gauntlet.csv?key={k}").status_code == 200
 # the owner's logos ship with the site: all 16 present, served as webp
 assert all(pmgc.logo_file(t[1]) for t in pmgc.TEAMS), [t[1] for t in pmgc.TEAMS if not pmgc.logo_file(t[1])]
 r = cl.get("/pmgc/logo/team-soul")
@@ -123,6 +123,7 @@ assert "n" not in b and "entries" not in b
 # search finds tournaments and the game
 from tracker import scene
 res = scene.search_tours("predict", "global")
-assert res and res[0]["url"] == "/predict/pmgc"
+from tracker import pmgcf                                                  # the Grand Finals game, only while it is open
+assert (res and res[0]["url"] == "/predict/pmgc") if not pmgcf.G.closed() else not any("/predict/" in x["url"] for x in res)
 assert any(x["url"] == "/e/pmgc/" for x in scene.search_tours("pmgc", "in"))
 print("PMGC GAME OK")

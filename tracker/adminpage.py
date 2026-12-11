@@ -164,8 +164,8 @@ def overview(health: dict, vis: dict, me: dict = None, key: str = "") -> str:
     act, tod = vis.get("active", 0), vis.get("today", 0)
     pk = vis.get("peak") or {}
     try:
-        from tracker import pmgc
-        pg = pmgc.admin_stats()
+        from tracker import pmgcf
+        pg = pmgcf.G.admin_stats()
     except Exception:
         pg = None
     try:
@@ -233,16 +233,12 @@ def overview(health: dict, vis: dict, me: dict = None, key: str = "") -> str:
         pcards = (_card("Entries", f'{pg["total"]:,}', f'{pg["hidden"]} hidden') + _card("Today", f'{pg["today"]:,}', "new entries")
                   + _card("Last hour", f'{pg["hour"]:,}', "new entries") + _card("Changed their picks", f'{pg["edited"]:,}', "after submitting")
                   + _card("Picks", "Locked" if pg["closed"] else "Open", ("locked " if pg["closed"] else "lock ") + pmgc_lock_text(pg["lock"])))
-        predict = (f'<div class="card"><h2>PMGC Gauntlet: Predict &amp; Win <a href="/admin/pmgc{kq}">Manage</a></h2>'
+        crowd = "".join(f'<div><div class="sl">{E(x["title"])}</div><table>{_rows(pct(x["top"]), pct_of=pg["total"])}</table></div>' for x in pg["by_q"])
+        predict = (f'<div class="card"><h2>{E(pg["name"])}: Predict &amp; Win <a href="/admin/pmgc{kq}">Manage</a></h2>'
                    f'<div class="k" style="margin-bottom:12px">{pcards}</div>'
                    f'<div class="grid"><div><div class="sl">Entries today by hour (IST)</div>{hrs_p}<div class="sl" style="margin-top:14px">Newest entries</div>'
                    f'<table>{newest or "<tr><td class=mut>No entries yet.</td></tr>"}</table></div>'
-                   f'<div><div class="grid" style="gap:12px"><div><div class="sl">Gauntlet #1</div><table>{_rows(pct(pg["first"]), pct_of=pg["total"])}</table></div>'
-                   f'<div><div class="sl">#1 in their top 3</div><table>{_rows(pct(pg["top1"]), pct_of=pg["total"])}</table></div>'
-                   f'<div><div class="sl">Team SouL to the finals?</div><table>{_rows(pct(pg["soul"]), pct_of=pg["total"])}</table></div>'
-                   f'<div><div class="sl">Most chicken dinners</div><table>{_rows(pct(pg["dinners"]), pct_of=pg["total"])}</table></div>'
-                   f'<div><div class="sl">Most picked finalists</div><table>{_rows(pct(pg["finalists"]), pct_of=pg["total"])}</table></div>'
-                   f'<div><div class="sl">Peak viewers</div><table>{_rows(pct(pg["peak"]), pct_of=pg["total"])}</table></div></div></div></div></div>')
+                   f'<div><div class="grid" style="gap:12px">{crowd}</div></div></div></div>')
     # ---- health
     warn = "".join(f"<div>{E(x)}</div>" for x in (h.get("recent") or [])[-8:])
     rk = h.get("rankings") or {}
@@ -387,65 +383,105 @@ def tracker_page(tk: str, me: dict = None, key: str = "", msg: str = "") -> str:
     return page("trackers", ev.get("name") or tk, body, me, key)
 
 
-def pmgc_page(me: dict = None, key: str = "", q: str = "", msg: str = "") -> str:
-    """PMGC 2026 Gauntlet Predict & Win: entries, results, lock time, leaderboard switch, team logos."""
-    from tracker import pmgc
-    s = pmgc.settings()
+def previous_winners() -> str:
+    """Top 10 of every finished Predict & Win (owner, 11 Dec: 'show me the previous winners in the backend')."""
+    blocks = []
+    try:
+        from tracker import pmgc
+        es = [e for e in pmgc.admin_entries() if not e["hidden"] and e["pts"] > 0][:10]
+        blocks.append(("PMGC 2026 Gauntlet (26-27 Nov)", [(e["handle"], e["name"], e["email"], e["pts"], e["right"]) for e in es]))
+    except Exception as e:
+        blocks.append(("PMGC 2026 Gauntlet", [("error", str(e)[:80], "", 0, 0)]))
+    try:
+        from tracker import predict
+        players, sc, _, _ = predict._scores()
+        rows = [r for r in predict._ranked(players, sc, "all") if r["pts"] > 0][:10]
+        blocks.append(("BMIC 2026 (30 Oct - 1 Nov)", [(r["handle"], r["name"], "", r["pts"], r["correct"]) for r in rows]))
+        rows = predict.bmsd_winners(10)
+        blocks.append(("BMSD 2026", [(r["handle"], "", "", r["pts"], r["correct"]) for r in rows]))
+    except Exception as e:
+        blocks.append(("BMIC / BMSD 2026", [("error", str(e)[:80], "", 0, 0)]))
+    out = ""
+    for title, rows in blocks:
+        tr = "".join(f'<tr><td class="n">{i}</td><td><b>@{E(h)}</b><div class="mut">{E(n or "")}{" · " + E(em) if em else ""}</div></td>'
+                     f'<td class="n"><b>{p:,}</b><div class="mut">{r} right</div></td></tr>' for i, (h, n, em, p, r) in enumerate(rows, 1))
+        out += f'<div><div class="sl">{E(title)}</div><table>{tr or "<tr><td class=mut>No results.</td></tr>"}</table></div>'
+    return f'<div class="grid" style="gap:16px">{out}</div>'
+
+
+def pmgc_page(me: dict = None, key: str = "", q: str = "", msg: str = "", gk: str = "pmgc") -> str:
+    """PMGC 2026 Predict & Win admin: /admin/pmgc = Grand Finals (tracker/pmgcf.py), /admin/pmgc-gauntlet = Gauntlet.
+    Entries, results (form built from the game's questions), lock time, leaderboard switch, logos, previous winners."""
+    if gk == "pmgc":
+        from tracker import pmgcf
+        g = pmgcf.G
+    else:
+        from tracker import pmgc as g
+    s = g.settings()
     a = s["answers"]
-    es = pmgc.admin_entries(q)
+    es = g.admin_entries(q)
     kf = f'<input type="hidden" name="key" value="{E(key)}">' if key else ""
     kq = ("?key=" + E(key)) if key else ""
-    T = pmgc.TEAM_NAMES
+    T = g.TEAM_NAMES
     sel = lambda name, opts, cur: (f'<select name="{name}"><option value="">-</option>' +
                                    "".join(f'<option{" selected" if o == cur else ""}>{E(o)}</option>' for o in opts) + "</select>")
     boxes = lambda name, cur: "".join(f'<label class="cb"><input type="checkbox" name="{name}" value="{E(t)}"{" checked" if t in (cur or []) else ""}> {E(t)}</label>' for t in T)
-    q8 = a.get("q8") or ["", "", ""]
-    tp = pmgc.tracker_peak()
-    form = (f'<form method="post" action="/admin/pmgc/act">{kf}<input type="hidden" name="action" value="answers">'
-            f'<div class="ql"><b>1. The 6 Grand Finals qualifiers</b><div class="cbs">{boxes("q1", a.get("q1"))}</div></div>'
-            f'<div class="ql"><b>2. Gauntlet #1</b> {sel("q2", T, a.get("q2"))}</div>'
-            f'<div class="ql"><b>3. Team SouL to the Grand Finals?</b> {sel("q3", pmgc.YN, a.get("q3"))}</div>'
-            f'<div class="ql"><b>4. Most chicken dinners</b> <span class="mut">(tick more than one for a tie)</span><div class="cbs">{boxes("q4", a.get("q4"))}</div></div>'
-            f'<div class="ql"><b>5. Any team 3+ chicken dinners?</b> {sel("q5", pmgc.YN, a.get("q5"))}</div>'
-            f'<div class="ql"><b>6. Peak live viewership</b> {sel("q6", pmgc.PEAKS, a.get("q6"))} <span class="mut">tracker peak over 26-27 Nov: '
-            f'{_fmt(tp) + " = " + pmgc.peak_bucket(tp) if tp else "no reading yet"}</span></div>'
-            f'<div class="ql"><b>7. Different chicken dinner winners</b> {sel("q7", [str(i) for i in range(1, 13)], a.get("q7"))}</div>'
-            f'<div class="ql"><b>8. Top 3 in order</b> #1 {sel("q8_0", T, q8[0] if q8 else "")} #2 {sel("q8_1", T, q8[1] if len(q8) > 1 else "")} '
-            f'#3 {sel("q8_2", T, q8[2] if len(q8) > 2 else "")}</div>'
+    tp = g.tracker_peak()
+    rows_q = ""
+    for i, qq in enumerate(g.QUESTIONS, 1):
+        qid, cur = qq["id"], a.get(qq["id"])
+        if qq["kind"] == "multi":
+            w = f'<div class="cbs">{boxes(qid, cur)}</div>'
+        elif qq["kind"] == "rank":
+            r = cur or ["", "", ""]
+            w = " ".join(f'#{k + 1} {sel(f"{qid}_{k}", T, r[k] if len(r) > k else "")}' for k in range(3))
+        elif qid in g.TIE_QS:
+            w = f'<span class="mut">(tick more than one for a tie)</span><div class="cbs">{boxes(qid, cur)}</div>'
+        else:
+            w = sel(qid, qq["options"], cur)
+        if qq["tag"] == "PEAK VIEWERS":
+            w += f' <span class="mut">tracker peak: {_fmt(tp) + " = " + g.peak_bucket(tp) if tp else "no reading yet"}</span>'
+        rows_q += f'<div class="ql"><b>{i}. {E(qq["title"])}</b> {w}</div>'
+    form = (f'<form method="post" action="/admin/{gk}/act">{kf}<input type="hidden" name="action" value="answers">{rows_q}'
             f'<button class="btn l">Save results</button> <span class="mut">Points update at once. Leave a question on "-" until it is settled.</span></form>')
     lock_ist = datetime.fromtimestamp(float(s["lock"]), IST).strftime("%Y-%m-%dT%H:%M")
-    sets = (f'<form method="post" action="/admin/pmgc/act" class="row">{kf}<input type="hidden" name="action" value="settings">'
+    sets = (f'<form method="post" action="/admin/{gk}/act" class="row">{kf}<input type="hidden" name="action" value="settings">'
             f'<label>Picks lock (IST) <input type="datetime-local" name="lock" value="{lock_ist}"></label>'
             f'<label><input type="checkbox" name="show_lb" value="1"{" checked" if s["show_lb"] else ""}> Show the leaderboard</label>'
             f'<label style="flex:1;min-width:260px">Prize line <input type="text" name="prize" value="{E(s["prize"])}" style="width:100%"></label>'
             f'<button class="btn l">Save</button></form>')
-    st = pmgc.logo_status()
+    st = g.logo_status()
     logos = "".join(
-        f'<tr><td><div class="u">{f"<img src={chr(34)}/pmgc/logo/{t[1]}{chr(34)} style={chr(34)}border-radius:4px;object-fit:contain;background:#1d1d28{chr(34)}>" if pmgc.logo_file(t[1]) else "<span class=ph></span>"}<b>{E(t[0])}</b></div></td>'
-        f'<td class="mut">{E((st.get(t[1]) or {}).get("result") or ("ok" if pmgc.logo_file(t[1]) else "waiting"))}</td>'
-        f'<td><input type="url" name="logo_{t[1]}" placeholder="Paste an image link to replace" style="width:100%"></td></tr>' for t in pmgc.TEAMS)
-    logo_form = (f'<form method="post" action="/admin/pmgc/act">{kf}<input type="hidden" name="action" value="logos">'
+        f'<tr><td><div class="u">{f"<img src={chr(34)}/pmgc/logo/{t[1]}{chr(34)} style={chr(34)}border-radius:4px;object-fit:contain;background:#1d1d28{chr(34)}>" if g.logo_file(t[1]) else "<span class=ph></span>"}'
+        f'{f"<img src={chr(34)}/pmgc/flag/{g.FLAGS[t[0]]}.svg{chr(34)} style={chr(34)}width:22px;height:16px;object-fit:cover;border-radius:2px{chr(34)}>" if g.FLAGS.get(t[0]) else ""}<b>{E(t[0])}</b></div></td>'
+        f'<td class="mut">{E((st.get(t[1]) or {}).get("result") or ("ok" if g.logo_file(t[1]) else "waiting"))}</td>'
+        f'<td><input type="url" name="logo_{t[1]}" placeholder="Paste an image link to replace" style="width:100%"></td></tr>' for t in g.TEAMS)
+    logo_form = (f'<form method="post" action="/admin/{gk}/act">{kf}<input type="hidden" name="action" value="logos">'
                  f'<div class="ov"><table><tr><th>Team</th><th>Logo</th><th>Replace with</th></tr>{logos}</table></div>'
-                 f'<button class="btn l" style="margin-top:10px">Fetch logos now</button> <span class="mut">Missing logos are fetched from Liquipedia; pasted links replace a logo.</span></form>')
+                 f'<button class="btn l" style="margin-top:10px">Fetch logos now</button> <span class="mut">Pasted links replace a logo.</span></form>')
     rows = ""
     for i, e in enumerate(es, 1):
         p = e["picks"]
         act = "unhide" if e["hidden"] else "hide"
         rows += (f'<tr{" style=opacity:.45" if e["hidden"] else ""}><td class="n">{i}</td><td><b>@{E(e["handle"])}</b><div class="mut">{E(e["name"])} · {E(e["email"] or "")}</div></td>'
-                 f'<td class="mut hide">{E(", ".join(p.get("q8") or []))}</td><td class="n"><b>{e["pts"]}</b><div class="mut">{e["right"]} right</div></td>'
+                 f'<td class="mut hide">{E(", ".join(p.get(g.RANK_Q) or []))}</td><td class="n"><b>{e["pts"]}</b><div class="mut">{e["right"]} right</div></td>'
                  f'<td class="n mut hide">{datetime.fromtimestamp(e["updated"], IST).strftime("%d %b %H:%M")}</td>'
-                 f'<td><form method="post" action="/admin/pmgc/act" style="display:inline">{kf}<input type="hidden" name="action" value="{act}">'
+                 f'<td><form method="post" action="/admin/{gk}/act" style="display:inline">{kf}<input type="hidden" name="action" value="{act}">'
                  f'<input type="hidden" name="uid" value="{e["uid"]}"><button class="btn">{act.title()}</button></form></td></tr>')
-    body = (f'<h1>PMGC Gauntlet: Predict &amp; Win</h1><p class="sub">{len(es)} entries · picks {"locked" if pmgc.closed() else "lock"} '
-            f'{E(pmgc.fmt_ist(float(s["lock"])))} · <a href="/predict/pmgc" target="_blank">Public page</a> · '
-            f'<a href="/admin/pmgc.csv{kq}">Download entries (CSV)</a></p>'
+    other = ('<a href="/admin/pmgc-gauntlet' + kq + '">Gauntlet game (26-27 Nov)</a>' if gk == "pmgc"
+             else '<a href="/admin/pmgc' + kq + '">Grand Finals game</a>')
+    pub = "/predict/pmgc" if gk == "pmgc" else "/predict/pmgc-gauntlet"
+    body = (f'<h1>{E(g.NAME)}: Predict &amp; Win</h1><p class="sub">{len(es)} entries · picks {"locked" if g.closed() else "lock"} '
+            f'{E(g.fmt_ist(float(s["lock"])))} · <a href="{pub}" target="_blank">Public page</a> · '
+            f'<a href="/admin/{gk}.csv{kq}">Download entries (CSV)</a> · {other}</p>'
             + (f'<div class="card" style="border-color:#3a5a12">{E(msg)}</div>' if msg else "") +
             f'<div class="card"><h2>Settings</h2>{sets}</div><div class="card"><h2>Results</h2>{form}</div>'
             f'<div class="card"><h2>Entries <form method="get" style="display:flex;gap:8px">{kf}<input type="search" name="q" value="{E(q)}" placeholder="Search"></form></h2>'
             f'<div class="ov"><table><tr><th class="n">#</th><th>Player</th><th class="hide">Top 3</th><th class="n">Points</th><th class="n hide">Saved</th><th></th></tr>'
             f'{rows or "<tr><td colspan=6 class=mut>No entries yet.</td></tr>"}</table></div></div>'
+            f'<div class="card"><h2>Previous winners</h2>{previous_winners()}</div>'
             f'<div class="card"><h2>Team logos</h2>{logo_form}</div>')
     css = ("<style>.ql{padding:10px 0;border-bottom:1px solid var(--line)}.cbs{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}.cb{font-size:13px}"
            "select,input[type=text],input[type=url],input[type=datetime-local]{background:#0b0b11;border:1px solid var(--line);color:#fff;border-radius:8px;padding:7px 9px;font:inherit}"
-           ".row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.u img{width:28px;height:28px}</style>")
+           ".row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.u{display:flex;align-items:center;gap:6px}.u img{width:28px;height:28px}</style>")
     return page("pmgc", "PMGC Predict", css + body, me, key)

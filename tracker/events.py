@@ -256,6 +256,7 @@ PRESETS = {
     },
     "pmgc": {
         "last_day": "2026-12-13",               # Liquipedia: 26 Nov - 13 Dec
+        "peak_fix": {"peak": 752000, "date": "2026-11-27", "src": "Esports Charts"},   # owner, 11 Dec (tracker: 594K)
         "name": "PMGC 2026",                    # PUBG MOBILE Global Championship, Istanbul. Gauntlet 26-27 Nov (Team SouL
         "game": "PUBG Mobile",                  # plays), groups 29-30 Nov + 2-3 Dec, Last Chance 5-6 Dec, finals 11-13 Dec
         "auto": True,                           # created on startup; shows in Esports > tournaments while it runs
@@ -759,6 +760,12 @@ def _names_event(ev: dict, s: dict) -> bool:
     ti = (s.get("title") or "").lower()
     return any(m in ti for m in _terms(ev)) or bool(pr.get("title_rx") and re.search(pr["title_rx"], ti, re.I)) \
         or _tour_named(ev, s)
+
+
+def peak_floor(key: str, pk: int) -> int:
+    """The event's peak with the owner's correction (preset peak_fix, eventpage.peak_fix) when that is higher."""
+    fx = PRESETS.get(key, {}).get("peak_fix")
+    return max(int(pk or 0), int(fx["peak"])) if fx else int(pk or 0)
 
 
 def relevant(ev: dict, s: dict) -> bool:
@@ -3061,25 +3068,54 @@ def sync_scene(days: int = 40):
 
 def day_streams(key: str, date: str) -> dict:
     """One IST day: every stream's peak (with time) and average while live, split into official/live streams and
-    watch parties. Uses the full-resolution readings when that day has them, else the 30s samples."""
+    watch parties. 11 Dec (owner: a day takes long to open): past days are worked out once from the full-resolution
+    readings and kept (kv evday:<key>:<date>; day_warm_loop does them in the background); until then, and for today,
+    the 30-second samples answer in a few seconds. One read per day at a time."""
     try:
         d0 = datetime.strptime(date, "%Y-%m-%d").replace(tzinfo=REPORT_TZ).timestamp()
     except ValueError:
         return {}
-    hit = _DAYS.get((key, date))
     today = datetime.now(REPORT_TZ).strftime("%Y-%m-%d")
-    if hit and (date != today or time.time() - hit[0] < 30):
-        return hit[1]
+    hit = _DAYS.get((key, date))
+    if hit and (hit[2] or time.time() - hit[0] < (60 if date == today else 600)):
+        return _day_live(key, hit[1])
+    if date < today:
+        kept = store.kv_get(f"evday:{key}:{date}")
+        if kept:
+            _DAYS[(key, date)] = (time.time(), kept, True)
+            return _day_live(key, kept)
+    with _DAYS_LOCK:
+        lk = _DAYS_KEYLOCK.setdefault((key, date), threading.Lock())
+    with lk:
+        hit = _DAYS.get((key, date))
+        if hit and (hit[2] or time.time() - hit[0] < (60 if date == today else 600)):
+            return hit[1]
+        out = _day_read(key, d0, "ev_samples")
+        _DAYS[(key, date)] = (time.time(), out, False)
+    return out
+
+
+_DAYS_LOCK = threading.Lock()
+_DAYS_KEYLOCK = {}
+
+
+def _day_live(key: str, out: dict) -> dict:
+    """A kept day without streams taken off since it was kept (admin / live list)."""
+    if not live_list(key).get("exclude"):
+        return out
+    keep = lambda x: not taken_off(key, {"vid": x["vid"], "channel_id": x.get("cid")})
+    return {**out, "official": [x for x in out["official"] if keep(x)], "watch": [x for x in out["watch"] if keep(x)]}
+
+
+def _day_read(key: str, d0: float, table: str) -> dict:
     d1 = d0 + 86400
     with store.reading():
         c = _db()
-        table = "ev_fine" if c.execute("SELECT 1 FROM ev_fine WHERE event=? AND ts BETWEEN ? AND ? LIMIT 1",
-                                       (key, d0, d1)).fetchone() else "ev_samples"
         rows = c.execute(f"SELECT vid, MAX(viewers) AS peak, ts AS at, AVG(viewers) AS avg FROM {table} "
                          f"WHERE event=? AND ts BETWEEN ? AND ? AND viewers>0 GROUP BY vid", (key, d0, d1)).fetchall()
         meta = {r["vid"]: dict(r) for r in c.execute("SELECT vid, channel, channel_id, title, kind FROM ev_streams WHERE event=?",
                                                     (key,))}
-    out = {"date": date, "official": [], "watch": []}
+    out = {"date": datetime.fromtimestamp(d0, REPORT_TZ).strftime("%Y-%m-%d"), "official": [], "watch": []}
     g = ((get(key) or {}).get("game") or PRESETS.get(key, {}).get("game") or "").lower()
     pubg = g in ("pubg mobile", "bgmi", "pubg: battlegrounds") or key in ("pmgc",)
     for r in sorted(rows, key=lambda r: -r["peak"]):
@@ -3092,14 +3128,56 @@ def day_streams(key: str, date: str) -> dict:
             name = f"KRAFTON {tag.group(1).upper()}"
         elif tag and f"[{tag.group(1).upper()}]" not in name.upper():   # other publishers keep their own name (28 Nov: FFWS
             name = f"{name} [{tag.group(1).upper()}]"                  # showed 'KRAFTON PT-BR' for Garena's channels)
-        x = {"vid": r["vid"], "channel": name, "title": m.get("title", ""), "kind": m.get("kind", ""),
+        x = {"vid": r["vid"], "channel": name, "title": m.get("title", ""), "kind": m.get("kind", ""), "cid": m.get("channel_id") or "",
              "platform": platforms.platform_of(r["vid"]),
              "logo": avatar(m.get("channel_id") or (r["vid"] if platforms.is_other(r["vid"]) else "")),
              "url": yt_link(r["vid"]), "peak": int(r["peak"]),
              "at": datetime.fromtimestamp(r["at"], REPORT_TZ).strftime("%I:%M %p"), "avg": int(round(r["avg"] or 0))}
         out["official" if x["kind"] == "official" else "watch"].append(x)   # a player's own POV ('community', PIC's
-    _DAYS[(key, date)] = (time.time(), out)                                   # P.K. GAMER) isn't the official broadcast
-    return out
+    return out                                                                # P.K. GAMER) isn't the official broadcast
+
+
+def day_keep(key: str, date: str) -> bool:
+    """Work out a finished day from the full-resolution readings (ev_fine, else ev_samples) and keep it."""
+    if store.kv_get(f"evday:{key}:{date}"):
+        return False
+    d0 = datetime.strptime(date, "%Y-%m-%d").replace(tzinfo=REPORT_TZ).timestamp()
+    with store.reading():
+        fine = _db().execute("SELECT 1 FROM ev_fine WHERE event=? AND ts BETWEEN ? AND ? LIMIT 1", (key, d0, d0 + 86400)).fetchone()
+    out = _day_read(key, d0, "ev_fine" if fine else "ev_samples")
+    store.kv_set(f"evday:{key}:{date}", out)
+    _DAYS[(key, date)] = (time.time(), out, True)
+    return True
+
+
+def day_warm_loop():
+    """Every finished day of every running event, worked out once in the background (oldest last), then every
+    hour for the day that just ended."""
+    time.sleep(120)
+    while True:
+        try:
+            today = datetime.now(REPORT_TZ).strftime("%Y-%m-%d")
+            for key, ev in list(events().items()):
+                if PRESETS.get(key, {}).get("hidden") or not ev.get("active"):
+                    continue
+                with store.reading():
+                    rows = _db().execute("SELECT MIN(ts), MAX(ts) FROM ev_ticks WHERE event=?", (key,)).fetchone()
+                if not rows or not rows[0]:
+                    continue
+                d = datetime.fromtimestamp(rows[1], REPORT_TZ).date()
+                first = datetime.fromtimestamp(rows[0], REPORT_TZ).date()
+                while d >= first:
+                    ds = d.strftime("%Y-%m-%d")
+                    if ds < today:
+                        try:
+                            if day_keep(key, ds):
+                                time.sleep(5)        # gentle: one day at a time
+                        except Exception as e:
+                            print(f"Day streams {key} {ds}: {str(e)[:100]}")
+                    d -= timedelta(days=1)
+        except Exception as e:
+            print(f"Day streams warm: {str(e)[:120]}")
+        time.sleep(3600)
 
 
 def stream_tail(key: str, vids: list, n: int = 90) -> dict:
