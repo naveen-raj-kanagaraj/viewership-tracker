@@ -3910,7 +3910,7 @@ def game_history(game: str) -> list:
             h = pr.get("hist")
             if events.opt(ev, "game", "") != game or not h:
                 continue
-            pk = c.execute("SELECT MAX(total) FROM ev_ticks WHERE event=?", (ev["key"],)).fetchone()[0] or 0
+            pk = events.peak_floor(ev["key"], c.execute("SELECT MAX(total) FROM ev_ticks WHERE event=?", (ev["key"],)).fetchone()[0] or 0)
             if not pk:
                 continue
             row = next((x for x in hist if x[0] == h[0] and x[1] == h[1]), None)
@@ -3957,7 +3957,7 @@ def _events() -> list:
             pr = events.preset(ev["key"])
             if pr.get("hidden"):
                 continue
-            peak = c.execute("SELECT MAX(total) FROM ev_ticks WHERE event=?", (ev["key"],)).fetchone()[0] or 0
+            peak = events.peak_floor(ev["key"], c.execute("SELECT MAX(total) FROM ev_ticks WHERE event=?", (ev["key"],)).fetchone()[0] or 0)
             last = c.execute("SELECT ts, total, official FROM ev_ticks WHERE event=? ORDER BY ts DESC LIMIT 1",
                              (ev["key"],)).fetchone()
             live = bool(last and time.time() - last[0] < 120 and not events.paused(ev["key"]))
@@ -5905,10 +5905,10 @@ def search_tours(q: str, region: str = "global", limit: int = 6) -> list:
                     "end": t.get("end"), "peak": rec.get(name) or 0, "rank": {"on": 1, "upcoming": 2, "ended": 3}[st]})
     out.sort(key=lambda x: (x["rank"], -(x.get("peak") or 0), x["name"]))
     try:
-        from tracker import pmgc
-        if "predict" in q or q in ("pmgc", "pmgc 2026", "gauntlet", "predict & win"):
-            out.insert(0, {"name": "PMGC Gauntlet: Predict & Win", "game": "PUBG Mobile", "art": tour_art("PUBG Mobile"),
-                           "url": "/predict/pmgc", "status": "locked" if pmgc.closed() else "predict", "rank": -1})
+        from tracker import pmgcf
+        if ("predict" in q or q in ("pmgc", "pmgc 2026", "predict & win")) and not pmgcf.G.closed():   # gone at the lock
+            out.insert(0, {"name": "PMGC Grand Finals: Predict & Win", "game": "PUBG Mobile", "art": tour_art("PUBG Mobile"),
+                           "url": "/predict/pmgc", "status": "predict", "rank": -1})
     except Exception:
         pass
     return out[:limit]

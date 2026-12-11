@@ -67,7 +67,8 @@ QUESTIONS = [
     {"id": "q6", "kind": "choice", "tag": "PEAK VIEWERS", "options": PEAKS,
      "title": "What will the Gauntlet's peak live viewership be?",
      "sub": "Most people watching at once, all platforms together: official streams and watch parties."},
-    {"id": "q7", "kind": "choice", "tag": "DIFFERENT WINNERS", "options": [str(i) for i in range(1, 13)],
+    {"id": "q7", "kind": "choice", "tag": "DIFFERENT WINNERS", "options": [str(i) for i in range(1, 13)], "num": True,
+     "unit": ["team", "different teams"],
      "title": "How many different teams will win a chicken dinner?", "sub": "12 matches across the two days."},
     {"id": "q8", "kind": "rank", "pick": 3, "tag": "TOP 3", "title": "Pick the top 3 of the Gauntlet, in order",
      "sub": "Tap teams in order: first tap is #1, then #2, then #3. Tap a team again to remove it."},
@@ -88,6 +89,13 @@ FINAL = {"q1": ["AK Gold Esports", "Sharper Esports", "4Thrives", "S2G Esports",
          "q2": "AK Gold Esports", "q3": "Yes", "q4": ["Sharper Esports"], "q5": "Yes", "q6": "550K-650K", "q7": "9",
          "q8": ["AK Gold Esports", "All Gamers", "4Thrives"]}
 AUTO_FROM = datetime(2026, 11, 26, 12, 0, tzinfo=IST).timestamp()   # an official PMGC stream after this locks picks
+# What differs between games run on this code (tracker/pmgcf.py runs it again for the Grand Finals):
+RANK_Q = "q8"                       # the "top 3 in order" question
+TIE_QS = ("q4",)                    # team questions whose answer can be a tie (several teams)
+FLAGS = {}                          # team -> two-letter country code (flag shown next to the name)
+TRACKER_DAYS = ((2026, 11, 26), (2026, 11, 28))   # the tracker's peak between these days (IST, end excluded)
+PEAK_EDGES = [350, 450, 550, 650, 750, 850, 950, 1000]   # thousands: upper edge of each PEAKS bucket but the last
+LOCKED_MSG = "Picks are locked. The Gauntlet has started."
 
 _init = [False]
 _cache = {}
@@ -104,9 +112,10 @@ def _db():
     if not _init[0]:
         try:                                      # made already: no need to wait for the write lock (a 25 s scan
             with store.reading():                  # write after a restart made the first page load take 14 s)
-                if store.conn().execute("SELECT 1 FROM sqlite_master WHERE name='pg_entries'").fetchone():
-                    _init[0] = True
-                    return store.conn()
+                made = bool(store.conn().execute("SELECT 1 FROM sqlite_master WHERE name='pg_entries'").fetchone())
+            if made:                               # outside the read block: inside it conn() is the read-only one
+                _init[0] = True                    # (11 Dec: a first submit after a restart got 'readonly database')
+                return store.conn()
         except Exception:
             pass
         c = store.main()
@@ -215,7 +224,7 @@ def entry(uid: int):
 def submit(user: dict, handle: str, name: str, picks: dict, now: float = None) -> dict:
     now = now or time.time()
     if closed(now):
-        raise GameError("Picks are locked. The Gauntlet has started.", 409)
+        raise GameError(LOCKED_MSG, 409)
     if not user:
         raise GameError("Sign in with Google to play.", 401)
     h = norm_handle(handle)
@@ -265,9 +274,9 @@ def _crowd(es: list) -> dict:
             v = e["picks"].get(q["id"])
             for x in (v if isinstance(v, list) else [v]):
                 out[q["id"]][x] = out[q["id"]].get(x, 0) + 1
-        for i, t in enumerate(e["picks"].get("q8") or []):
+        for i, t in enumerate((e["picks"].get(RANK_Q) or [])[:3]):
             slots[i][t] = slots[i].get(t, 0) + 1
-    out["q8_slots"] = slots
+    out[RANK_Q + "_slots"] = slots
     return out
 
 
@@ -295,7 +304,7 @@ def points(e: dict, cr: dict, n: int, s: dict = None) -> tuple:
             for i, t in enumerate(v[:3]):
                 if i < len(a) and a[i] == t:
                     got += 1
-                    pts += (100 + 100 * (1 - cr["q8_slots"][i].get(t, 1) / n)) / 3
+                    pts += (100 + 100 * (1 - cr[RANK_Q + "_slots"][i].get(t, 1) / n)) / 3
             right += 1 if got else 0
         else:
             ok = a if isinstance(a, list) else [a]                # ties (most chicken dinners): any of them
@@ -325,8 +334,8 @@ def _board(now: float = None) -> tuple:
     if shut and n >= MIN_CROWD:
         for q in QUESTIONS:
             pct[q["id"]] = {k: round(100 * v / n) for k, v in sorted(cr[q["id"]].items(), key=lambda kv: -kv[1])}
-        pct["q8_first"] = {k: round(100 * v / n) for k, v in sorted(cr["q8_slots"][0].items(), key=lambda kv: -kv[1])}
-        pct["q8_top3"] = pct.pop("q8")
+        pct[RANK_Q + "_first"] = {k: round(100 * v / n) for k, v in sorted(cr[RANK_Q + "_slots"][0].items(), key=lambda kv: -kv[1])}
+        pct[RANK_Q + "_top3"] = pct.pop(RANK_Q)
     lb = []
     if s["show_lb"]:
         rows = []
@@ -356,7 +365,7 @@ def state(user, now: float = None) -> dict:
                       hidden=bool(e["hidden"]))
             if b["answers"]:
                 me["pts"], me["right"] = points(e, cr, n)
-    return {**b, "now": now, "me": me, "teams": teams(), "questions": QUESTIONS, "lock_text": fmt_ist(b["lock"])}
+    return {**b, "now": now, "me": me, "teams": teams(), "questions": QUESTIONS, "lock_text": fmt_ist(b["lock"]), "rank_q": RANK_Q}
 
 
 # ---------------- owner ----------------
@@ -388,7 +397,7 @@ def set_answers(form) -> dict:
             if v and (len(v) != 3 or len(set(v)) != 3):
                 raise GameError("Top 3: choose three different teams (or none).")
             a[q["id"]] = v
-        elif q["id"] == "q4":
+        elif q["id"] in TIE_QS:
             a[q["id"]] = [t for t in form.getlist(q["id"]) if t in TEAM_NAMES]
         else:
             v = form.get(q["id"], "")
@@ -428,9 +437,9 @@ def csv_text() -> str:
 
 
 def tracker_peak():
-    """The PMGC tracker's peak over the Gauntlet days (26-27 Nov IST), or None."""
-    a = datetime(2026, 11, 26, tzinfo=IST).timestamp()
-    b = datetime(2026, 11, 28, tzinfo=IST).timestamp()
+    """The PMGC tracker's peak over the game's days (TRACKER_DAYS, IST), or None."""
+    a = datetime(*TRACKER_DAYS[0], tzinfo=IST).timestamp()
+    b = datetime(*TRACKER_DAYS[1], tzinfo=IST).timestamp()
     try:
         from tracker import events
         with store.reading():
@@ -441,8 +450,7 @@ def tracker_peak():
 
 
 def peak_bucket(v: int) -> str:
-    edges = [350, 450, 550, 650, 750, 850, 950, 1000]
-    for i, e in enumerate(edges):
+    for i, e in enumerate(PEAK_EDGES):
         if v < e * 1000:
             return PEAKS[i]
     return PEAKS[-1]
@@ -468,7 +476,8 @@ def teams() -> list:
     for name, slug, _ in TEAMS:
         f = logo_file(slug)
         v = int(os.path.getmtime(f)) if f else 0
-        out.append({"n": name, "s": slug, "logo": f"/pmgc/logo/{slug}?v={v}" if f else ""})
+        cc = FLAGS.get(name)
+        out.append({"n": name, "s": slug, "logo": f"/pmgc/logo/{slug}?v={v}" if f else "", "f": f"/pmgc/flag/{cc}.svg" if cc else ""})
     return out
 
 
@@ -610,5 +619,7 @@ def admin_stats() -> dict:
             "hours": hours, "lock": float(settings()["lock"]), "closed": closed(now),
             "newest": [{"handle": e["handle"], "name": e["name"], "email": e["email"], "t": e["created"]}
                        for e in sorted(es, key=lambda e: -e["created"])[:8]],
-            "first": top("q2"), "soul": top("q3", 2), "dinners": top("q4"), "top1": sorted(cr["q8_slots"][0].items(), key=lambda kv: -kv[1])[:5],
-            "finalists": top("q1", 8), "peak": top("q6", 4)}
+            "by_q": [{"tag": q["tag"], "title": q["title"], "top": top(q["id"], 8 if q["kind"] == "multi" else 5)} for q in QUESTIONS]
+                    + [{"tag": "#1 IN TOP 3", "title": "#1 in their top 3",
+                        "top": sorted(cr[RANK_Q + "_slots"][0].items(), key=lambda kv: -kv[1])[:5]}],
+            "name": NAME}

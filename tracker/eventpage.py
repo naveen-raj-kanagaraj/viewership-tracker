@@ -143,6 +143,40 @@ REBUILD_MAX = threading.BoundedSemaphore(2)   # 9 Dec: 11 event pages rebuilt at
                                               # with bots walking the event pages: gigabytes held at the same time
 
 
+def peak_fix(key: str, out: dict) -> dict:
+    """A peak set by the owner (preset "peak_fix": {"peak", "date" YYYY-MM-DD, "src"}) where the tracker measured less
+    (11 Dec: PMGC 752K on 27 Nov per Esports Charts; the tracker saw 594K). Shown as that day's and the event's peak, with
+    the date only (no time: the source gives the day). A higher live reading still wins."""
+    fx = events.PRESETS.get(key, {}).get("peak_fix")
+    if not fx:
+        return out
+    v = int(fx["peak"])
+    dlabel = datetime.strptime(fx["date"], "%Y-%m-%d").strftime("%a %d %b")
+    if v > (out.get("peak") or 0):
+        out["peak"], out["peak_when"] = v, dlabel
+    for d in out.get("days") or []:
+        if d.get("date") == fx["date"] and v > (d.get("peak") or 0):
+            d.update(peak=v, at="")
+    sm = out.get("summary")
+    if sm:
+        if v > (sm.get("peak") or 0):
+            sm["peak"], sm["peak_when"] = v, dlabel
+        for d in sm.get("day_rows") or []:
+            if d.get("day") == dlabel and v > (d.get("peak") or 0):
+                d["peak"] = v
+        if sm.get("best_day") is None or v > sm["best_day"].get("peak", 0):
+            sm["best_day"] = {"day": dlabel, "peak": v}
+    return out
+
+
+def now_total(key: str) -> dict:
+    """Watching now (live counter's memory) and the event's peak, for small widgets (the home banner)."""
+    mt = events._MEMT.get(key) or []
+    on = bool(mt) and time.time() - mt[-1][0] < 30
+    d = (_cache.get(key) or (0, {}))[1]
+    return {"now": int(mt[-1][1]) if on else 0, "on": on, "peak": int(d.get("peak") or 0)}
+
+
 def _settled(d: dict, key: str) -> dict:
     """A copy built while the broadcast was on, served after it ended because its rebuild is slow or keeps failing,
     never shows the broadcast as live (28 Nov: the FFWS page showed 12 streams 'live' with the same numbers for two
@@ -302,6 +336,7 @@ def _build(ev: dict) -> dict:
         out["spark"] = events.stream_series(ev["key"], list(dict.fromkeys(sv)), t0, t1, limit=60)
     if events.PRESETS.get(ev["key"], {}).get("roster"):
         out["roster"] = _roster(out)
+    peak_fix(ev["key"], out)
     with _cache_lock:
         prev = _cache.get(ev["key"])
         out["_still"] = bool(prev and prev[1].get("ticks") == out.get("ticks") and not out.get("official_live"))
@@ -403,20 +438,27 @@ PWB = """<link rel="prefetch" href="/predict"><a class="pwb" href="/predict" onc
 PWC = """<a class="pwb" href="/predict"><span class="pwt">// PREDICT &amp; WIN · PICKS CLOSED</span><b>WHAT THE COMMUNITY PICKED</b><span class="pws">Champion, PMGC qualifiers, top 3, MVP and more. Winners after the finals on Sun 1 Nov.</span><i>SEE RESULTS &rarr;</i></a>"""
 
 
+HIDE_AT_JS = ("<script>document.querySelectorAll('[data-until]').forEach(e=>{const t=+e.dataset.until*1000,"
+              "f=()=>{if(Date.now()>=t)e.remove()};f();setInterval(f,15000)})</script>")
+
+
 def _pmgc_banner(key) -> str:
-    """PMGC 2026 Gauntlet Predict & Win (tracker/pmgc.py) on the PMGC event page."""
+    """PMGC 2026 Grand Finals Predict & Win (tracker/pmgcf.py) on the PMGC event page, until the picks lock (owner,
+    11 Dec: off the site by itself at 5:30 PM IST; the page itself stays with what everyone predicted). The page copy
+    is cached, so the banner also removes itself in the browser at the lock time."""
     if key != "pmgc":
         return ""
     try:
-        from tracker import pmgc
-        shut = pmgc.closed()
+        from tracker import pmgcf
+        g = pmgcf.G
+        if g.closed():
+            return ""
+        lock = float(g.settings()["lock"])
     except Exception:
         return ""
-    if shut:
-        return ('<a class="pwb" href="/predict/pmgc"><span class="pwt">// PREDICT &amp; WIN · PICKS LOCKED</span><b>WHAT EVERYONE PICKED</b>'
-                '<span class="pws">The Gauntlet finalists, #1, top 3 and chicken dinners the community called.</span><i>SEE PICKS &rarr;</i></a>')
-    return ('<a class="pwb" href="/predict/pmgc"><span class="pwt">// NEW · FREE TO PLAY · PMGC GAUNTLET</span><b>PREDICT &amp; WIN</b>'
-            '<span class="pws">Call the 6 Grand Finals qualifiers, the Gauntlet #1, the top 3, chicken dinners and the peak. Picks lock when the Gauntlet starts.</span><i>PLAY NOW &rarr;</i></a>')
+    return (f'<a class="pwb" href="/predict/pmgc" data-until="{int(lock)}"><span class="pwt">// FREE TO PLAY · PMGC GRAND FINALS</span>'
+            '<b>PREDICT &amp; WIN</b><span class="pws">Call the champion, the top 3, Team SouL\'s finish and chicken dinners, the most '
+            f'finishes and the peak. Picks lock {html.escape(g.fmt_ist(lock))}.</span><i>PLAY NOW &rarr;</i></a>' + HIDE_AT_JS)
 
 
 _WCACHE = [0.0, ""]
@@ -462,7 +504,7 @@ WIN_CSS = """<style>.pwwin{margin-top:12px;border:1px solid rgba(245,196,81,.5);
 .pwwin .lbl{font:12px "Barlow Condensed",sans-serif;color:#ff4d5e;letter-spacing:.08em}.pwwin h2{margin:4px 0 12px;font:700 24px "Barlow Condensed",sans-serif;text-transform:uppercase;color:#f5c451}
 .wps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.wp{background:rgba(11,11,18,.6);border:1px solid #262636;padding:12px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .wp i{font:700 28px "Barlow Condensed",sans-serif;font-style:normal;color:#f5c451}.wp.p2 i{color:#d7d7e4}.wp.p3 i{color:#e0a46b}
-.wp a,.wr a{color:#eeeef5;font-weight:700;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wp span,.wr span{color:#8d8ca3;font-size:13px}
+.wp a,.wr a{color:#eeeef5;font-weight:700;text-decoration:none;overflow:hidden;overflow-wrap:anywhere;min-width:0}.wp span,.wr span{color:#8d8ca3;font-size:13px}
 .wrs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 14px;margin-top:10px}.wr{display:grid;grid-template-columns:34px 1fr auto;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid #262636}
 .wr i{font-style:normal;color:#8d8ca3;font:600 15px "Barlow Condensed",sans-serif}
 .was{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.wa{border:1px solid #262636;padding:5px 9px;font-size:13px}.wa span{color:#8d8ca3;font:11px "Barlow Condensed",sans-serif;letter-spacing:.06em;margin-right:6px}.wa b{color:#b6f23a}
@@ -559,7 +601,7 @@ def event_peaks() -> list:
                 h = pr.get("hist")
                 if not h:
                     continue
-                pk = c.execute("SELECT MAX(total) FROM ev_ticks WHERE event=?", (key,)).fetchone()[0] or 0
+                pk = events.peak_floor(key, c.execute("SELECT MAX(total) FROM ev_ticks WHERE event=?", (key,)).fetchone()[0] or 0)
                 if pk >= 1000:
                     out.append([h[0], h[1], round(pk / 1000)])
     except Exception:
@@ -677,7 +719,7 @@ CROWD = r"""<style>
 .cwq h3{margin:2px 0 10px;font:700 15px "Barlow",sans-serif}
 .cwr{display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:4px 8px;margin:7px 0}
 .cwr .lg{width:22px;height:22px;border-radius:50%;background:var(--card);border:1px solid var(--line);object-fit:cover;display:grid;place-items:center;font:700 9px "Barlow",sans-serif;color:var(--muted)}
-.cwr .n{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cwr .n{font-weight:600;font-size:14px;overflow:hidden;overflow-wrap:anywhere;min-width:0}
 .cwr .p{font:15px "Barlow Condensed",sans-serif;text-align:right}
 .cwr .b{grid-column:2/4;height:4px;background:var(--line);position:relative;overflow:hidden}
 .cwr .b i{position:absolute;inset:0 auto 0 0;background:var(--muted);transform-origin:left;animation:cwg .9s cubic-bezier(.2,.8,.2,1) both}
@@ -809,7 +851,7 @@ td{padding:8px;background:var(--card2);border-top:1px solid var(--line);border-b
 td.t{white-space:normal;min-width:0}td.t .ch{overflow-wrap:anywhere}.lg{width:22px;height:22px;border-radius:50%;vertical-align:-6px;margin-right:7px;background:var(--line);object-fit:cover}td.num{font:700 15px "Barlow",sans-serif;font-variant-numeric:tabular-nums}
 .rk{font:700 14px "Barlow",sans-serif;color:#0a0a14;text-align:center;width:34px}
 .rk.official{background:var(--orange)}.rk.watch{background:var(--cyan)}.rk.community{background:var(--purple);color:#fff}
-.ch{font-weight:700;text-transform:uppercase;letter-spacing:.02em}.st{color:var(--muted);font-size:12px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:520px}
+.ch{font-weight:700;text-transform:uppercase;letter-spacing:.02em}.st{color:var(--muted);font-size:12px;display:block;overflow:hidden;max-width:520px;overflow-wrap:anywhere;min-width:0}
 .lv{display:inline-flex;align-items:center;gap:5px;margin-left:8px;padding:1px 7px;font:700 11px "Barlow Condensed",sans-serif;color:#fff;background:rgba(255,77,94,.15);border:1px solid #ff4d5e;box-shadow:0 0 10px rgba(255,77,94,.55);animation:lvb 1.2s ease-in-out infinite;vertical-align:2px}
 .lv i{width:7px;height:7px;border-radius:50%;background:#ff4d5e;box-shadow:0 0 8px #ff4d5e}
 @keyframes lvb{50%{box-shadow:0 0 2px rgba(255,77,94,.2);opacity:.65}}
@@ -838,7 +880,7 @@ tr.fu td.num{animation:fu 1.2s}tr.fd td.num{animation:fd 1.2s}@keyframes fu{0%{c
 .race{position:relative;margin-top:4px;transition:height .4s}.rr{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;transition:transform .7s cubic-bezier(.2,.8,.2,1)}
 .rr .rp{width:22px;text-align:center;font:700 14px "Barlow",sans-serif;color:var(--muted)}.rr .lg{width:28px;height:28px;margin:0;flex:none}.rr .lg.ini{display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700}
 .rr .rb{flex:1;height:100%;min-width:0}.rr .rbf{height:100%;display:flex;align-items:center;padding:0 10px;transition:width .7s cubic-bezier(.2,.8,.2,1);clip-path:polygon(0 0,100% 0,calc(100% - 8px) 100%,0 100%)}
-.rr .rnm{font:700 13px "Barlow",sans-serif;text-transform:uppercase;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.rr .rnm{font:700 13px "Barlow",sans-serif;text-transform:uppercase;color:#fff;overflow:hidden;text-shadow:0 1px 2px rgba(0,0,0,.6);overflow-wrap:anywhere;min-width:0}
 .rr .rv{width:84px;text-align:right;font:700 16px "Barlow",sans-serif;font-variant-numeric:tabular-nums}.rr .rv.bump{animation:bump .5s}@keyframes bump{30%{color:var(--lime)}}
 @media(max-width:600px){.rr .rv{width:64px;font-size:13px}.rr .lg{width:22px;height:22px}.rr .rnm{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.rr,.rr .rbf{transition:none}}
@@ -851,7 +893,7 @@ tr.fu td.num{animation:fu 1.2s}tr.fd td.num{animation:fd 1.2s}@keyframes fu{0%{c
 .ts .g2{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:780px){.ts .g2{grid-template-columns:1fr}}
 .ts h3{font:700 15px "Barlow",sans-serif;margin:6px 0 8px}.ts .tl{display:flex;align-items:center;gap:8px;position:relative;padding:6px 8px;margin-bottom:4px;font-size:13px}
 .ts .tl .bg{position:absolute;left:0;top:0;bottom:0;background:rgba(182,242,58,.10);border-left:2px solid var(--lime);z-index:0}.ts .tl.h .bg{background:rgba(76,201,240,.10);border-left-color:var(--cyan)}
-.ts .tl>*{position:relative;z-index:1}.ts .tl .r{width:18px;color:var(--muted);font:700 12px "Barlow",sans-serif}.ts .tl .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ts .tl>*{position:relative;z-index:1}.ts .tl .r{width:18px;color:var(--muted);font:700 12px "Barlow",sans-serif}.ts .tl .n{flex:1;min-width:0;overflow:hidden;overflow-wrap:anywhere;min-width:0}
 .ts .tl .n small{color:var(--muted);margin-left:6px}.ts .tl .x{font:700 14px "Barlow",sans-serif;font-variant-numeric:tabular-nums}.ts .tl .lg{margin-right:0}
 .foot{font-size:12px;color:var(--muted);margin-top:14px}.disc{font-size:11px;border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
 @media(max-width:600px){.hide-m{display:none}.st{max-width:52vw;font-size:11px}td{padding:6px 5px}th{padding:5px}.title h1{font-size:15px}
@@ -868,7 +910,7 @@ tr.fu td.num{animation:fu 1.2s}tr.fd td.num{animation:fd 1.2s}@keyframes fu{0%{c
 .mbox img{width:100%;display:block;border:1px solid var(--line);margin:10px 0}.mrow{display:flex;gap:8px;flex-wrap:wrap}#mimg{max-height:62vh;object-fit:contain}
 .dayr{cursor:pointer}.dayr:hover td{background:rgba(182,242,58,.05)}.dayr .car{display:inline-block;width:14px;color:var(--lime);transition:transform .2s}.dayr.open .car{transform:rotate(90deg)}.dayr.open td{background:rgba(182,242,58,.07)}
 .dayx>td{padding:0!important;background:var(--bg2)}.dxin{padding:10px 12px;display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:780px){.dxin{grid-template-columns:1fr}}
-.dxt table{width:100%}.dxt .lbl{margin-bottom:4px}.dxs{display:flex;align-items:center;gap:8px;color:var(--ink)}.dxs img{width:22px;height:22px;border-radius:50%}.dxs span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px}
+.dxt table{width:100%}.dxt .lbl{margin-bottom:4px}.dxs{display:flex;align-items:center;gap:8px;color:var(--ink)}.dxs img{width:22px;height:22px;border-radius:50%}.dxs span{overflow:hidden;max-width:180px;overflow-wrap:anywhere;min-width:0}
 </style>__EHCSS__</head><body>
 <div class="bar"><div class="in">
  <div class="title"><a class="brand" href="/india">__BRAND__</a><h1>__TITLE__ <span>live viewership</span></h1></div>

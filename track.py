@@ -121,6 +121,7 @@ def cmd_run(args) -> int:
     from tracker import wptrust
     threading.Thread(target=wptrust.run, daemon=True).start()          # which channels carried PUBG Mobile / BGMI before
     threading.Thread(target=events.run_chat_checks, daemon=True).start()   # sus watch parties: is the chat about the match?
+    threading.Thread(target=events.day_warm_loop, daemon=True, name="day-streams").start()   # event days kept, open at once
     threading.Thread(target=_discovery_loop, daemon=True).start()
     if os.getenv("SCENE_ENABLED", "true").lower() == "true":     # India rankings at /india
         from tracker import scene

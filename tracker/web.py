@@ -124,7 +124,7 @@ def _headers(resp):
         secs = 15
     if request.method != "GET" or resp.status_code >= 400 or request.args.get("auth") == "1":
         secs = None                       # POSTs, signed-in (auth=1), personal and error responses are never cached
-    if request.path.startswith(("/elogo/", "/tlogo/", "/pimg/", "/tmark/", "/gameart/", "/pmgc/logo/", "/brand/", "/imgp", "/sk.js")):
+    if request.path.startswith(("/elogo/", "/tlogo/", "/pimg/", "/tmark/", "/gameart/", "/pmgc/logo/", "/pmgc/flag/", "/brand/", "/imgp", "/sk.js")):
         return resp
     swr = min(600, max(30, secs * 10)) if secs else 0      # an expired copy is shown at once while a fresh one loads
     resp.headers["Cache-Control"] = f"public, max-age={secs}, s-maxage={secs}, stale-while-revalidate={swr}" if secs else "no-store"
@@ -453,6 +453,16 @@ def ev_data(key):
         return Response(status=404)
     return _json({**eventpage.live_data(key), "code": _code()})   # cheap: full stats cached and rebuilt in the background,
                                                                    # live numbers from memory; code: open pages reload after a deploy
+
+
+@app.route("/e/<key>/now")
+def ev_now(key):
+    """Watching now + peak, a few bytes (the home banner polls it; cached 5 s at Cloudflare)."""
+    if not _ev(key):
+        return Response(status=404)
+    r = Response(json.dumps(eventpage.now_total(key)), mimetype="application/json")
+    r.headers["Cache-Control"] = "public, max-age=5, s-maxage=5, stale-while-revalidate=30"
+    return r
 
 
 @app.route("/e/<key>/series")
@@ -2045,59 +2055,70 @@ def admin_tracker_act(tk):
     return redirect(f"/admin/trackers/{quote(tk[:40])}?" + "&".join(x for x in (f"key={quote(key)}" if key else "", "msg=" + quote(msg)) if x))
 
 
-@app.route("/admin/pmgc")
-def admin_pmgc():
+def _pg_game(gk: str):
+    """Predict & Win games on the pmgc.py code: 'pmgc' = Grand Finals (tracker/pmgcf.py), 'pmgc-gauntlet' = Gauntlet."""
+    if gk == "pmgc":
+        from tracker import pmgcf
+        return pmgcf.G
+    from tracker import pmgc
+    return pmgc
+
+
+@app.route("/admin/<any(pmgc, 'pmgc-gauntlet'):gk>")
+def admin_pmgc(gk):
     if not _owner():
         return Response("Not found", status=404, mimetype="text/plain")
     from tracker import adminpage
     return _admin_page(Response(adminpage.pmgc_page(_auth.user() if _auth.ENABLED else None,
                                                     "" if _auth.is_admin() else request.args.get("key", ""),
-                                                    request.args.get("q", "")[:60], request.args.get("msg", "")[:200]), mimetype="text/html"))
+                                                    request.args.get("q", "")[:60], request.args.get("msg", "")[:200], gk=gk),
+                                mimetype="text/html"))
 
 
-@app.route("/admin/pmgc.csv")
-def admin_pmgc_csv():
+@app.route("/admin/<any(pmgc, 'pmgc-gauntlet'):gk>.csv")
+def admin_pmgc_csv(gk):
     if not _owner():
         return Response("Not found", status=404, mimetype="text/plain")
-    from tracker import pmgc
-    r = Response(pmgc.csv_text(), mimetype="text/csv")
-    r.headers["Content-Disposition"] = "attachment; filename=pmgc-gauntlet-predict.csv"
+    r = Response(_pg_game(gk).csv_text(), mimetype="text/csv")
+    r.headers["Content-Disposition"] = f"attachment; filename={'pmgc-finals' if gk == 'pmgc' else 'pmgc-gauntlet'}-predict.csv"
     return _admin_page(r)
 
 
-@app.route("/admin/pmgc/act", methods=["POST"])
-def admin_pmgc_act():
+@app.route("/admin/<any(pmgc, 'pmgc-gauntlet'):gk>/act", methods=["POST"])
+def admin_pmgc_act(gk):
     if not _owner():
         return Response("Not found", status=404, mimetype="text/plain")
-    from tracker import pmgc
+    g = _pg_game(gk)
     f = request.form
     msg = "Saved."
     try:
         a = f.get("action")
         if a == "answers":
-            pmgc.set_answers(f)
+            g.set_answers(f)
             msg = "Results saved. Points are updated."
         elif a == "settings":
             from datetime import datetime as _dt
-            lock = _dt.strptime(f.get("lock", ""), "%Y-%m-%dT%H:%M").replace(tzinfo=pmgc.IST).timestamp()
-            pmgc.save(lock=lock, show_lb=f.get("show_lb") == "1", prize=f.get("prize", "")[:200])
-            msg = f"Settings saved. Picks lock {pmgc.fmt_ist(lock)}."
+            lock = _dt.strptime(f.get("lock", ""), "%Y-%m-%dT%H:%M").replace(tzinfo=g.IST).timestamp()
+            g.save(lock=lock, show_lb=f.get("show_lb") == "1", prize=f.get("prize", "")[:200])
+            for k in [k for k in _MEMO if k.startswith(("/predict/pmgc", "/e/pmgc"))]:
+                _MEMO.pop(k, None)
+            msg = f"Settings saved. Picks lock {g.fmt_ist(lock)}."
         elif a == "logos":
-            urls = {t[1]: f.get("logo_" + t[1], "").strip() for t in pmgc.TEAMS}
+            urls = {t[1]: f.get("logo_" + t[1], "").strip() for t in g.TEAMS}
             urls = {k: v for k, v in urls.items() if v.startswith("https://")}
-            pmgc.save(logo_urls={**(pmgc.settings().get("logo_urls") or {}), **urls})
-            threading.Thread(target=pmgc.fetch_logos, daemon=True).start()
+            g.save(logo_urls={**(g.settings().get("logo_urls") or {}), **urls})
+            threading.Thread(target=g.fetch_logos, daemon=True).start()
             msg = "Fetching logos in the background. Refresh in a minute or two."
         elif a in ("hide", "unhide", "delete"):
-            pmgc.entry_action(int(f.get("uid", "0")), a)
+            g.entry_action(int(f.get("uid", "0")), a)
         else:
             msg = "Unknown action."
-    except (pmgc.GameError, ValueError) as e:
+    except (g.GameError, ValueError) as e:
         msg = f"Not saved: {e}"
     except Exception as e:                       # never a blank error page: say what failed
         msg = f"Not saved (server error): {str(e)[:150]}"
     key = "" if _auth.is_admin() else f.get("key", "")
-    return redirect("/admin/pmgc?" + "&".join(x for x in (f"key={quote(key)}" if key else "", "msg=" + quote(msg)) if x))
+    return redirect(f"/admin/{gk}?" + "&".join(x for x in (f"key={quote(key)}" if key else "", "msg=" + quote(msg)) if x))
 
 
 @app.route("/admin/visitors")
@@ -2435,26 +2456,28 @@ def predict_page():
     return _memo("/predict", 20, predictpage.build_html, "text/html")
 
 
-@app.route("/predict/pmgc")
-@app.route("/predict/pmgc/")
-def pmgc_page():
-    """PMGC 2026 Gauntlet Predict & Win (tracker/pmgc.py, tracker/pmgcpage.py)."""
+@app.route("/predict/<any(pmgc, 'pmgc-gauntlet'):gk>")
+@app.route("/predict/<any(pmgc, 'pmgc-gauntlet'):gk>/")
+def pmgc_page(gk):
+    """PMGC 2026 Predict & Win: /predict/pmgc = Grand Finals (tracker/pmgcf.py), /predict/pmgc-gauntlet = the Gauntlet
+    (tracker/pmgc.py, results). One page (tracker/pmgcpage.py) for both."""
     from tracker import pmgcpage
-    return _memo("/predict/pmgc", 60, pmgcpage.build_html, "text/html")
+    cfg = pmgcpage.FINALS if gk == "pmgc" else pmgcpage.GAUNTLET
+    return _memo(f"/predict/{gk}", 60, lambda: pmgcpage.build_html(cfg), "text/html")
 
 
-@app.route("/predict/pmgc/api/state")
-def pmgc_state():
-    from tracker import pmgc
+@app.route("/predict/<any(pmgc, 'pmgc-gauntlet'):gk>/api/state")
+def pmgc_state(gk):
+    g = _pg_game(gk)
     u = _auth.user() if _auth.ENABLED else None
-    r = Response(json.dumps({**pmgc.state(u), "auth": _auth.ENABLED}), mimetype="application/json")
+    r = Response(json.dumps({**g.state(u), "auth": _auth.ENABLED}), mimetype="application/json")
     r.headers["Cache-Control"] = "no-store"
     return r
 
 
-@app.route("/predict/pmgc/api/submit", methods=["POST"])
-def pmgc_submit():
-    from tracker import pmgc
+@app.route("/predict/<any(pmgc, 'pmgc-gauntlet'):gk>/api/submit", methods=["POST"])
+def pmgc_submit(gk):
+    g = _pg_game(gk)
     if _throttle(limit=30, window=600):
         return Response(json.dumps({"error": "Too many tries. Wait a few minutes."}), status=429, mimetype="application/json")
     u = _auth.user() if _auth.ENABLED else None
@@ -2462,15 +2485,27 @@ def pmgc_submit():
     picks = j.get("picks") if isinstance(j.get("picks"), dict) else {}
     picks = {str(k)[:4]: ([str(x)[:60] for x in v][:8] if isinstance(v, list) else str(v)[:60]) for k, v in list(picks.items())[:12]}
     try:
-        return _json(pmgc.submit(u, str(j.get("handle", ""))[:80], str(j.get("name", ""))[:64], picks))
-    except pmgc.GameError as e:
+        return _json(g.submit(u, str(j.get("handle", ""))[:80], str(j.get("name", ""))[:64], picks))
+    except g.GameError as e:
         return Response(json.dumps({"error": str(e)}), status=e.code, mimetype="application/json")
+
+
+@app.route("/pmgc/flag/<cc>.svg")
+def pmgc_flag(cc):
+    import re
+    p = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "flags", f"{cc}.svg")
+    if not re.fullmatch(r"[a-z]{2}", cc) or not os.path.isfile(p):
+        return Response(status=404)
+    with open(p, "rb") as fh:
+        r = Response(fh.read(), mimetype="image/svg+xml")
+    r.headers["Cache-Control"] = "public, max-age=604800, s-maxage=604800"
+    return r
 
 
 @app.route("/pmgc/logo/<slug>")
 def pmgc_logo(slug):
-    from tracker import pmgc
-    if slug not in {t[1] for t in pmgc.TEAMS}:
+    from tracker import pmgc, pmgcf
+    if slug not in {t[1] for t in pmgc.TEAMS} | {t[1] for t in pmgcf.TEAMS}:
         return Response(status=404)
     f = pmgc.logo_file(slug)
     if not f:
