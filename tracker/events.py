@@ -275,7 +275,25 @@ PRESETS = {
                               "UCkB_AwGXxPAKdahxGHpeC4Q",   # PUBG MOBILE Indonesia
                               "UCtXuFMDmBedKwy77VAZY8eg",   # PUBG MOBILE Thailand
                               "UCaLKRJaDrQhPb59lHslFmgA",   # PUBG MOBILE LATAM (Spanish)
-                              "UCH2Wx7hyam0P5M6kbrzQwSQ"],  # PUBG MOBILE Brasil (Portuguese)
+                              "UCH2Wx7hyam0P5M6kbrzQwSQ",   # PUBG MOBILE Brasil (Portuguese)
+                              # 11 Dec (owner: check every official channel): every PUBG MOBILE channel that carried PMGC
+                              # 2026 so far, polled directly too (they were found only through search before)
+                              "UCr5-mYyayqz7iQR3TzcoDng",   # PUBG MOBILE Pakistan Official
+                              "UCbirTc2eA8spyfd2Y8Ak6lg",   # PUBG MOBILE Turkiye
+                              "UCKuBf7CRNf4OYoDyTtAL5fg",   # PUBG MOBILE
+                              "UCN4JYM6-woXJU9suVa2T6bA",   # PUBG Mobile (Arabic)
+                              "UCPcqD6uZhfWBEQ2E8YKnc7Q",   # PUBG MOBILE Mongolia
+                              "UCvrebwQujh0ugAHVEXZcDrA",   # PUBG MOBILE Malaysia
+                              "UCneSSHS1eCZdfcu-Lddtp_g",   # PUBG MOBILE Europe
+                              "UC2F_NVAN06p_BEBKX3sqh0w",   # PUBG MOBILE CIS
+                              "UCF3_KdAet7Ijy-QLxu8-waA",   # PUBG MOBILE JAPAN LEAGUE OFFICIAL
+                              "UCDuKCDCSqim67hE-oTDx77Q",   # PUBG MOBILE Bangladesh Official
+                              "UCCvEN8bTeF8Z2jcN513T1Gg",   # PUBG MOBILE Esports KR
+                              "UCeqU2v3PUkvpDoGPUXBpRTw",   # PUBG MOBILE Kibersport (Russian)
+                              "UCgn7fCFfIjUx34GMGbSEYaw",   # PUBG MOBILE Philippines
+                              "UCm9k7xZrvcsMbUorggfJJEQ",   # PUBG MOBILE ESPORTS LATINOAMERICA
+                              "UCBOB9c0AICAw-65M9DhxPXQ",   # PUBG MOBILE ESPORTS BRAZIL
+                              "UCVNt9Pd0yFV7Kyu4ytLDQVg"],  # PUBG MOBILE Africa Official
         # watch-party streamers, checked directly every poll even if YouTube search misses them. Indian ones found on
         # YouTube 25 Nov 2026 (watch parties of PMGC 2025 / other PUBG Mobile events), then other regions.
         "always_check": ["@SnaxGaming", "@LoLzZzGaming", "@NEYOOGAMINGYT", "@Jokerkihavelii", "@mrspike_gaming",
@@ -310,12 +328,17 @@ PRESETS = {
                               "mazyislive", "kushalmahajan", "ghatak", "mortal", "sinisterplayss", "mafianinja",
                               "deltapubgm", "engineerytgaming", "amigomvp", "3lok", "bloodthrust", "rohanmodhera",
                               "leovent18", "regaltos", "dynamo", "8bitthug", "lolzzzgaming"],
+                 "official": ["pubgmtr"],                                  # PUBG MOBILE Turkiye's Kick (11 Dec)
                  "category": ["PUBG Mobile", "Battlegrounds Mobile India"]},   # + every stream in these categories
-        "twitch": {"category": ["PUBG MOBILE"]},  # titled with the event (Twitch: top 100 by viewers)
+        "twitch": {"category": ["PUBG MOBILE"],   # titled with the event (Twitch: top 100 by viewers)
+                   "official": ["pubgmobileesports", "pubgmobile", "pubgmobiletr"]},   # PUBG MOBILE's own Twitch (11 Dec)
         # official PUBG MOBILE TikTok accounts that carried the Gauntlet (checked 28 Nov: their last lives were PMGC
         # Gauntlet Day 2); counted only while the title names PMGC. More: live list "tiktok".
         "tiktok": {"official": ["pubgmobile", "pubgmobileesports", "pubgmobilethailand", "pubgmobile.latam",
-                                "pubgmobile.esports.id", "pubgmobile.vng", "pubgmobile.esports.my", "pubgmobile_br"]},
+                                "pubgmobile.esports.id", "pubgmobile.vng", "pubgmobile.esports.my", "pubgmobile_br",
+                                # 11 Dec: the other PUBG MOBILE TikTok accounts that carried PMGC 2026
+                                "pubgmobileofficialid", "pubgmobile_tur_espor", "pubgmobileofficialph", "pubgmobilecis",
+                                "pubgmobile_cis_esports", "pubgm.kr.official"]},
         "official_title": True,                 # official channels count only streams whose title names the event
         "verify": True,                         # a PMGC title is not enough: wp_check (gameplay, scrims, other games out)
         "title_required": True,                 # 11 Dec: every stream, official too, must name the event in its title

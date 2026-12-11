@@ -34,7 +34,7 @@ scene._LIVE.update({
 })
 assert {s["vid"] for s in events.scene_matches(ev)} == {"va", "vb"}   # worldwide YouTube too (scene_world)
 assert [nm for rx, nm, _ in scene._T_RX if rx.search("2026 GC League | Gauntlet Day 1 | WATCHPARTY WITH SNAX")][:1] == ["PMGC"]
-assert events.PRESETS["pmgc"]["next_start"][0] == "2026-12-11 17:40" and len(events.PRESETS["pmgc"]["official_channels"]) == 11
+assert events.PRESETS["pmgc"]["next_start"][0] == "2026-12-11 17:40" and len(events.PRESETS["pmgc"]["official_channels"]) == 27
 print("PMGC OK")
 
 # replays and last year's edition never count
@@ -60,7 +60,7 @@ events.next_start = lambda k: None
 events.count_live = lambda vid: None
 scene._LIVE.clear()
 r = events.poll(ev, now=1_900_000_000)
-assert calls["official"] == 11 and calls["search"] == calls["feed"] == calls["page"] == 0 and r["live"] == 0, calls
+assert calls["official"] == len(events.PRESETS["pmgc"]["official_channels"]) and calls["search"] == calls["feed"] == calls["page"] == 0 and r["live"] == 0, calls
 OFF_LIVE.append(off)
 r = events.poll(ev, now=1_900_000_060)
 assert calls["search"] >= 8 and calls["feed"] == len(set(events.PRESETS["pmgc"]["always_check"] + events.live_list("pmgc").get("youtube", []))) and 1 <= calls["page"] <= 10, calls
