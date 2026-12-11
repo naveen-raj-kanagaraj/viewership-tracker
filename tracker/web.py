@@ -755,7 +755,8 @@ def api_health():
     from zoneinfo import ZoneInfo
     d = _dt.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")
     used = ev_._YTQ["n"] if ev_._YTQ["day"] == d else (ev_.store.kv_get("ytq") or {}).get(d, 0)
-    return _json({**_swr("health", 10, _health), "yt_quota": {"used": used, "limit": ev_.YT_QUOTA}})
+    fresh = sum(1 for x in list(ev_._APIL.values()) if time.time() - x[0] < ev_.API_LIVE_TTL and isinstance(x[1], int))
+    return _json({**_swr("health", 10, _health), "yt_quota": {"used": used, "limit": ev_.YT_QUOTA, "api_live_counts": fresh}})
 
 
 @app.route("/admin/health")
