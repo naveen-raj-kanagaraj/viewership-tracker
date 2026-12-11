@@ -662,6 +662,13 @@ def channel_extra(sid: str) -> dict:
         def gain(n):
             old = next((x for x in st if x["day"] <= (datetime.strptime(last["day"], "%Y-%m-%d").date()
                                                      - timedelta(days=n)).strftime("%Y-%m-%d")), None)
+            if old and n == 1 and len(st) >= 2:      # a frozen counter's catch-up spread over the frozen days
+                asc = [(x["day"], x["views"]) for x in reversed(st)]
+                f = frozen_start(asc, 0, 1)
+                d = max(1, (datetime.strptime(last["day"], "%Y-%m-%d") - datetime.strptime(f[0], "%Y-%m-%d")).days)
+                if d > 1 and last["views"] is not None and f[1] is not None:
+                    return {"views": round((last["views"] - f[1]) / d), "spread_days": d,
+                            "subs": (last["subs"] - old["subs"]) if last["subs"] is not None and old["subs"] is not None else None}
             return None if not old else {"views": (last["views"] or 0) - (old["views"] or 0),
                                          "subs": (last["subs"] or 0) - (old["subs"] or 0) if last["subs"] is not None and old["subs"] is not None else None}
         stats = {"day": last["day"], "subs": last["subs"], "views": last["views"], "videos": last["videos"],
@@ -2186,6 +2193,17 @@ def link(a: str, b: str, on: bool = True) -> list:
 
 # ---------- home page and game pages: channels and videos, not only live ----------
 
+def frozen_start(L: list, day_i: int, val_i: int):
+    """The snapshot a channel's latest view gain really starts from. YouTube sometimes freezes a channel's view counter
+    for days and then adds all of it at once (Techno Gamerz, 7-11 Dec 2026: the same number five days, then +62.5M):
+    the gain belongs to every frozen day, not the last one. L: rows by day, oldest first; walks back over the snapshots
+    equal to the one before the newest."""
+    j = len(L) - 2
+    while j > 0 and L[j - 1][val_i] is not None and L[j - 1][val_i] == L[-2][val_i] and L[-1][val_i] != L[-2][val_i]:
+        j -= 1
+    return L[j]
+
+
 def _latest_gains(day_back: int = 1) -> dict:
     """{sid: (views gained, subs gained)} between each channel's last two daily snapshots (the newest no older than
     two days)."""
@@ -2193,13 +2211,13 @@ def _latest_gains(day_back: int = 1) -> dict:
     out = {}
     with store.reading():
         rows = _db().execute("SELECT sid, day, subs, views FROM sc_chstats WHERE day >= ? ORDER BY sid, day",
-                             ((datetime.now(events.REPORT_TZ).date() - timedelta(days=4)).strftime("%Y-%m-%d"),)).fetchall()
+                             ((datetime.now(events.REPORT_TZ).date() - timedelta(days=12)).strftime("%Y-%m-%d"),)).fetchall()
     by = {}
     for r in rows:
         by.setdefault(r[0], []).append(r)
     for sid, L in by.items():
         if len(L) >= 2 and L[-1][1] >= d0:
-            a, b = L[-2], L[-1]
+            a, b = frozen_start(L, 1, 3), L[-1]
             gap = max(1, (datetime.strptime(b[1], "%Y-%m-%d") - datetime.strptime(a[1], "%Y-%m-%d")).days)   # per day
             ok = a[3] is not None and b[3] is not None and 0 <= b[3] - a[3] <= 0.25 * max(b[3], 1)   # skip misread snapshots
             out[sid] = (round((b[3] - a[3]) / gap) if ok else None,
