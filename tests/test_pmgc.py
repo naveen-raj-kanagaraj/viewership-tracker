@@ -34,7 +34,7 @@ scene._LIVE.update({
 })
 assert {s["vid"] for s in events.scene_matches(ev)} == {"va", "vb"}   # worldwide YouTube too (scene_world)
 assert [nm for rx, nm, _ in scene._T_RX if rx.search("2026 GC League | Gauntlet Day 1 | WATCHPARTY WITH SNAX")][:1] == ["PMGC"]
-assert events.PRESETS["pmgc"]["next_start"] == "2026-11-26 17:00" and len(events.PRESETS["pmgc"]["official_channels"]) == 11
+assert events.PRESETS["pmgc"]["next_start"][0] == "2026-12-11 17:40" and len(events.PRESETS["pmgc"]["official_channels"]) == 11
 print("PMGC OK")
 
 # replays and last year's edition never count

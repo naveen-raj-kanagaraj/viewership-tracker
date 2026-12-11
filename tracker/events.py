@@ -257,6 +257,9 @@ PRESETS = {
     "pmgc": {
         "last_day": "2026-12-13",               # Liquipedia: 26 Nov - 13 Dec
         "peak_fix": {"peak": 752000, "date": "2026-11-27", "src": "Esports Charts"},   # owner, 11 Dec (tracker: 594K)
+        # Grand Finals 11-13 Dec, Istanbul: Match 1 at 15:10 UTC+3 = 5:40 PM IST each day (sportsdigest.in schedule).
+        # next_start drives the countdown and starts the search for scheduled watch parties 3 hours before.
+        "next_start": ["2026-12-11 17:40", "2026-12-12 17:40", "2026-12-13 17:40"],
         "name": "PMGC 2026",                    # PUBG MOBILE Global Championship, Istanbul. Gauntlet 26-27 Nov (Team SouL
         "game": "PUBG Mobile",                  # plays), groups 29-30 Nov + 2-3 Dec, Last Chance 5-6 Dec, finals 11-13 Dec
         "auto": True,                           # created on startup; shows in Esports > tournaments while it runs
@@ -330,7 +333,6 @@ PRESETS = {
         "scene_match": r"\bpmgc\b|pubg mobile global championship|\bgc (league|gauntlet)\b|\b20\d\d gc (league|gauntlet|group|last chance|grand finals?)\b",
         "allowed": [],
         "ended": False,
-        "next_start": "2026-11-26 17:00",       # IST (owner, 25 Nov); countdown until the official stream goes live
         "match": ["pmgc", "pubg mobile global championship", "pubgm global championship", "gc league", "gc gauntlet",
                   "2026 gc"],
         # the first four run every poll; the rest two at a time in turn (all of them in the first hour on air)
@@ -3266,14 +3268,18 @@ def next_start(key: str):
     """Next scheduled official start (epoch) if it's in the future: else the preset."""
     if PRESETS.get(key, {}).get("ended"):
         return None
-    v = store.kv_get(f"event_next:{key}") or PRESETS.get(key, {}).get("next_start")
-    if not v:
-        return None
-    try:
-        ts = datetime.strptime(v, "%Y-%m-%d %H:%M").replace(tzinfo=REPORT_TZ).timestamp() if isinstance(v, str) else float(v)
-    except ValueError:
-        return None
-    return ts if ts > time.time() else None
+    now = time.time()
+    v = []
+    for src in (store.kv_get(f"event_next:{key}"), PRESETS.get(key, {}).get("next_start")):   # a past kv time
+        v += src if isinstance(src, list) else [src] if src else []                             # doesn't hide the preset
+    for x in v:                                              # a list: the event's days, the next one still ahead
+        try:
+            ts = datetime.strptime(x, "%Y-%m-%d %H:%M").replace(tzinfo=REPORT_TZ).timestamp() if isinstance(x, str) else float(x)
+        except ValueError:
+            continue
+        if ts > now:
+            return ts
+    return None
 
 
 def fmt_n(n) -> str:
