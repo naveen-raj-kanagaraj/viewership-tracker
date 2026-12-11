@@ -2214,39 +2214,53 @@ _GR = {}
 _GRL = threading.Lock()
 
 
-def gain_rows(upto: str, back: int = 7) -> dict:
-    """{sid: (d1, s1, v1, d2, s2, v2, fz, d3, s3, v3)}: each YouTube channel's last three daily snapshots up to `upto`
-    (day, subscribers, views; newest first) and fz, the first day its views stood at v2 (a frozen counter's start).
-    One SQL pass with window functions (SQLite does the work, the GIL is free): the Python version read millions of
-    rows and took 100+ s (12 Dec). Cached 10 minutes per day."""
-    hit = _GR.get(upto)
+def gain_rows(upto: str, back: int = 7, latest: bool = False) -> dict:
+    """{sid: (d1, s1, v1, d2, s2, v2, fz, d3, s3, v3)}: each YouTube channel's snapshot on `upto` (latest=True: its
+    newest snapshot in the 2 days before too) and the two before it within `back` days (day, subscribers, views),
+    and fz, the first day its views stood at v2 (a frozen counter's start). Index seeks per channel (sc_chstats_sid),
+    no sorting and no Python over the history: reading every row into Python took 100+ s (12 Dec). Cached 10 min."""
+    key = f"{upto}:{int(latest)}"
+    hit = _GR.get(key)
     if hit and time.time() - hit[0] < 600:
         return hit[1]
     with _GRL:
-        hit = _GR.get(upto)
+        hit = _GR.get(key)
         if hit and time.time() - hit[0] < 600:
             return hit[1]
-        d0 = (datetime.strptime(upto, "%Y-%m-%d").date() - timedelta(days=back)).strftime("%Y-%m-%d")
+        up = datetime.strptime(upto, "%Y-%m-%d").date()
+        lo = (up - timedelta(days=back)).strftime("%Y-%m-%d")
+        where = ("t.day BETWEEN ? AND ? AND t.day=(SELECT MAX(x.day) FROM sc_chstats x WHERE x.sid=t.sid AND x.day<=?)"
+                 if latest else "t.day=?")
+        args = ((up - timedelta(days=2)).strftime("%Y-%m-%d"), upto, upto) if latest else (upto,)
         with store.reading():
-            rows = _db().execute("""
-                WITH r AS (SELECT sid, day, subs, views,
-                                  ROW_NUMBER() OVER (PARTITION BY sid ORDER BY day DESC) rn,
-                                  MIN(day) OVER (PARTITION BY sid, views) fz
-                           FROM sc_chstats WHERE day BETWEEN ? AND ? AND sid LIKE 'yt:%')
-                SELECT sid, MAX(CASE WHEN rn=1 THEN day END), MAX(CASE WHEN rn=1 THEN subs END), MAX(CASE WHEN rn=1 THEN views END),
-                            MAX(CASE WHEN rn=2 THEN day END), MAX(CASE WHEN rn=2 THEN subs END), MAX(CASE WHEN rn=2 THEN views END),
-                            MAX(CASE WHEN rn=2 THEN fz END),
-                            MAX(CASE WHEN rn=3 THEN day END), MAX(CASE WHEN rn=3 THEN subs END), MAX(CASE WHEN rn=3 THEN views END)
-                FROM r WHERE rn<=3 GROUP BY sid HAVING COUNT(*)>=2""", (d0, upto)).fetchall()
+            rows = _db().execute(f"""
+                SELECT t.sid, t.day, t.subs, t.views, p.day, p.subs, p.views,
+                       (SELECT MIN(f.day) FROM sc_chstats f WHERE f.sid=t.sid AND f.day>=? AND f.day<t.day AND f.views=p.views),
+                       q.day, q.subs, q.views
+                FROM sc_chstats t
+                JOIN sc_chstats p ON p.sid=t.sid AND p.day=(SELECT MAX(y.day) FROM sc_chstats y WHERE y.sid=t.sid AND y.day<t.day AND y.day>=?)
+                LEFT JOIN sc_chstats q ON q.sid=t.sid AND q.day=(SELECT MAX(z.day) FROM sc_chstats z WHERE z.sid=t.sid AND z.day<p.day AND z.day>=?)
+                WHERE t.sid LIKE 'yt:%' AND {where}""", (lo, lo, lo, *args)).fetchall()
         out = {r[0]: tuple(r[1:]) for r in rows}
-        _GR[upto] = (time.time(), out)
-        for k in [k for k in _GR if k != upto and time.time() - _GR[k][0] > 3600]:
+        _GR[key] = (time.time(), out)
+        for k in [k for k in _GR if k != key and time.time() - _GR[k][0] > 3600]:
             _GR.pop(k, None)
         return out
 
 
+_ORD = {}
+
+
 def _days(a: str, b: str) -> int:
-    return (datetime.strptime(b, "%Y-%m-%d") - datetime.strptime(a, "%Y-%m-%d")).days
+    """Days from a to b (YYYY-MM-DD); parsed once per date string (200K channels per call)."""
+    def o(x):
+        v = _ORD.get(x)
+        if v is None:
+            v = _ORD[x] = datetime.strptime(x, "%Y-%m-%d").toordinal()
+            if len(_ORD) > 5000:
+                _ORD.clear()
+        return v
+    return o(b) - o(a)
 
 
 def gain_of(t) -> tuple:
@@ -2271,7 +2285,7 @@ def _latest_gains(day_back: int = 1) -> dict:
     today = datetime.now(events.REPORT_TZ).date()
     d0 = (today - timedelta(days=2)).strftime("%Y-%m-%d")
     out = {}
-    for sid, t in gain_rows(today.strftime("%Y-%m-%d")).items():
+    for sid, t in gain_rows(today.strftime("%Y-%m-%d"), latest=True).items():
         if t[0] >= d0:
             v, sg, _ = gain_of(t)
             out[sid] = (v, sg)
@@ -2281,7 +2295,7 @@ def _latest_gains(day_back: int = 1) -> dict:
 def _prev_gains() -> dict:
     """{sid: (views gained, subs gained)} one day earlier than _latest_gains: for rank arrows."""
     out = {}
-    for sid, t in gain_rows(datetime.now(events.REPORT_TZ).strftime("%Y-%m-%d")).items():
+    for sid, t in gain_rows(datetime.now(events.REPORT_TZ).strftime("%Y-%m-%d"), latest=True).items():
         v2, s2, v3, s3 = t[5], t[4], t[9], t[8]
         if t[7] is None:
             continue

@@ -547,11 +547,13 @@ function vrow(x,i){const k=x.short?'<span class="tag sh">SHORT</span>':x.live?'<
  const th=yt?`<img class="th" src="https://i.ytimg.com/vi/${encodeURIComponent(x.vid)}/mqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer">`:av(x.logo,x.name);
  return `<a class="row v" href="${RP}/v/${encodeURIComponent(x.vid)}">${rk(i)}${th}<span><div class="t">${esc(x.title)}</div><div class="s">${k}${esc(x.name)}<span class="pf ${esc(x.platform)}">${PFN[x.platform]||''}</span></div></span><span class="vv">${fmt(x.views)}<small>views</small></span></a>`}
 function crow(x,i,val,lab,sub){return `<a class="row" href="${RP}/ch/${encodeURIComponent(x.sid)}">${rk(i)}${av(x.logo,x.name)}<span><div class="t">${esc(x.name)}<span class="pf ${esc(x.platform||'youtube')}">${PFN[x.platform||'youtube']}</span></div><div class="s">${sub}</div></span><span class="vv">${val}<small>${lab}</small></span></a>${x.spread_days?`<div class="warn">YouTube held this channel's view count for ${x.spread_days} days and added it at once: shown per day.</div>`:''}`}
-function render(){const g=document.getElementById('grid');if(!J){g.innerHTML='<div class="empty">Loading...</div>';return}
+function render(){const g=document.getElementById('grid');
  const dn=new Date(DAY+'T00:00:00+05:30').toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',day:'numeric',month:'short',year:'numeric'});
  document.getElementById('dname').textContent=dn;document.title='Daily charts '+dn+' | '+document.title.split('|').pop();
  document.getElementById('pick').value=DAY;document.getElementById('pick').max=TODAY;
  document.getElementById('plat').innerHTML=[['all','ALL'],['youtube','YOUTUBE'],['twitch','TWITCH'],['kick','KICK']].map(([v,l])=>`<a href="?p=${v}" data-p="${v}" class="${v===PLAT?'on':''}">${l}</a>`).join('');
+ if(!J){g.innerHTML='<div class="empty">Loading '+dn+'...</div>';return}
+ if(J.error||!J.day){g.innerHTML='<div class="empty">Still building this day\'s charts. Trying again in a few seconds...</div>';setTimeout(load,8000);return}
  const C=[card('v','Most viewed posted this day','Videos and streams first posted on '+dn+', by views now.',J.videos||[],vrow,'Nothing recorded for this day.'),
   card('p','Biggest live peaks','Most people watching one stream at once that day.',J.peaks||[],(x,i)=>crow(x,i,fmt(x.peak_range),'peak',esc(x.game||x.category||'')),'No live streams recorded.'),
   card('h','Most hours watched live','Hours watched across all of the channel\'s streams that day.',J.hours||[],(x,i)=>crow(x,i,fmt(x.live_range)+'h','watched',(x.avg_range?fmt(x.avg_range)+' average · ':'')+esc(x.game||'')),'No live streams recorded.')];
@@ -561,7 +563,7 @@ function render(){const g=document.getElementById('grid');if(!J){g.innerHTML='<d
  g.innerHTML=C.join('');
  document.getElementById('note').innerHTML=(J.frozen?'This day is final: stored '+ist(J.frozen_at||J.updated)+' IST. ':'Updating through the day. ')+'Views come from YouTube\'s API (every 3 hours for new posts), live numbers from this site\'s own readings of YouTube, Twitch and Kick. Each date keeps its own page: '+location.origin+RP+'/charts/'+DAY}
 async function load(){J=null;render();history.replaceState(null,'',RP+'/charts'+(DAY===TODAY?'':'/'+DAY)+(PLAT==='all'?'':'?p='+PLAT));
- try{J=await (await fetch('/api/charts?'+new URLSearchParams({day:DAY,region:REGION,p:PLAT}))).json()}catch(e){J={}}render()}
+ try{const r=await fetch('/api/charts?'+new URLSearchParams({day:DAY,region:REGION,p:PLAT}));J=r.ok?await r.json():{}}catch(e){J={}}render()}
 const shift=n=>{const d=new Date(DAY+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);const s=d.toISOString().slice(0,10);if(s<=TODAY){DAY=s;load()}};
 document.getElementById('prev').onclick=e=>{e.preventDefault();shift(-1)};document.getElementById('next').onclick=e=>{e.preventDefault();shift(1)};
 document.getElementById('pick').onchange=e=>{if(e.target.value&&e.target.value<=TODAY){DAY=e.target.value;load()}};
