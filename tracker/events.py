@@ -1255,7 +1255,9 @@ _http = requests.Session()
 # YouTube Data API quota: every call this site makes is 1 unit (channels, videos, playlistItems lists). The daily
 # allowance (10,000 by default, resets at midnight Pacific) is metered here so optional work (hourly readings,
 # prefetching channel histories, the watch list) stops before the essential daily stats run out.
-YT_QUOTA = int(os.getenv("YOUTUBE_QUOTA", "10000"))
+# 11 Dec 2026: Google granted project 869573729233 600,000 units/day (Default bucket) for 6 months, until about
+# 11 Jun 2027, for the use case in the 14 Nov application (owner). After that, back to 10,000 unless renewed.
+YT_QUOTA = int(os.getenv("YOUTUBE_QUOTA", "600000" if time.time() < 1812931200 else "10000"))
 _YTQ = {"day": "", "n": 0}
 _http_get = _http.get
 
