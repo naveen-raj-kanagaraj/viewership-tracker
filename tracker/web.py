@@ -750,7 +750,12 @@ def _health() -> dict:
 
 @app.route("/api/health")
 def api_health():
-    return _json(_swr("health", 10, _health))
+    from tracker import events as ev_
+    from datetime import datetime as _dt
+    from zoneinfo import ZoneInfo
+    d = _dt.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")
+    used = ev_._YTQ["n"] if ev_._YTQ["day"] == d else (ev_.store.kv_get("ytq") or {}).get(d, 0)
+    return _json({**_swr("health", 10, _health), "yt_quota": {"used": used, "limit": ev_.YT_QUOTA}})
 
 
 @app.route("/admin/health")
