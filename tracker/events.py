@@ -1286,6 +1286,63 @@ def yt_quota_left(share: float = 1.0) -> bool:
     return used < share * YT_QUOTA
 
 
+_MISS = object()
+_APIL = {}     # vid -> (time, viewers or None): YouTube Data API readings (videos.list liveStreamingDetails)
+API_LIVE_TTL = int(os.getenv("API_LIVE_TTL", "60"))
+API_LIVE_SHARE = float(os.getenv("API_LIVE_SHARE", ".8"))   # stop using the API for live counts above 80% of the day
+
+
+def api_prefetch(vids) -> int:
+    """Live viewers for many YouTube streams in one call per 50 (1 quota unit each; the 600,000/day grant of 11 Dec
+    2026 was asked for exactly this). Fills _APIL; api_cached() then answers count_live without reading YouTube's
+    pages. Streams the API can't answer for (viewer count hidden, not started) are left to the live counter.
+    Returns how many readings it got."""
+    key = os.getenv("YOUTUBE_API_KEY")
+    if not key or not yt_quota_left(API_LIVE_SHARE):
+        return 0
+    now = time.time()
+    ask = [v for v in dict.fromkeys(vids) if v and not platforms.is_other(v) and len(v) == 11
+           and not (v in _APIL and now - _APIL[v][0] < API_LIVE_TTL / 2)]
+    got = 0
+    for i in range(0, len(ask), 50):
+        ids = ask[i:i + 50]
+        try:
+            r = _http.get("https://www.googleapis.com/youtube/v3/videos",
+                          params={"part": "liveStreamingDetails", "id": ",".join(ids), "key": key,
+                                  "fields": "items(id,liveStreamingDetails(actualEndTime,concurrentViewers))"}, timeout=10)
+            if r.status_code != 200:
+                print(f"YouTube API live counts: HTTP {r.status_code} {r.text[:120]}")
+                return got
+            seen = set()
+            for it in r.json().get("items", []):
+                ld, vid = it.get("liveStreamingDetails") or {}, it.get("id")
+                seen.add(vid)
+                if ld.get("actualEndTime"):
+                    _APIL[vid] = (now, None)               # ended
+                    got += 1
+                elif str(ld.get("concurrentViewers", "")).isdigit():
+                    _APIL[vid] = (now, int(ld["concurrentViewers"]))
+                    got += 1
+                else:                                      # live with the count hidden, or not started: the live
+                    _APIL[vid] = (now, _MISS)              # counter decides (not asked again until stale)
+            for vid in ids:                                # gone (deleted / private): not live
+                if vid not in seen:
+                    _APIL[vid] = (now, None)
+        except Exception as e:
+            print(f"YouTube API live counts: {str(e)[:120]}")
+            return got
+    if len(_APIL) > 50000:
+        for v in [v for v, x in _APIL.items() if now - x[0] > API_LIVE_TTL]:
+            _APIL.pop(v, None)
+    return got
+
+
+def api_cached(vid: str):
+    """The API's reading for a stream if fresh (int, or None = not live); _MISS when there is none."""
+    x = _APIL.get(vid)
+    return x[1] if x and time.time() - x[0] < API_LIVE_TTL else _MISS
+
+
 _CL = {}       # vid -> (time, viewers): one live-counter reading shared by the site-wide counter and the trackers
 
 

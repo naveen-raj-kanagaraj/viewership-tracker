@@ -44,6 +44,7 @@ _KICK_COOL = [0.0]
 KICK_CATS = int(os.getenv("SCENE_KICK_CATS", "8"))         # global Kick: top 100 overall + top 100 in this many categories
 YT_LIVE_PAGES = int(os.getenv("SCENE_YT_LIVE_PAGES", "4"))  # YouTube Live page: first page + this many "more" pages
 YT_RECOUNT = int(os.getenv("SCENE_YT_RECOUNT", "400"))     # YouTube streams re-counted each scan (biggest first)
+YT_RECOUNT_API = int(os.getenv("SCENE_YT_RECOUNT_API", "8000"))   # with the API: every live stream, 50 per quota unit
 FAST_MAX = int(os.getenv("SCENE_FAST_MAX", "300"))         # (old single cap, kept for the env name)
 # Re-read every 2 seconds, biggest first, plus the biggest Indian ones on top (GTA 6 launch, 18 Nov 2026):
 FAST_TW = int(os.getenv("SCENE_FAST_TW", "1000"))         # Twitch: 100 a call, 10 calls / 2 s = 300 a minute of 800
@@ -1058,7 +1059,13 @@ def _yt_known(game: str, found: list) -> list:
         got.add(s_["vid"])
     for v in [v for v, k in known.items() if now - k["seen"] > KNOWN_KEEP or k["miss"] >= 3]:
         known.pop(v, None)
-    ask = sorted((v for v in known if v not in got), key=lambda v: -(known[v].get("viewers") or 0))[:YT_RECOUNT_MAX]
+    ask = sorted((v for v in known if v not in got), key=lambda v: -(known[v].get("viewers") or 0))
+    if os.getenv("YOUTUBE_API_KEY"):          # 11 Dec: the API answers these 50 at a time; pages only for the rest,
+        events.api_prefetch(ask[:YT_RECOUNT_API])                         # the biggest YT_RECOUNT_MAX as before
+        rest = [v for v in ask if events.api_cached(v) is events._MISS][:YT_RECOUNT_MAX]
+        ask = [v for v in ask[:YT_RECOUNT_API] if events.api_cached(v) is not events._MISS] + rest
+    else:
+        ask = ask[:YT_RECOUNT_MAX]
     out, errs = [], 0
     for v, n in zip(ask, _YPOOL.map(_safe_count, ask)):
         k = known.get(v)
@@ -3079,6 +3086,13 @@ def cycle(now: float = None) -> dict:
     with _lock:
         prev_yt = dict(sorted(((k, dict(v)) for k, v in _LIVE.items() if v["platform"] == "youtube"),
                               key=lambda kv: -kv[1]["viewers"])[:YT_RECOUNT])
+    if os.getenv("YOUTUBE_API_KEY") and events.yt_quota_left(events.API_LIVE_SHARE):
+        with _lock:                             # 11 Dec: every live YouTube stream counted each scan through the API
+            allyt = dict(sorted(((k, dict(v)) for k, v in _LIVE.items() if v["platform"] == "youtube"),   # (50 a call),
+                                key=lambda kv: -kv[1]["viewers"])[:YT_RECOUNT_API])                       # not only the
+        events.api_prefetch([vid for x in allyt.values() for vid in x["streams"]])                       # biggest 400
+        prev_yt.update({k: x for k, x in allyt.items()                   # the API answered: no page read needed
+                        if all(events.api_cached(v) is not events._MISS for v in x["streams"])})
     jobs = {(sid, vid): _pool.submit(_safe_count, vid) for sid, x in prev_yt.items() for vid in x["streams"]}
     for (sid, vid), fu in jobs.items():
         n = fu.result()
@@ -3248,7 +3262,10 @@ def cycle(now: float = None) -> dict:
             "india_viewers": sum(x["viewers"] for x in ind), "errors": errors}
 
 
-def _safe_count(vid):
+def _safe_count(vid, api=True):
+    n = events.api_cached(vid) if api else events._MISS   # the API's reading from this scan's batch, if it has one
+    if n is not events._MISS:                  # (not for the 2-second counts of the biggest channels: those read the
+        return n                               # live counter, which moves every few seconds)
     try:
         return events.count_live(vid)
     except Exception:
@@ -3578,7 +3595,7 @@ def yt_fast_once(now: float = None) -> int:
             have = {sid for sid, _ in top}
         top += [(sid, list(_LIVE[sid]["streams"])) for sid, exp in list(HOT.items())   # channel pages open right now
                 if exp > t and sid in _LIVE and sid not in have and sid.startswith("yt:")][:20]
-    jobs = [(sid, vid, _YFPOOL.submit(_safe_count, vid)) for sid, vids in top for vid in vids]
+    jobs = [(sid, vid, _YFPOOL.submit(_safe_count, vid, False)) for sid, vids in top for vid in vids]
     got, errs = {}, 0
     for sid, vid, fu in jobs:
         n = fu.result()
