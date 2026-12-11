@@ -457,6 +457,8 @@ h1{font:700 34px/1.08 "Barlow Condensed",sans-serif;margin:6px 0 6px;text-transf
 .warn{grid-column:1/-1;font-size:12px;background:#ffb02018;color:#ffc861;padding:6px 8px;margin-top:-2px}
 .seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);background:var(--card)}.seg a,.seg button{background:none;border:0;color:var(--muted);font:600 13px "Barlow Condensed",sans-serif;letter-spacing:.04em;padding:7px 11px;cursor:pointer;text-decoration:none}.seg .on{background:var(--lime);color:#0b0b12}
 .empty{color:var(--muted);padding:16px 0}
+.more{display:block;width:calc(100% + 28px);margin:8px -14px -14px;background:var(--card2);border:0;border-top:1px solid var(--line);color:var(--ink);font:13px "Barlow",sans-serif;padding:11px;cursor:pointer}.more:hover{color:var(--lime)}
+#grid .row .t{-webkit-line-clamp:1}#grid .row.v .t{-webkit-line-clamp:2}
 .vtop{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;margin-top:8px}@media(max-width:760px){.vtop{grid-template-columns:1fr}}
 .pk{position:absolute;width:9px;height:9px;border-radius:50%;background:var(--lime);transform:translate(-50%,-50%);pointer-events:none}
 .pk b{position:absolute;left:10px;top:-9px;white-space:nowrap;color:var(--lime);font:700 13px "Barlow Condensed",sans-serif}.pk.rt b{left:auto;right:10px}
@@ -546,7 +548,8 @@ _CHARTS = r"""
 <script>
 const RP=__RPJ__,REGION=__REGIONJ__,TODAY=__TODAYJ__;let DAY=__DAYJ__,PLAT=new URLSearchParams(location.search).get('p')||'all',J=__DATA__;
 __JS__
-const card=(id,title,cap,rows,fn,empty)=>`<div class="card" style="display:flex;flex-direction:column"><h2>${title}</h2><div class="s" style="margin:-6px 0 6px;-webkit-line-clamp:2">${cap}</div><div>${rows.length?rows.map(fn).join(''):`<div class="empty">${empty}</div>`}</div></div>`;
+const OPEN={};
+const card=(id,title,cap,rows,fn,empty)=>{const o=OPEN[id],show=o?rows:rows.slice(0,10);return `<div class="card" style="display:flex;flex-direction:column"><h2>${title}</h2><div class="s" style="margin:-6px 0 6px;-webkit-line-clamp:2;min-height:32px">${cap}</div><div style="flex:1">${rows.length?show.map(fn).join(''):`<div class="empty">${empty}</div>`}</div>${rows.length>10?`<button class="more" data-open="${id}">${o?'Show top 10':'See all '+rows.length}</button>`:''}</div>`};
 const rk=i=>`<span class="rk${i<3?' r'+(i+1):''}">${i+1}</span>`;
 function vrow(x,i){const k=x.short?'<span class="tag sh">SHORT</span>':x.live?'<span class="tag was">WAS LIVE</span>':'<span class="tag up">VIDEO</span>',yt=/^yt:/.test(x.sid);
  const th=yt?`<img class="th" src="https://i.ytimg.com/vi/${encodeURIComponent(x.vid)}/mqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer">`:av(x.logo,x.name);
@@ -572,6 +575,7 @@ async function load(){J=null;render();history.replaceState(null,'',RP+'/charts'+
 const shift=n=>{const d=new Date(DAY+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);const s=d.toISOString().slice(0,10);if(s<=TODAY){DAY=s;load()}};
 document.getElementById('prev').onclick=e=>{e.preventDefault();shift(-1)};document.getElementById('next').onclick=e=>{e.preventDefault();shift(1)};
 document.getElementById('pick').onchange=e=>{if(e.target.value&&e.target.value<=TODAY){DAY=e.target.value;load()}};
+document.getElementById('grid').onclick=e=>{const b=e.target.closest('[data-open]');if(b){OPEN[b.dataset.open]=!OPEN[b.dataset.open];render()}};
 document.getElementById('plat').onclick=e=>{const a=e.target.closest('[data-p]');if(a){e.preventDefault();PLAT=a.dataset.p;load()}};
 document.getElementById('go').onsubmit=e=>{e.preventDefault();const s=document.getElementById('url').value.trim(),m=s.match(/(?:v=|youtu\.be\/|shorts\/|live\/|embed\/)([A-Za-z0-9_-]{11})/)||s.match(/^([A-Za-z0-9_-]{11})$/);if(m)location.href=RP+'/v/'+m[1];else document.getElementById('url').value='Not a YouTube video link'};
 if(J)render();else load();
