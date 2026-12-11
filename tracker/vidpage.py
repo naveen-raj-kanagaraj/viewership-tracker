@@ -370,7 +370,9 @@ def _gains_all(day: str) -> dict:
     """{sid: (views per day, subs gained, frozen days or None, subs)} for every YouTube channel read on `day`."""
     from tracker import ytextra
     out = {}
-    for sid, t in ytextra.gain_rows(day).items():
+    today = datetime.now(events.REPORT_TZ).strftime("%Y-%m-%d")
+    rows = ytextra.gain_rows(today, latest=True) if day == today else ytextra.gain_rows(day)   # today: the hub's pass
+    for sid, t in rows.items():
         if t[0] == day:
             v, sg, sp = ytextra.gain_of(t)
             out[sid] = (v, sg, sp, t[1])
