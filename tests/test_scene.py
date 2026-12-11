@@ -564,6 +564,7 @@ assert [l["sid"] for l in yx.linked("kick:soulaman")] == ["yt:UCaman"]
 yx.link("yt:UCtg", "kick:soulaman", True)
 assert [l["sid"] for l in yx.linked("kick:soulaman")] == ["yt:UCtg"]
 yx.link("yt:UCtg", "kick:soulaman", False)
+yx._GR.clear()                                        # gains are cached 10 minutes
 hl = yx.home_lists("global")
 assert {x["sid"]: x["views_day"] for x in hl["channels_today"]}.get("yt:UCaman") == 50000, hl["channels_today"]
 assert c.get("/api/home?region=global").get_json()["channels_today"]
@@ -594,6 +595,7 @@ with store._lock:
             cc.execute("INSERT OR REPLACE INTO sc_chstats VALUES (?,?,?,?,?,?)", (dd_, f"yt:UCfill{k_:018d}", 100 + k_, vv, 5, 0))
         cc.execute("INSERT OR IGNORE INTO sc_daily VALUES (?,?,?,?,?,?,?)", (dd.strftime("%Y-%m-%d"), f"yt:UCfill{k_:018d}", "Other", 20, 0, 30, 5))
     cc.commit()
+yx._GR.clear()
 rk.compute()
 tv_ = c.get("/api/topch?platform=youtube&metric=vday&category=People%20%26%20Blogs").get_json()
 # what a channel streams decides its category, not YouTube's label: Soul Aman (label People & Blogs) streams BGMI -> Gaming

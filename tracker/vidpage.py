@@ -369,24 +369,12 @@ def _gains(day: str, region: str, n: int):
 def _gains_all(day: str) -> dict:
     """{sid: (views per day, subs gained, frozen days or None, subs)} for every YouTube channel read on `day`."""
     from tracker import ytextra
-    d = datetime.strptime(day, "%Y-%m-%d").date()
-    with store.reading():
-        rows = _db().execute("SELECT sid, day, subs, views FROM sc_chstats WHERE day BETWEEN ? AND ? AND sid LIKE 'yt:%' ORDER BY sid, day",
-                             ((d - timedelta(days=6)).strftime("%Y-%m-%d"), day)).fetchall()
-    by = {}
-    for r in rows:
-        by.setdefault(r[0], []).append(r)
-    g = {}
-    for sid, L in by.items():
-        if len(L) < 2 or L[-1][1] != day:
-            continue
-        a, b = ytextra.frozen_start(L, 1, 3), L[-1]
-        gap = max(1, (datetime.strptime(b[1], "%Y-%m-%d") - datetime.strptime(a[1], "%Y-%m-%d")).days)
-        v = (b[3] - a[3]) / gap if a[3] is not None and b[3] is not None and 0 <= b[3] - a[3] <= .25 * max(b[3], 1) else None
-        p = L[-2]
-        s_ = (b[2] - p[2]) if p[2] is not None and b[2] is not None and abs(b[2] - p[2]) <= .25 * max(b[2], 1000) else None
-        g[sid] = (round(v) if v is not None else None, s_, gap if v is not None and gap > 1 else None, b[2])
-    return g
+    out = {}
+    for sid, t in ytextra.gain_rows(day).items():
+        if t[0] == day:
+            v, sg, sp = ytextra.gain_of(t)
+            out[sid] = (v, sg, sp, t[1])
+    return out
 
 
 def freeze_once():
