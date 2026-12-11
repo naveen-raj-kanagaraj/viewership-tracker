@@ -2210,41 +2210,83 @@ def frozen_start(L: list, day_i: int, val_i: int):
     return L[j]
 
 
+_GR = {}
+_GRL = threading.Lock()
+
+
+def gain_rows(upto: str, back: int = 7) -> dict:
+    """{sid: (d1, s1, v1, d2, s2, v2, fz, d3, s3, v3)}: each YouTube channel's last three daily snapshots up to `upto`
+    (day, subscribers, views; newest first) and fz, the first day its views stood at v2 (a frozen counter's start).
+    One SQL pass with window functions (SQLite does the work, the GIL is free): the Python version read millions of
+    rows and took 100+ s (12 Dec). Cached 10 minutes per day."""
+    hit = _GR.get(upto)
+    if hit and time.time() - hit[0] < 600:
+        return hit[1]
+    with _GRL:
+        hit = _GR.get(upto)
+        if hit and time.time() - hit[0] < 600:
+            return hit[1]
+        d0 = (datetime.strptime(upto, "%Y-%m-%d").date() - timedelta(days=back)).strftime("%Y-%m-%d")
+        with store.reading():
+            rows = _db().execute("""
+                WITH r AS (SELECT sid, day, subs, views,
+                                  ROW_NUMBER() OVER (PARTITION BY sid ORDER BY day DESC) rn,
+                                  MIN(day) OVER (PARTITION BY sid, views) fz
+                           FROM sc_chstats WHERE day BETWEEN ? AND ? AND sid LIKE 'yt:%')
+                SELECT sid, MAX(CASE WHEN rn=1 THEN day END), MAX(CASE WHEN rn=1 THEN subs END), MAX(CASE WHEN rn=1 THEN views END),
+                            MAX(CASE WHEN rn=2 THEN day END), MAX(CASE WHEN rn=2 THEN subs END), MAX(CASE WHEN rn=2 THEN views END),
+                            MAX(CASE WHEN rn=2 THEN fz END),
+                            MAX(CASE WHEN rn=3 THEN day END), MAX(CASE WHEN rn=3 THEN subs END), MAX(CASE WHEN rn=3 THEN views END)
+                FROM r WHERE rn<=3 GROUP BY sid HAVING COUNT(*)>=2""", (d0, upto)).fetchall()
+        out = {r[0]: tuple(r[1:]) for r in rows}
+        _GR[upto] = (time.time(), out)
+        for k in [k for k in _GR if k != upto and time.time() - _GR[k][0] > 3600]:
+            _GR.pop(k, None)
+        return out
+
+
+def _days(a: str, b: str) -> int:
+    return (datetime.strptime(b, "%Y-%m-%d") - datetime.strptime(a, "%Y-%m-%d")).days
+
+
+def gain_of(t) -> tuple:
+    """(views per day, subs gained, frozen days or None) from a gain_rows entry: a frozen view counter's catch-up
+    (YouTube held Techno Gamerz at the same number 7-11 Dec 2026, then added 62.5M) spread over the frozen days."""
+    d1, s1, v1, d2, s2, v2, fz = t[:7]
+    v = sp = None
+    if v1 is not None and v2 is not None and 0 <= v1 - v2 <= 0.25 * max(v1, 1):
+        a = fz if (v1 != v2 and fz) else d2
+        gap = max(1, _days(a, d1))
+        v = round((v1 - v2) / gap)
+        sp = gap if a != d2 and gap > 1 else None
+    sg = None
+    if s1 is not None and s2 is not None and abs(s1 - s2) <= max(0.05 * s2, 500):   # +10M subs in a day = a misread
+        sg = round((s1 - s2) / max(1, _days(d2, d1)))
+    return v, sg, sp
+
+
 def _latest_gains(day_back: int = 1) -> dict:
-    """{sid: (views gained, subs gained)} between each channel's last two daily snapshots (the newest no older than
-    two days)."""
-    d0 = (datetime.now(events.REPORT_TZ).date() - timedelta(days=2)).strftime("%Y-%m-%d")
+    """{sid: (views gained per day, subs gained)} between each channel's last two daily snapshots (the newest no older
+    than two days)."""
+    today = datetime.now(events.REPORT_TZ).date()
+    d0 = (today - timedelta(days=2)).strftime("%Y-%m-%d")
     out = {}
-    with store.reading():
-        rows = _db().execute("SELECT sid, day, subs, views FROM sc_chstats WHERE day >= ? ORDER BY sid, day",
-                             ((datetime.now(events.REPORT_TZ).date() - timedelta(days=7)).strftime("%Y-%m-%d"),)).fetchall()
-    by = {}
-    for r in rows:
-        by.setdefault(r[0], []).append(r)
-    for sid, L in by.items():
-        if len(L) >= 2 and L[-1][1] >= d0:
-            a, b = frozen_start(L, 1, 3), L[-1]
-            gap = max(1, (datetime.strptime(b[1], "%Y-%m-%d") - datetime.strptime(a[1], "%Y-%m-%d")).days)   # per day
-            ok = a[3] is not None and b[3] is not None and 0 <= b[3] - a[3] <= 0.25 * max(b[3], 1)   # skip misread snapshots
-            out[sid] = (round((b[3] - a[3]) / gap) if ok else None,
-                        round((b[2] - a[2]) / gap) if a[2] is not None and b[2] is not None and abs(b[2] - a[2]) <= .25 * max(b[2], 1000) else None)
+    for sid, t in gain_rows(today.strftime("%Y-%m-%d")).items():
+        if t[0] >= d0:
+            v, sg, _ = gain_of(t)
+            out[sid] = (v, sg)
     return out
 
 
 def _prev_gains() -> dict:
     """{sid: (views gained, subs gained)} one day earlier than _latest_gains: for rank arrows."""
     out = {}
-    with store.reading():
-        rows = _db().execute("SELECT sid, day, subs, views FROM sc_chstats WHERE day >= ? ORDER BY sid, day",
-                             ((datetime.now(events.REPORT_TZ).date() - timedelta(days=5)).strftime("%Y-%m-%d"),)).fetchall()
-    by = {}
-    for r in rows:
-        by.setdefault(r[0], []).append(r)
-    for sid, L in by.items():
-        if len(L) >= 3:
-            a, b = L[-3], L[-2]
-            ok = a[3] is not None and b[3] is not None and 0 <= b[3] - a[3] <= 0.25 * max(b[3], 1)
-            out[sid] = (b[3] - a[3] if ok else None, b[2] - a[2] if a[2] is not None and b[2] is not None else None)
+    for sid, t in gain_rows(datetime.now(events.REPORT_TZ).strftime("%Y-%m-%d")).items():
+        v2, s2, v3, s3 = t[5], t[4], t[9], t[8]
+        if t[7] is None:
+            continue
+        ok = v3 is not None and v2 is not None and 0 <= v2 - v3 <= 0.25 * max(v2, 1)
+        out[sid] = (v2 - v3 if ok else None, s2 - s3 if s2 is not None and s3 is not None else None)
     return out
 
 
