@@ -100,6 +100,10 @@ label.f{display:block;font:700 12px "Barlow Condensed",sans-serif;letter-spacing
 @media(max-width:600px){.sh{align-items:flex-end;padding:0}.shb{max-width:none;border-radius:18px 18px 0 0;max-height:88vh;transform:translateY(40px)}.shf{padding-bottom:calc(14px + env(safe-area-inset-bottom))}h1{font-size:34px}}
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#22222f;border:1px solid #33334a;color:var(--ink);padding:10px 16px;border-radius:10px;font-size:14px;z-index:60;display:none;max-width:calc(100vw - 32px);text-align:center}
 .toast.err{border-color:#5a1f28;color:#ffb3bb}
+.refb{margin-top:14px;display:flex;flex-direction:column;gap:12px}.refb .sr{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:12px 14px;border-radius:12px;background:#15150c;border:1px solid #3a3115}
+.refb .sr span,.refb .rl span{font:700 12px "Barlow Condensed",sans-serif;letter-spacing:.14em;color:var(--gold)}.refb .sr b{font:800 28px "Barlow Condensed",sans-serif}.refb .sr small{color:var(--mut)}.refb .sr a{margin-left:auto;color:var(--lime);font-weight:700;text-decoration:none}
+.refb .rl{padding:12px 14px;border-radius:12px;background:var(--card2);border:1px solid var(--line)}.refb .lnk{display:flex;gap:8px;margin-top:8px}.refb .lnk input{flex:1;min-width:0;background:#0b0b11;border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:9px 10px;font:600 13.5px Barlow,sans-serif}
+.refb p{margin:8px 0 0;color:var(--mut);font-size:13.5px;line-height:1.4}.refb .rc{margin-top:8px;font-size:14px}.refb .rc b{color:var(--lime)}
 .skel{height:90px;border-radius:14px;background:linear-gradient(90deg,#0f0f16,#151520,#0f0f16);background-size:200% 100%;animation:sk 1.2s infinite;margin:12px 0}@keyframes sk{to{background-position:-200% 0}}
 </style><script src="/brand/strap.js?v=1"></script></head><body>
 <div class="top"><div class="in"><a class="brand" href="/india">letsgrowesports</a><span class="pill">PREDICT &amp; WIN</span></div></div>
@@ -146,7 +150,7 @@ function save(){store.set(DK,{p:P,h:F.handle,n:F.name})}
 function tick(){if(!S)return;const left=Math.max(0,S.lock*1000-(Date.now()+OFF));const l=$('lock');
  if(left<=0){l.classList.add('shut');$('cd').textContent='LOCKED';l.querySelector('.l').textContent='PICKS ARE';l.querySelector('.w').textContent='Locked '+S.lock_text;if(!S.closed){S.closed=true;render()}return}
  const h=Math.floor(left/3.6e6),m=Math.floor(left%3.6e6/6e4),s=Math.floor(left%6e4/1e3);$('cd').textContent=(h>47?Math.floor(h/24)+'d ':'')+String(h>47?h%24:h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');setTimeout(tick,1000-((Date.now()+OFF)%1000))}
-function render(){setTimeout(()=>{const w=$('wshare');if(w)w.onclick=shareWin},0);const a=$('app');const me=S.me;let h='';
+function render(){setTimeout(()=>{const w=$('wshare');if(w)w.onclick=shareWin;const cp=$('cplink');if(cp&&!cp.onclick)cp.onclick=async()=>{try{await navigator.clipboard.writeText(myLink());toast('Link copied')}catch(e){$('mylink').select()}}},0);const a=$('app');const me=S.me;let h='';
  if(!S.auth){a.innerHTML='<div class="card gate"><h2>Opening soon</h2><p>Sign-in isn\'t switched on yet. Check back in a bit.</p></div>';$('sbar').style.display='none';return}
  if(!me&&shut()){a.innerHTML=winners()+resultsHead()+S.questions.map((q,i)=>qcard(q,i,true)).join('')+lb();$('sbar').style.display='none';return}
  if(!me){h+=`<div class="card gate"><h2>Sign in to play</h2><p>It's free. Sign in with Google, then add your Instagram ID so we can reach you if you win.</p><a class="gbtn" href="/auth/google?next=%2Fpredict%2Fpmgc">${G} Continue with Google</a></div>`;
@@ -183,7 +187,7 @@ function roBody(q,mine){const pc=(S.crowd||{})[q.id]||{},a=S.answers[q.id];let h
  if(!S.closed&&!S.me)h+=`<button type="button" class="fld" onclick="location.href='/auth/google?next='+encodeURIComponent(BASE)"><span class="ph">Sign in to answer</span>${CHEV}</button>`;
  return h}
 function resultsHead(){const me=S.me;if(!me||!me.picks)return `<div class="card gate"><h2>Overall results</h2><p>Picks are locked: the Gauntlet is on. Here's what everyone predicted, question by question.</p></div>`;
- return `<div class="card done"><h2>${S.answers&&Object.keys(S.answers).length?(me.pts||0)+' points':'You\'re in'}</h2><p>${Object.keys(S.answers||{}).length?(me.right||0)+(S.final?' right answers. Final results.':' right answers so far. Results fill in as the Gauntlet finishes.'):'Picks are locked. Results come in after the Gauntlet on 27 Nov.'} Playing as <b style="color:var(--ink)">@${esc(me.handle)}</b>.</p></div>`}
+ return `<div class="card done"><h2>${S.answers&&Object.keys(S.answers).length?(me.pts||0)+' points':'You\'re in'}</h2><p>${Object.keys(S.answers||{}).length?(me.right||0)+(S.final?' right answers. Final results.':' right answers so far. Results fill in as the Gauntlet finishes.'):'Picks are locked. Results come in after the Gauntlet on 27 Nov.'} Playing as <b style="color:var(--ink)">@${esc(me.handle)}</b>.</p>${refBox()}</div>`}
 function winners(){if(!S.final||!S.show_lb||!S.leaderboard.length)return '';
  return `<div class="card win"><div class="kick">GAUNTLET · FINAL RESULTS</div><h2>Predict &amp; Win: top 10</h2>
  ${S.leaderboard.map(r=>`<div class="wr"><span class="rk">${r.rank}</span><div class="nm"><b>${esc(r.name||r.handle)}</b><span>@${esc(r.handle)} · ${r.right} right</span></div><span class="pt">${r.pts}<small>pts</small></span></div>`).join('')}
@@ -211,9 +215,16 @@ function lb(){if(S.final)return '';if(!S.show_lb||!S.leaderboard.length)return '
 function doneCard(){const me=S.me,p=me.picks;const show=q=>{const v=p[q.id];return Array.isArray(v)?v.map((x,k)=>(q.kind==='rank'?'#'+(k+1)+' ':'')+x).join(', '):v};
  return `<div class="card done"><h2>You're in!</h2><p>Picks saved for <b style="color:var(--ink)">@${esc(me.handle)}</b>. You can change them until they lock at ${esc(S.lock_text)}.</p>
  <div class="sum">${S.questions.map(q=>`<div><span>${esc(q.tag)}</span><b>${esc(show(q))}</b></div>`).join('')}</div>
- <div class="row"><button class="btn" id="edit">Change picks</button><button class="btn l" id="share">Challenge friends</button></div></div>`}
-function bindDone(){$('edit').onclick=()=>{EDIT=true;P=JSON.parse(JSON.stringify(S.me.picks));render();scrollTo({top:0})};$('share').onclick=share}
-async function share(){const u=location.origin+BASE,t='I just made my PMGC 2026 Gauntlet predictions. Think you can call it better?';
+ <div class="row"><button class="btn" id="edit">Change picks</button><button class="btn l" id="share">Challenge friends</button></div>${refBox()}</div>`}
+function myLink(){return location.origin+BASE+(S.me&&S.me.handle?'?r='+encodeURIComponent(S.me.handle):'')}
+function refBox(){const me=S.me;if(!me||!me.refs&&!me.season)return '';const r=me.refs,sn=me.season;
+ return `<div class="refb">${sn?`<div class="sr"><span>SEASON RANK</span><b>#${sn.rank}</b><small>of ${sn.of.toLocaleString('en-IN')} · ${sn.pts.toLocaleString('en-IN')} pts</small><a href="/predict/season">Season table &rarr;</a></div>`:''}
+ ${r?`<div class="rl"><span>YOUR LINK</span><div class="lnk"><input readonly value="${esc(myLink())}" id="mylink"><button class="btn l" id="cplink">Copy</button></div>
+ <p>+${r.per} season points for every friend who joins through your link and submits all 7 picks, up to ${r.cap} friends. New players only; checked after the finals.</p>
+ <div class="rc"><b>${r.joined}</b> joined with your link${r.counting!==r.joined?` · <b>${r.counting}</b> count`:''}${r.confirmed?` · <b>${r.confirmed}</b> confirmed`:' · points pending until checked'}</div></div>`:''}</div>`}
+function bindDone(){$('edit').onclick=()=>{EDIT=true;P=JSON.parse(JSON.stringify(S.me.picks));render();scrollTo({top:0})};$('share').onclick=share;
+ const cp=$('cplink');if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText(myLink());toast('Link copied')}catch(e){$('mylink').select()}}}
+async function share(){const u=myLink(),t='I just made my PMGC 2026 Gauntlet predictions. Think you can call it better?';
  if(navigator.share){try{await navigator.share({title:'PMGC Predict & Win',text:t,url:u});return}catch(e){}}
  try{await navigator.clipboard.writeText(t+' '+u);toast('Link copied')}catch(e){location.href='https://wa.me/?text='+encodeURIComponent(t+' '+u)}}
 function bindQs(){document.querySelectorAll('[data-yn]').forEach(b=>b.onclick=()=>{P[b.dataset.yn]=b.dataset.o;upd(b.dataset.yn)});
@@ -236,9 +247,10 @@ $('shq').oninput=drawSheet;$('shx').onclick=closeSheet;$('sh').onclick=e=>{if(e.
 $('shd').onclick=()=>{if(SHQ.kind==='multi'&&SHSEL.length===SHQ.pick){P[SHQ.id]=[...SHSEL];closeSheet();upd(SHQ.id)}};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 $('go').onclick=async()=>{const g=$('go');if(g.disabled)return;g.disabled=true;g.textContent='Saving...';
- try{const r=await fetch(BASE+'/api/submit',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({handle:F.handle,name:F.name,picks:P})});const j=await r.json();
+ try{const r=await fetch(BASE+'/api/submit',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({handle:F.handle,name:F.name,picks:P,ref:(store.get('pg_ref')||{}).r||''})});const j=await r.json();
   if(!r.ok){toast(j.error||'Could not save. Try again.',true);g.disabled=false;bar();return}
   toast(j.edited?'Changes saved':'You\'re in! Picks saved');EDIT=false;await load();scrollTo({top:0,behavior:'smooth'})}catch(e){toast('No connection. Try again.',true);g.disabled=false;bar()}};
+(()=>{const r=new URLSearchParams(location.search).get('r');if(r&&/^[a-z0-9._]{1,30}$/i.test(r)&&!store.get('pg_ref'))store.set('pg_ref',{r:r.toLowerCase(),t:Date.now()})})();
 load();setInterval(()=>{if(S&&(S.closed||!S.me||(S.me.picks&&!EDIT)))load()},60000);
 setInterval(async()=>{if(!S||S.closed)return;try{const j=await (await fetch(BASE+'/api/state',{cache:'no-store',credentials:'same-origin'})).json();if(j.closed){S=j;render();toast('Picks are locked')}else if(j.lock!==S.lock){S.lock=j.lock;S.lock_text=j.lock_text;$('lockw').textContent=j.lock_text}}catch(e){}},20000);
 </script></body></html>"""

@@ -221,7 +221,7 @@ def entry(uid: int):
     return d
 
 
-def submit(user: dict, handle: str, name: str, picks: dict, now: float = None) -> dict:
+def submit(user: dict, handle: str, name: str, picks: dict, now: float = None, ip: str = "", ref: str = "") -> dict:
     now = now or time.time()
     if closed(now):
         raise GameError(LOCKED_MSG, 409)
@@ -249,6 +249,11 @@ def submit(user: dict, handle: str, name: str, picks: dict, now: float = None) -
                       (GAME, user["id"], h, name, user.get("email"), json.dumps(p), now, now))
         c.commit()
     _cache.clear()
+    try:                                          # the network (hashed) and, on a first entry, who sent them (season.py)
+        from tracker import season
+        season.record(GAME, user["id"], h, ip, ref, first=not had)
+    except Exception as e:
+        print(f"Predict referral: {str(e)[:100]}")
     return {"ok": True, "edited": bool(had)}
 
 
@@ -365,6 +370,13 @@ def state(user, now: float = None) -> dict:
                       hidden=bool(e["hidden"]))
             if b["answers"]:
                 me["pts"], me["right"] = points(e, cr, n)
+            try:                                  # season rank and friends brought (tracker/season.py)
+                from tracker import season
+                me["season"] = season.rank_nowait(e["handle"])
+                if GAME == season.REF_GAME:
+                    me["refs"] = season.ref_counts(e["handle"], GAME)
+            except Exception as ex:
+                print(f"Season state: {str(ex)[:100]}")
     return {**b, "now": now, "me": me, "teams": teams(), "questions": QUESTIONS, "lock_text": fmt_ist(b["lock"]), "rank_q": RANK_Q}
 
 
