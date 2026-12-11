@@ -23,7 +23,7 @@ button{font:inherit;color:inherit}a{color:var(--lime)}
 .brand{color:var(--lime);font:700 17px "Barlow Condensed",sans-serif;letter-spacing:.06em;text-decoration:none;text-transform:uppercase}
 .pill{font:700 11px "Barlow Condensed",sans-serif;letter-spacing:.08em;padding:2px 7px;border-radius:4px;background:var(--lime);color:#0b0b12;white-space:nowrap}
 main{max-width:760px;margin:0 auto;padding:0 16px}
-.hero{padding:26px 0 8px}.kick{font:700 13px "Barlow Condensed",sans-serif;letter-spacing:.14em;color:var(--lime)}
+.hero{position:relative;padding:26px 16px 16px;margin:12px -16px 0;border-radius:0 0 18px 18px;overflow:hidden;isolation:isolate}.hero:before{content:"";position:absolute;inset:0;z-index:-2;background:url(/elogo/PMGC26ARTS.webp) center 30%/cover}@media(min-width:700px){.hero:before{background-image:url(/elogo/PMGC26ART.webp)}.hero{margin:12px 0 0;border-radius:18px;padding:30px 24px 20px}}.hero:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(7,7,11,.55) 0,rgba(7,7,11,.78) 38%,rgba(7,7,11,.94) 70%,#07070b 100%)}.kick{font:700 13px "Barlow Condensed",sans-serif;letter-spacing:.14em;color:var(--lime)}
 h1{font:700 40px/1.02 "Barlow Condensed",sans-serif;letter-spacing:.01em;margin:6px 0 8px;text-transform:uppercase}h1 span{color:var(--lime)}
 .facts{color:var(--mut);font-size:15px}.facts b{color:var(--ink);font-weight:600}
 .lock{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0 4px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:12px}
@@ -33,8 +33,8 @@ h1{font:700 40px/1.02 "Barlow Condensed",sans-serif;letter-spacing:.01em;margin:
 .prz{margin-top:12px;padding:16px;border-radius:14px;background:linear-gradient(135deg,rgba(182,242,58,.10),rgba(245,197,66,.07) 60%,rgba(165,139,255,.08));border:1px solid #2d3a17}
 .pzh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pzw{font:700 13px "Barlow Condensed",sans-serif;letter-spacing:.14em;background:var(--gold);color:#2b1d00;padding:2px 8px;border-radius:5px}
 .pzh b{font:700 22px "Barlow Condensed",sans-serif;letter-spacing:.01em}
-.pzg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.pz{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;border-radius:12px;background:rgba(7,7,11,.55);border:1px solid #25252f;font-weight:700;font-size:13px;text-align:center}
-@media(max-width:420px){.pzg{gap:6px}.pz{font-size:12px;padding:10px 4px}.pzh b{font-size:19px}}
+.pzg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.pz{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 6px 10px;border-radius:12px;background:rgba(7,7,11,.6);border:1px solid #3a3115;border-top:2px solid var(--gold);text-align:center}.pz b{font:800 24px/1 "Barlow Condensed",sans-serif;letter-spacing:.04em;color:var(--gold)}.pz span{font-size:12.5px;font-weight:600;color:#d9d8e6;text-transform:uppercase;letter-spacing:.08em}
+@media(max-width:420px){.pzg{gap:6px}.pz{padding:10px 4px 8px}.pz b{font-size:20px}.pz span{font-size:11px}.pzh b{font-size:19px}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:14px 0}
 .gate h2{font:700 24px "Barlow Condensed",sans-serif;margin:0 0 6px;text-transform:uppercase}.gate p{color:var(--mut);margin:0 0 14px}
 .gbtn{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f1f1f;border-radius:11px;padding:13px;font-weight:700;text-decoration:none;font-size:16px}
@@ -108,10 +108,7 @@ label.f{display:block;font:700 12px "Barlow Condensed",sans-serif;letter-spacing
 <div class="facts"><b>26-27 Nov</b> · 16 teams · 12 matches · the top 6 go straight to the Grand Finals</div>
 <div class="lock" id="lock"><span class="l">PICKS LOCK IN</span><b id="cd">--:--:--</b><span class="w"><span id="lockw"></span></span></div>
 <div class="prz"><div class="pzh"><span class="pzw">WIN</span><b>Free UC, cash, gift cards &amp; coupons</b></div>
-<div class="pzg"><div class="pz"><svg viewBox="0 0 48 48" width="34" height="34"><defs><linearGradient id="gU" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset="1" stop-color="#e0a400"/></linearGradient></defs><circle cx="24" cy="24" r="20" fill="url(#gU)"/><circle cx="24" cy="24" r="15" fill="none" stroke="#a87700" stroke-width="2"/><text x="24" y="29.5" text-anchor="middle" font-family="Barlow Condensed,Arial" font-weight="700" font-size="15" fill="#5a3e00">UC</text></svg><span>Free UC</span></div>
-<div class="pz"><svg viewBox="0 0 48 48" width="34" height="34"><rect x="4" y="12" width="40" height="24" rx="4" fill="#3ccf7a"/><rect x="8" y="16" width="32" height="16" rx="2" fill="none" stroke="#0e5c30" stroke-width="2"/><text x="24" y="29" text-anchor="middle" font-family="Arial" font-weight="700" font-size="13" fill="#0e5c30">&#8377;</text></svg><span>Cash prizes</span></div>
-<div class="pz"><svg viewBox="0 0 48 48" width="34" height="34"><rect x="5" y="12" width="38" height="25" rx="4" fill="#a58bff"/><rect x="21" y="12" width="6" height="25" fill="#ff5d8f"/><path d="M24 12c-3-6-11-5-9 0 1 2 6 1 9 0zm0 0c3-6 11-5 9 0-1 2-6 1-9 0z" fill="#ff5d8f"/></svg><span>Gift cards</span></div>
-<div class="pz"><svg viewBox="0 0 48 48" width="34" height="34"><path d="M6 14h36v7a3 3 0 0 0 0 6v7H6v-7a3 3 0 0 0 0-6z" fill="#ffb347"/><path d="M30 15v18" stroke="#8a4b00" stroke-width="2" stroke-dasharray="3 3"/><text x="18" y="28" text-anchor="middle" font-family="Arial" font-weight="700" font-size="10" fill="#8a4b00">%</text></svg><span>Coupons</span></div></div>
+<div class="pzg"><div class="pz"><b>FREE</b><span>UC</span></div><div class="pz"><b>CASH</b><span>prizes</span></div><div class="pz"><b>GIFT</b><span>cards</span></div><div class="pz"><b>DEAL</b><span>coupons</span></div></div>
 <div class="prize" id="prize"></div></div></section>
 <div id="app"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
 <section class="card"><div class="tag" style="margin-bottom:6px">HOW IT WORKS</div><ul class="rules">
