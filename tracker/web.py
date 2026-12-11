@@ -479,12 +479,31 @@ def ev_index(key):
     return _memo(f"/e/{key}/", 5, lambda: eventpage.build_html(key, live=True), "text/html")
 
 
+_EVD, _EVDL = {}, {}
+
+
 @app.route("/e/<key>/data")
 def ev_data(key):
+    """Live numbers for an event page (full stats cached and rebuilt in the background, live numbers from memory;
+    code: open pages reload after a deploy). 11 Dec, PMGC finals: the answer (~300 KB) was made again for every
+    request, and with every Cloudflare location asking every 2 seconds the busy server took up to a minute. Now it is
+    made at most every 1.5 s, once, and every other request gets those bytes as they are."""
     if not _ev(key):
         return Response(status=404)
-    return _json({**eventpage.live_data(key), "code": _code()})   # cheap: full stats cached and rebuilt in the background,
-                                                                   # live numbers from memory; code: open pages reload after a deploy
+    hit = _EVD.get(key)
+    if not hit or time.time() - hit[0] >= 1.5:
+        lk = _EVDL.setdefault(key, threading.Lock())
+        if lk.acquire(blocking=not hit):         # someone is making it: the copy from a moment ago is fine
+            try:
+                hit = _EVD.get(key)
+                if not hit or time.time() - hit[0] >= 1.5:
+                    hit = (time.time(), json.dumps({**eventpage.live_data(key), "code": _code()}, separators=(",", ":")))
+                    _EVD[key] = hit
+            finally:
+                lk.release()
+        else:
+            hit = _EVD.get(key) or hit
+    return Response(hit[1], mimetype="application/json")
 
 
 @app.route("/e/<key>/now")
