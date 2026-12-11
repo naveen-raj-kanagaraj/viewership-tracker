@@ -20,5 +20,7 @@ for v in got:
 kinds = {v: events.kind_of(ev, got[v]) for v in got}
 assert kinds == {"kick:skyesports": "official", "kick:jasleenplayz": "watch party", "vidwp": "watch party"}, kinds
 listed = {"vid": "kick:soulaman", "channel": "soulaman", "channel_id": "kick:soulaman", "title": "GTA marathon", "viewers": 170}
-assert events.relevant(ev, listed) and events.kind_of(ev, listed) == "watch party"
+assert not events.relevant(ev, listed)          # 11 Dec (owner): a listed channel counts only while its title names CEGC
+assert events.relevant(ev, dict(listed, title="CEGC Grand Finals watch party")) and \
+    events.kind_of(ev, dict(listed, title="CEGC Grand Finals watch party")) == "watch party"
 print("CEGC WATCH PARTIES OK")

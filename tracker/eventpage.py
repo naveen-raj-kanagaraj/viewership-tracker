@@ -107,7 +107,8 @@ def data(key: str = None) -> dict:
         return {"name": "No event", "ticks": 0, "now": time.time()}
     with _cache_lock:
         hit = _cache.get(ev["key"])
-        ttl = 6 if hit and hit[1].get("official_live") else (STILL_TTL if hit and hit[1].get("_still") else 30)
+        on_air = bool(events._LIVE.get(ev["key"]))   # streams live now: never the 30-minute copy (11 Dec, finals day)
+        ttl = 6 if hit and (hit[1].get("official_live") or on_air) else (STILL_TTL if hit and hit[1].get("_still") else 30)
         if hit and time.time() - hit[0] < ttl:   # live numbers come from memory (_overlay); an event with no new readings
                                                  # since the last build is rebuilt every 30 minutes, not every 30 s
             return _settled({**hit[1], "now": time.time()}, ev["key"])
