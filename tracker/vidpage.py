@@ -44,6 +44,39 @@ def _memo(key, ttl, fn):
     return v
 
 
+_SWR = {}
+_SWL = {}
+
+
+def _swr(key, ttl, fn):
+    """Stale-while-revalidate, one build at a time per key: an expired copy is served while one thread rebuilds it."""
+    hit = _SWR.get(key)
+    if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    lk = _SWL.setdefault(key, threading.Lock())
+    if hit:
+        if lk.acquire(blocking=False):
+            def bg():
+                try:
+                    _SWR[key] = (time.time(), fn())
+                except Exception as e:
+                    print(f"Charts rebuild {key}: {str(e)[:120]}")
+                finally:
+                    lk.release()
+            threading.Thread(target=bg, daemon=True).start()
+        return hit[1]
+    with lk:
+        hit = _SWR.get(key)
+        if hit and time.time() - hit[0] < ttl:
+            return hit[1]
+        v = fn()
+        _SWR[key] = (time.time(), v)
+        if len(_SWR) > 400:
+            for k in sorted(_SWR, key=lambda k: _SWR[k][0])[:100]:
+                _SWR.pop(k, None)
+        return v
+
+
 def _db():
     from tracker import ytextra
     return ytextra._db()
@@ -130,6 +163,7 @@ def run():
             if time.time() - last_prune > 86400:
                 prune_once()
                 last_prune = time.time()
+            warm_once()
             freeze_once()
         except Exception as e:
             print(f"Video pages: {str(e)[:150]}")
@@ -273,6 +307,7 @@ def charts(day: str, region: str = "in", plat: str = "all", n: int = 50) -> dict
     if frozen:
         return {**frozen, "frozen": True}
     d0 = _day_start(day)
+    t0_, tm = time.time(), {}
     pf = {"all": "", "youtube": "yt:%", "twitch": "twitch:%", "kick": "kick:%"}[plat]
     with store.reading():
         c = _db()
@@ -284,6 +319,7 @@ def charts(day: str, region: str = "in", plat: str = "all", n: int = 50) -> dict
         cols = ["vid", "sid", "ts", "title", "views", "likes", "comments", "secs", "live", "short", "url", "game", "name", "logo", "platform", "india"]
         vids = [dict(zip(cols, x)) for x in c.execute(q.format(w=w), (d0, d0 + 86399, 0, *([pf] if pf else []), n))]
         shorts = [dict(zip(cols, x)) for x in c.execute(q.format(w=w), (d0, d0 + 86399, 1, *([pf] if pf else []), n))]
+    tm["videos"] = round(time.time() - t0_, 2)
     ctry = "IN" if region == "in" else ""
     peaks, hours = [], []
     try:
@@ -292,34 +328,26 @@ def charts(day: str, region: str = "in", plat: str = "all", n: int = 50) -> dict
         hours = [{k: x.get(k) for k in keep} for x in ranks.top_range(plat, "live", ctry, "", day, day, limit=n)["rows"]]
     except Exception as e:
         print(f"Charts live: {str(e)[:120]}")
+    tm["live"] = round(time.time() - t0_, 2)
     growth, subs = [], []
     if plat in ("all", "youtube"):
         growth, subs = _gains(day, region, n)
+    tm["gains"] = round(time.time() - t0_, 2)
     return {"day": day, "region": region, "platform": plat, "updated": int(time.time()), "videos": vids, "shorts": shorts,
-            "peaks": peaks, "hours": hours, "growth": growth, "subs": subs}
+            "peaks": peaks, "hours": hours, "growth": growth, "subs": subs, "timing": tm}
+
+
+def charts_cached(day: str, region: str, plat: str) -> dict:
+    today = datetime.now(events.REPORT_TZ).strftime("%Y-%m-%d")
+    return _swr(f"c:{day}:{region}:{plat}", 600 if day == today else 6 * 3600, lambda: charts(day, region, plat))
 
 
 def _gains(day: str, region: str, n: int):
     """YouTube channels by views and subscribers gained on `day` (the snapshot that day against the one before it, a
     frozen counter's catch-up spread over the frozen days)."""
     from tracker import ytextra
-    d = datetime.strptime(day, "%Y-%m-%d").date()
-    with store.reading():
-        rows = _db().execute("SELECT sid, day, subs, views FROM sc_chstats WHERE day BETWEEN ? AND ? AND sid LIKE 'yt:%' ORDER BY sid, day",
-                             ((d - timedelta(days=12)).strftime("%Y-%m-%d"), day)).fetchall()
-    by = {}
-    for r in rows:
-        by.setdefault(r[0], []).append(r)
-    g = {}
-    for sid, L in by.items():
-        if len(L) < 2 or L[-1][1] != day:
-            continue
-        a, b = ytextra.frozen_start(L, 1, 3), L[-1]
-        gap = max(1, (datetime.strptime(b[1], "%Y-%m-%d") - datetime.strptime(a[1], "%Y-%m-%d")).days)
-        v = (b[3] - a[3]) / gap if a[3] is not None and b[3] is not None and 0 <= b[3] - a[3] <= .25 * max(b[3], 1) else None
-        p = L[-2]
-        s_ = (b[2] - p[2]) if p[2] is not None and b[2] is not None and abs(b[2] - p[2]) <= .25 * max(b[2], 1000) else None
-        g[sid] = (round(v) if v is not None else None, s_, gap if v is not None and gap > 1 else None, b[2])
+    today = datetime.now(events.REPORT_TZ).strftime("%Y-%m-%d")
+    g = _swr("gains:" + day, 900 if day >= today else 6 * 3600, lambda: _gains_all(day))
     topv = sorted((s for s in g if g[s][0]), key=lambda s: -g[s][0])[:n * 4]
     tops = sorted((s for s in g if g[s][1] and g[s][1] > 0), key=lambda s: -g[s][1])[:n * 4]
     info = ytextra._chan_rows(list(dict.fromkeys(topv + tops)))
@@ -338,9 +366,33 @@ def _gains(day: str, region: str, n: int):
     return mk(topv), mk(tops)
 
 
+def _gains_all(day: str) -> dict:
+    """{sid: (views per day, subs gained, frozen days or None, subs)} for every YouTube channel read on `day`."""
+    from tracker import ytextra
+    d = datetime.strptime(day, "%Y-%m-%d").date()
+    with store.reading():
+        rows = _db().execute("SELECT sid, day, subs, views FROM sc_chstats WHERE day BETWEEN ? AND ? AND sid LIKE 'yt:%' ORDER BY sid, day",
+                             ((d - timedelta(days=6)).strftime("%Y-%m-%d"), day)).fetchall()
+    by = {}
+    for r in rows:
+        by.setdefault(r[0], []).append(r)
+    g = {}
+    for sid, L in by.items():
+        if len(L) < 2 or L[-1][1] != day:
+            continue
+        a, b = ytextra.frozen_start(L, 1, 3), L[-1]
+        gap = max(1, (datetime.strptime(b[1], "%Y-%m-%d") - datetime.strptime(a[1], "%Y-%m-%d")).days)
+        v = (b[3] - a[3]) / gap if a[3] is not None and b[3] is not None and 0 <= b[3] - a[3] <= .25 * max(b[3], 1) else None
+        p = L[-2]
+        s_ = (b[2] - p[2]) if p[2] is not None and b[2] is not None and abs(b[2] - p[2]) <= .25 * max(b[2], 1000) else None
+        g[sid] = (round(v) if v is not None else None, s_, gap if v is not None and gap > 1 else None, b[2])
+    return g
+
+
 def freeze_once():
     """Days that ended 2+ days ago (IST) get their charts stored for good: the last 7 such days, once each."""
     today = datetime.now(events.REPORT_TZ).date()
+    budget = [4]                                 # a few per run (every 10 min): never a burst of builds
     for k in range(2, 9):
         day = (today - timedelta(days=k)).strftime("%Y-%m-%d")
         for region in ("in", "global"):
@@ -348,10 +400,22 @@ def freeze_once():
                 key = f"charts1:{day}:{region}:{plat}"
                 if store.kv_get(key):
                     continue
+                if budget[0] <= 0:
+                    return
+                budget[0] -= 1
                 d = charts(day, region, plat)
                 if d.get("videos") or d.get("peaks") or d.get("growth"):
                     store.kv_set(key, {**d, "frozen_at": int(time.time())})
-                time.sleep(1)
+                time.sleep(5)
+
+
+def warm_once():
+    """Today's charts ready before anyone asks (India and worldwide, every platform tab)."""
+    today = datetime.now(events.REPORT_TZ).strftime("%Y-%m-%d")
+    for region in ("in", "global"):
+        for plat in ("all", "youtube", "twitch", "kick"):
+            charts_cached(today, region, plat)
+            time.sleep(2)
 
 
 # ---------- pages ----------
@@ -549,9 +613,9 @@ def video_html(vid: str, region: str) -> tuple:
 
 def charts_html(day: str, region: str, plat: str) -> str:
     today = datetime.now(events.REPORT_TZ).strftime("%Y-%m-%d")
-    d = charts(day, region, plat)
-    rp = "" if day == today else "/" + day
+    hit = _SWR.get(f"c:{day}:{region}:{plat}")
+    d = hit[1] if hit else None                 # ready data inline; else the page loads it (never waits on a build)
     return _page(region, f"Daily charts {day} {'India' if region == 'in' else 'worldwide'} | {eventpage.BRAND}",
                  "Most viewed videos, biggest live peaks, hours watched, and fastest-growing YouTube channels, every day, on YouTube, Twitch and Kick.",
-                 _CHARTS, "/charts" + rp, charts_on=True) \
+                 _CHARTS, "/charts" + ("" if day == today else "/" + day), charts_on=True) \
         .replace("__DAYJ__", json.dumps(day)).replace("__TODAYJ__", json.dumps(today)).replace("__DATA__", _safe_json(d))

@@ -1609,8 +1609,7 @@ def charts_page(day=None):
     if not d:
         return redirect(("/india" if region == "in" else "/global") + "/charts", 302)
     plat = request.args.get("p", "all") if request.args.get("p") in ("all", "youtube", "twitch", "kick") else "all"
-    page = vidpage._memo(f"charts:{region}:{d}:{plat}", 600, lambda: vidpage.charts_html(d, region, plat))
-    return _vid_resp(page, 600)
+    return _vid_resp(vidpage.charts_html(d, region, plat), 120)
 
 
 @app.route("/api/charts")
@@ -1621,7 +1620,7 @@ def charts_api():
     if not d:
         return Response('{"error":"day is YYYY-MM-DD"}', status=400, mimetype="application/json")
     plat = request.args.get("p", "all") if request.args.get("p") in ("all", "youtube", "twitch", "kick") else "all"
-    data = vidpage._memo(f"capi:{region}:{d}:{plat}", 600, lambda: vidpage.charts(d, region, plat))
+    data = vidpage.charts_cached(d, region, plat)
     return _vid_resp(json.dumps(data, separators=(",", ":"), default=str), 600, mt="application/json")
 
 

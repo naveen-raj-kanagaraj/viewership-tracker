@@ -2217,7 +2217,7 @@ def _latest_gains(day_back: int = 1) -> dict:
     out = {}
     with store.reading():
         rows = _db().execute("SELECT sid, day, subs, views FROM sc_chstats WHERE day >= ? ORDER BY sid, day",
-                             ((datetime.now(events.REPORT_TZ).date() - timedelta(days=12)).strftime("%Y-%m-%d"),)).fetchall()
+                             ((datetime.now(events.REPORT_TZ).date() - timedelta(days=7)).strftime("%Y-%m-%d"),)).fetchall()
     by = {}
     for r in rows:
         by.setdefault(r[0], []).append(r)
