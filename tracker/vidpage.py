@@ -326,6 +326,9 @@ def charts(day: str, region: str = "in", plat: str = "all", n: int = 50) -> dict
         keep = ("sid", "platform", "name", "logo", "game", "category", "country", "peak_range", "avg_range", "live_range")
         peaks = [{k: x.get(k) for k in keep} for x in ranks.top_range(plat, "peak", ctry, "", day, day, limit=n)["rows"]]
         hours = [{k: x.get(k) for k in keep} for x in ranks.top_range(plat, "live", ctry, "", day, day, limit=n)["rows"]]
+        if not peaks and hours:                  # the day still going: its peaks only count once the rankings refresh
+            hrs = [{k: x.get(k) for k in keep} for x in ranks.top_range(plat, "live", ctry, "", day, day, limit=n * 4)["rows"]]
+            peaks = sorted((x for x in hrs if x.get("peak_range")), key=lambda x: -x["peak_range"])[:n]
     except Exception as e:
         print(f"Charts live: {str(e)[:120]}")
     tm["live"] = round(time.time() - t0_, 2)
