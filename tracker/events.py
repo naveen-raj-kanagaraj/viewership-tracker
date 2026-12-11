@@ -2442,6 +2442,9 @@ def poll(ev: dict, now: int = None) -> dict:
     pr = PRESETS.get(ev["key"], {})
     official_now = set()
     ocs = pr.get("official_channels", [])
+    if len(ocs) > 11:                            # 11 Dec: the first 11 every poll, the rest a third at a time (each page
+        n = (_PHASE.get(ev["key"]) or {}).get("n", 0)   # read costs CPU; 27 every minute slowed the whole site)
+        ocs = ocs[:11] + [c for i, c in enumerate(ocs[11:]) if i % 3 == n % 3]
     with ThreadPoolExecutor(max_workers=min(6, max(1, len(ocs)))) as pool:   # PMGC has 11 language channels
         for res in pool.map(lambda oc: _safe(channel_live_all, oc), ocs):
             for s in res or []:
