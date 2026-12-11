@@ -409,6 +409,54 @@ def previous_winners() -> str:
     return f'<div class="grid" style="gap:16px">{out}</div>'
 
 
+def referrals_card(g, gk: str, kf: str) -> str:
+    """Top referrers with their friends: counts / why not / same network flag, confirm or reject (tracker/season.py)."""
+    from tracker import season
+    refs = season.referrals(g.GAME)
+    if not refs:
+        return '<p class="mut">No one has joined through a player\'s link yet. Links look like /predict/pmgc?r=handle.</p>'
+    order = sorted(refs.items(), key=lambda kv: -sum(1 for x in kv[1] if x["ok"]))
+    btn = lambda act, uid, label: (f'<form method="post" action="/admin/{gk}/act" style="display:inline">{kf}<input type="hidden" name="action" value="{act}">'
+                                   f'<input type="hidden" name="uid" value="{uid}"><button class="btn">{label}</button></form>')
+    out = ""
+    for ref, rows in order[:40]:
+        ok = sum(1 for x in rows if x["ok"] and x["status"] != "rejected")
+        conf = sum(1 for x in rows if x["ok"] and x["status"] == "confirmed")
+        fl = sum(1 for x in rows if x["flag"])
+        tr = "".join(
+            f'<tr><td><b>@{E(x["handle"])}</b><div class="mut">{E(x["name"])} · {E(x["email"] or "")}</div></td>'
+            f'<td>{"<span style=color:var(--lime)>counts</span>" if x["ok"] else E(x["why"])}{" · <b style=color:#ffb347>same network</b>" if x["flag"] else ""}</td>'
+            f'<td>{E(x["status"])}</td><td>{btn("ref_confirm", x["uid"], "Confirm")} {btn("ref_reject", x["uid"], "Reject")}</td></tr>' for x in rows)
+        out += (f'<details style="margin:8px 0"><summary><b>@{E(ref)}</b> · {len(rows)} joined · {ok} count · {conf} confirmed'
+                f'{f" · {fl} flagged" if fl else ""} · {min(conf, season.REF_CAP) * season.REF_PTS} pts</summary>'
+                f'<form method="post" action="/admin/{gk}/act" style="margin:6px 0">{kf}<input type="hidden" name="action" value="ref_all">'
+                f'<input type="hidden" name="ref" value="{E(ref)}"><button class="btn l">Confirm all valid, unflagged</button></form>'
+                f'<div class="ov"><table><tr><th>Friend</th><th>Check</th><th>Status</th><th></th></tr>{tr}</table></div></details>')
+    return out
+
+
+def season_page(me: dict = None, key: str = "") -> str:
+    """The full season table, handles not merged (claimed by 2+ Google accounts), and event top scores."""
+    from tracker import season
+    t = season.table()
+    kq = ("?key=" + E(key)) if key else ""
+    names = t["names"]
+    evs = lambda r: " · ".join(f"{names[k]} {v:,}" for k, v in r["events"].items())
+    rows = "".join(f'<tr><td class="n">{r["rank"]}</td><td><b>@{E(r["handle"])}</b><div class="mut">'
+                   f'{E(evs(r))}</div></td>'
+                   f'<td class="n">{r["played"]}</td><td class="n">{r["ref"]}</td><td class="n"><b>{r["pts"]:,}</b></td><td class="mut">{E(", ".join(r["badges"]))}</td></tr>'
+                   for r in t["rows"])
+    conf = ", ".join("@" + E(h) for h in t["conflicts"]) or "none"
+    tops = " · ".join(f'{E(t["names"][k])}: {v:,}' for k, v in t["tops"].items())
+    body = (f'<h1>Predict &amp; Win season</h1><p class="sub">{t["n"]:,} players · event top scores (each = 1,000): {tops} · '
+            f'<a href="/predict/season" target="_blank">Public page</a> · <a href="/admin/pmgc{kq}">PMGC admin</a></p>'
+            f'<div class="card"><h2>Handles not merged</h2><p class="mut">Played PMGC from 2+ Google accounts, so their BMSD / BMIC history '
+            f'is left out until you decide: {conf}</p></div>'
+            f'<div class="card"><div class="ov"><table><tr><th class="n">#</th><th>Player</th><th class="n">Events</th><th class="n">Referral</th>'
+            f'<th class="n">Points</th><th>Badges</th></tr>{rows}</table></div></div>')
+    return page("pmgc", "Season", body, me, key)
+
+
 def pmgc_page(me: dict = None, key: str = "", q: str = "", msg: str = "", gk: str = "pmgc") -> str:
     """PMGC 2026 Predict & Win admin: /admin/pmgc = Grand Finals (tracker/pmgcf.py), /admin/pmgc-gauntlet = Gauntlet.
     Entries, results (form built from the game's questions), lock time, leaderboard switch, logos, previous winners."""
@@ -479,6 +527,7 @@ def pmgc_page(me: dict = None, key: str = "", q: str = "", msg: str = "", gk: st
             f'<div class="card"><h2>Entries <form method="get" style="display:flex;gap:8px">{kf}<input type="search" name="q" value="{E(q)}" placeholder="Search"></form></h2>'
             f'<div class="ov"><table><tr><th class="n">#</th><th>Player</th><th class="hide">Top 3</th><th class="n">Points</th><th class="n hide">Saved</th><th></th></tr>'
             f'{rows or "<tr><td colspan=6 class=mut>No entries yet.</td></tr>"}</table></div></div>'
+            + (f'<div class="card"><h2>Referrals <a href="/admin/season{kq}">Season table</a></h2>{referrals_card(g, gk, kf)}</div>' if gk == "pmgc" else "") +
             f'<div class="card"><h2>Previous winners</h2>{previous_winners()}</div>'
             f'<div class="card"><h2>Team logos</h2>{logo_form}</div>')
     css = ("<style>.ql{padding:10px 0;border-bottom:1px solid var(--line)}.cbs{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}.cb{font-size:13px}"

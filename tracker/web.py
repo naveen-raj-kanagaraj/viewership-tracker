@@ -88,7 +88,7 @@ def _predict_closed():
         r = _memo("/predict-bmsd", 3600, lambda: crowdpage.build_html(snap), "text/html")
         r.headers["Cache-Control"] = "public, max-age=600, s-maxage=600"
         return r
-    if request.path.startswith("/predict/pmgc"):         # PMGC 2026 Gauntlet game: its own switch (tracker/pmgc.py)
+    if request.path.startswith(("/predict/pmgc", "/predict/season")):   # PMGC games and the season: their own switch
         return None
     if request.path.startswith("/predict") and not eventpage.predict_open():
         if os.getenv("PREDICT_SPLIT", "1") == "1" and request.method == "GET":
@@ -2075,6 +2075,15 @@ def admin_pmgc(gk):
                                 mimetype="text/html"))
 
 
+@app.route("/admin/season")
+def admin_season():
+    if not _owner():
+        return Response("Not found", status=404, mimetype="text/plain")
+    from tracker import adminpage
+    return _admin_page(Response(adminpage.season_page(_auth.user() if _auth.ENABLED else None,
+                                                      "" if _auth.is_admin() else request.args.get("key", "")), mimetype="text/html"))
+
+
 @app.route("/admin/<any(pmgc, 'pmgc-gauntlet'):gk>.csv")
 def admin_pmgc_csv(gk):
     if not _owner():
@@ -2111,6 +2120,14 @@ def admin_pmgc_act(gk):
             msg = "Fetching logos in the background. Refresh in a minute or two."
         elif a in ("hide", "unhide", "delete"):
             g.entry_action(int(f.get("uid", "0")), a)
+        elif a in ("ref_confirm", "ref_reject", "ref_pending"):
+            from tracker import season
+            season.set_ref(g.GAME, int(f.get("uid", "0")), a[4:].replace("confirm", "confirmed").replace("reject", "rejected"))
+            msg = "Referral updated."
+        elif a == "ref_all":
+            from tracker import season
+            season.confirm_valid(g.GAME, f.get("ref", ""))
+            msg = f"Confirmed every valid, unflagged friend of @{f.get('ref', '')}."
         else:
             msg = "Unknown action."
     except (g.GameError, ValueError) as e:
@@ -2485,9 +2502,36 @@ def pmgc_submit(gk):
     picks = j.get("picks") if isinstance(j.get("picks"), dict) else {}
     picks = {str(k)[:4]: ([str(x)[:60] for x in v][:8] if isinstance(v, list) else str(v)[:60]) for k, v in list(picks.items())[:12]}
     try:
-        return _json(g.submit(u, str(j.get("handle", ""))[:80], str(j.get("name", ""))[:64], picks))
+        return _json(g.submit(u, str(j.get("handle", ""))[:80], str(j.get("name", ""))[:64], picks,
+                              ip=request.headers.get("CF-Connecting-IP") or request.remote_addr or "", ref=str(j.get("ref", ""))[:40]))
     except g.GameError as e:
         return Response(json.dumps({"error": str(e)}), status=e.code, mimetype="application/json")
+
+
+@app.route("/predict/season")
+@app.route("/predict/season/")
+def season_page():
+    """Predict & Win season table (tracker/season.py, tracker/seasonpage.py)."""
+    from tracker import seasonpage
+    return _memo("/predict/season", 300, seasonpage.build_html, "text/html")
+
+
+@app.route("/predict/season/api/state")
+def season_state():
+    from tracker import season, pmgc, pmgcf
+    u = _auth.user() if _auth.ENABLED else None
+    h = ""
+    if u:
+        e = pmgcf.G.entry(u["id"]) or pmgc.entry(u["id"])
+        h = (e or {}).get("handle") or ""
+    if not season._cache.get("t"):
+        season.rank_nowait("")
+        out = {"building": True}
+    else:
+        out = {**season.public(h), "signed": bool(u)}
+    r = Response(json.dumps(out), mimetype="application/json")
+    r.headers["Cache-Control"] = "no-store"
+    return r
 
 
 @app.route("/pmgc/flag/<cc>.svg")
