@@ -109,6 +109,9 @@ def data(key: str = None) -> dict:
         hit = _cache.get(ev["key"])
         on_air = bool(events._LIVE.get(ev["key"]))   # streams live now: never the 30-minute copy (11 Dec, finals day)
         ttl = 6 if hit and (hit[1].get("official_live") or on_air) else (STILL_TTL if hit and hit[1].get("_still") else 30)
+        ttl = max(ttl, 3 * _BUILD_S.get(ev["key"], 0))   # 11 Dec: PMGC's full stats (10 days of readings) take long to
+                                                         # build; rebuilding them back to back kept the server busy and
+                                                         # the live numbers slow. Live numbers come from memory anyway.
         if hit and time.time() - hit[0] < ttl:   # live numbers come from memory (_overlay); an event with no new readings
                                                  # since the last build is rebuilt every 30 minutes, not every 30 s
             return _settled({**hit[1], "now": time.time()}, ev["key"])
@@ -247,7 +250,18 @@ def _refresh(key):
         _REFRESHING.discard(key)
 
 
+_BUILD_S = {}
+
+
 def _build(ev: dict) -> dict:
+    t0 = time.time()
+    try:
+        return _build_inner(ev)
+    finally:
+        _BUILD_S[ev["key"]] = time.time() - t0
+
+
+def _build_inner(ev: dict) -> dict:
     st = events.stats(ev["key"])
     out = {"key": ev["key"], "name": ev["name"], "ticks": st.get("ticks", 0), "now": time.time(), "every": events.FAST_SEC,
            "next_start": events.next_start(ev["key"]),
