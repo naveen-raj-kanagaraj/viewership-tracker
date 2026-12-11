@@ -235,7 +235,14 @@ PRESETS = {
                               "vaadhiyaar", "neyoo_gaming", "neyoo-gaming", "sharkshe", "shreemanlegend", "tagkiolmao",
                               "therawknee", "pardhan", "kushalmahajan", "mizo", "jabakumargaming", "vinogaminglive",
                               "mrspikeyt"]},
-        "any_title": True,                      # the listed channels count whatever their stream title says
+        # 11 Dec (owner, finals): only streams showing CEGC. The listed channels no longer count whatever their title
+        # says (Bigg Boss, Valorant, GTA VI, MLBB and PMGC watch parties were on the CEGC page); a stream counts when its
+        # title names CEGC and nothing in it says it is something else (wp_check), official included.
+        "title_required": True,
+        "match_only": True,                     # only these words: "watch party" / "sky esports" alone matched any stream
+        "verify": True,
+        "chat_check": False,                    # the chat reader knows PMGC words only
+        "official_title": True,                 # Sky Esports runs other shows: only CEGC titles count
         # Owner, 17 Nov 2026: official = Sky Esports' channels only; every other stream carrying CEGC is a watch party,
         # listed or not, on Kick or YouTube. Unlisted ones are found in the site's live scan by their title.
         "all_watch": True,
@@ -243,7 +250,7 @@ PRESETS = {
         "allowed": [],
         "ended": False,
         "next_start": "2026-11-03 13:30",       # IST; countdown until the broadcast goes live
-        "match": ["cegc", "c e g c", "sky esports", "skyesports", "watch party", "watchparty", "watch along", "watchalong"],
+        "match": ["cegc", "c e g c", "cecg", "chennai esports global championship"],
         "queries": [],                          # no YouTube search (a Portuguese channel is also called CEGC)
         "official": ["sky esports"],
     },
@@ -307,6 +314,7 @@ PRESETS = {
                                 "pubgmobile.esports.id", "pubgmobile.vng", "pubgmobile.esports.my", "pubgmobile_br"]},
         "official_title": True,                 # official channels count only streams whose title names the event
         "verify": True,                         # a PMGC title is not enough: wp_check (gameplay, scrims, other games out)
+        "title_required": True,                 # 11 Dec: every stream, official too, must name the event in its title
         # worldwide: the same search from each region's YouTube, in its own words (nobar = watch party in Indonesian,
         # izle = watch in Turkish, ao vivo = live in Portuguese ...). All of them every poll in the first hour on air,
         # then four at a time in turn (each one about every 5 minutes)
@@ -474,6 +482,14 @@ def _schema(c):
             c.execute("DELETE FROM ev_streams WHERE event='cegc' AND vid NOT LIKE 'kick:%'")
             c.commit()
             store.kv_set("ev_cegc_clean_v1", 1)
+        if not store.kv_get("ev_cegc_clean_v2"):    # 11 Dec: 'Centro de Estudos Globais e China - CEGC' (Portuguese,
+            for t in ("ev_samples", "ev_fine", "ev_streams"):   # geopolitics) was on CEGC as official since 21 Nov
+                try:
+                    c.execute(f"DELETE FROM {t} WHERE event='cegc' AND vid='6_mE_gw-Oao'")
+                except Exception:
+                    pass
+            c.commit()
+            store.kv_set("ev_cegc_clean_v2", 1)
         if not store.kv_get("ev_pmgc_clean_v1"):    # 26 Nov 06:53 IST: PUBG MOBILE Brasil's 'Power Camp' (another
             t0 = int(datetime(2026, 11, 26, 12, 0, tzinfo=REPORT_TZ).timestamp())   # show) was counted as PMGC
             for t in ("ev_samples", "ev_fine", "ev_anomalies", "ev_ticks"):
@@ -730,6 +746,21 @@ def _tour_named(ev: dict, s: dict) -> bool:
         return False
 
 
+def _terms(ev: dict) -> set:
+    """The words that put a title on this event: the preset's own list when it says match_only (the event's stored
+    list may still hold old, too-wide words), else the event's list plus the preset's."""
+    pr = PRESETS.get(ev.get("key", ""), {})
+    pm = {m.lower() for m in pr.get("match", [])}
+    return pm if pr.get("match_only") else set(ev.get("match") or []) | pm
+
+
+def _names_event(ev: dict, s: dict) -> bool:
+    pr = PRESETS.get(ev.get("key", ""), {})
+    ti = (s.get("title") or "").lower()
+    return any(m in ti for m in _terms(ev)) or bool(pr.get("title_rx") and re.search(pr["title_rx"], ti, re.I)) \
+        or _tour_named(ev, s)
+
+
 def relevant(ev: dict, s: dict) -> bool:
     pr = PRESETS.get(ev.get("key", ""), {})
     if pr.get("kick_only") and not str(s.get("vid", "")).startswith("kick:"):
@@ -754,13 +785,16 @@ def relevant(ev: dict, s: dict) -> bool:
                                                                set(ev["match"]) | {m.lower() for m in pr.get("match", [])}) \
             and not _tour_named(ev, s):
         return False                             # a TikTok account (official too) counts only while its title names the event
-    if platforms.official(ev, preset(ev.get("key")), s["vid"]) or \
+    if pr.get("title_required"):              # 11 Dec: a listed or official channel showing something else is not the event
+        if platforms.official(ev, preset(ev.get("key")), s["vid"]):
+            return _names_event(ev, s) or not pr.get("official_title")
+    elif platforms.official(ev, preset(ev.get("key")), s["vid"]) or \
             (platforms.is_other(s["vid"]) and opt(ev, "any_title")):
         return True
     if not_live_coverage(ev, s.get("title", "")):
         return False                             # a replay, highlights, or last year's edition re-streamed
-    text = f"{s.get('title', '')} {s.get('channel', '')}".lower()
-    terms = set(ev["match"]) | {m.lower() for m in PRESETS.get(ev.get("key", ""), {}).get("match", [])}   # preset edits apply to existing events
+    text = (s.get('title') or '').lower() if pr.get("title_required") else f"{s.get('title', '')} {s.get('channel', '')}".lower()
+    terms = _terms(ev)                           # preset edits apply to existing events
     if any(m in text for m in terms) or (pr.get("title_rx") and re.search(pr["title_rx"], s.get("title") or "", re.I)):
         if pr.get("verify") and not _official_s(ev, s):
             why = wp_check(ev, s) or chat_says_no(ev, s)
@@ -793,7 +827,8 @@ NOT_WP = re.compile(r"rank\s*push|\branked\b|gameplay|rush\s*game\s*play|\brushi
                     r"\b1\s*v\s*[234]\b|road\s*to\s*(pmgc|conq|ace|crown|top\s*\d)|play(ing)?\s+with\s+(subs|subscribers|viewers|fans|you)|"
                     r"\bgrind|podcast|tier\s*list|\bpreview\b|practice|bootcamp|24\s*[x/]\s*7|non-?stop|lo-?fi|free\s*fire|"
                     r"\bff\s*(max|live)\b|valorant|minecraft|\bgta\b|cod\s*mobile|\bcodm\b|fortnite|roblox|clash\s*(of|royale)|"
-                    r"mobile\s*legends|\bmlbb\b|\bleaks?\b|\bclassic\b|shorts\s*live|#shorts", re.I)
+                    r"mobile\s*legends|\bmlbb\b|\bleaks?\b|\bclassic\b|shorts\s*live|#shorts|"
+                    r"\bupdates?\b|\birl\b|\bvenue\b|\bvlog\b|\bqualified\s+for\b", re.I)
 GAME_OK = re.compile(r"pubg|battlegrounds", re.I)
 # another game or show named next to the event: not a watch party even when the title also says "watch party"
 # (owner, 28 Nov: "most streams are not doing watch party"; e.g. "PMGC AND BIGBOSS WATCHPARTY", "PMGC watch Party | LAST OF US")
@@ -821,7 +856,7 @@ def wp_check(ev: dict, s: dict) -> str:
         return f'the title also names "{m.group(0).strip()}"'
     if WP_SAYS.search(ti):
         return ""
-    terms = set(ev.get("match") or []) | {m.lower() for m in pr.get("match", [])}
+    terms = _terms(ev)
     bare = re.sub(r"#\S+", " ", ti).lower()
     if not any(m in bare for m in terms):
         return "the title names it only in hashtags or the channel name"
@@ -956,7 +991,7 @@ def chat_due(now: float = None) -> list:
     for key, live in list(_LIVE.items()):
         pr = PRESETS.get(key, {})
         ev = evs.get(key)
-        if not pr.get("verify") or not ev:
+        if not pr.get("verify") or pr.get("chat_check") is False or not ev:
             continue
         for vid, s in list(live.items()):
             if platforms.is_other(vid) or s.get("kind") == "official" or _official_s(ev, s) \
