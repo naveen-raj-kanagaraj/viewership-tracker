@@ -132,6 +132,8 @@ def cmd_run(args) -> int:
         threading.Thread(target=scene.run_forever, daemon=True).start()
         from tracker import ytextra
         ytextra.start()                    # Super Chats on the biggest YouTube streams + daily channel stats
+        from tracker import vidpage
+        vidpage.start()                    # video pages: stream lines saved, old checks pruned, daily charts frozen
         from tracker import liquipedia
         liquipedia.start()                 # which esports tournaments are on (Liquipedia), every 6 h
         from tracker import china

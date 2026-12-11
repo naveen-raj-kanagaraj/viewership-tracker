@@ -54,6 +54,10 @@ CREATE TABLE IF NOT EXISTS yt_videos (vid TEXT PRIMARY KEY, sid TEXT, ts INTEGER
     comments INTEGER, secs INTEGER, live INTEGER, approx INTEGER, updated INTEGER);
 CREATE INDEX IF NOT EXISTS yt_videos_sid ON yt_videos(sid, ts);
 CREATE TABLE IF NOT EXISTS sc_intra (sid TEXT, ts INTEGER, subs INTEGER, views INTEGER, PRIMARY KEY (sid, ts));
+CREATE TABLE IF NOT EXISTS yt_vhist (vid TEXT, ts INTEGER, views INTEGER, likes INTEGER, comments INTEGER,
+    PRIMARY KEY (vid, ts)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS yt_vcurve (vid TEXT PRIMARY KEY, sid TEXT, pts TEXT);
+CREATE INDEX IF NOT EXISTS yt_videos_ts ON yt_videos(ts);
 """
 _ready = False
 
@@ -561,7 +565,7 @@ def run_rss():
     while True:
         try:
             rss_once(800)
-            video_stats_once(30)                  # likes, comments, length for those posts: ~1 API unit per 50
+            video_stats_once(max(30, events.YT_QUOTA // 4000))   # views, likes, comments: 1 API unit per 50 videos
         except Exception as e:
             print(f"Channel feeds: {str(e)[:150]}")
         time.sleep(300)
@@ -1866,6 +1870,8 @@ def video_stats_once(max_calls: int = 30) -> int:
                              secs=CASE WHEN ?>0 THEN ? ELSE secs END, live=?, ts=COALESCE(?, ts), cat=COALESCE(?, cat),
                              approx=0, updated=? WHERE vid=?""",
                           [(a, b, cm, d, d, lv, t, ct, u, vid) for a, b, cm, d, lv, t, ct, u, vid in rows])
+            c.executemany("INSERT OR IGNORE INTO yt_vhist VALUES (?,?,?,?,?)",     # each check kept: the video page's curve
+                          [(vid, u, a, b, cm) for a, b, cm, d, lv, t, ct, u, vid in rows if a is not None])
             gone = [x for x in part if x not in seen]          # deleted or private: stop asking
             c.executemany("UPDATE yt_videos SET comments=COALESCE(comments, 0), updated=? WHERE vid=?", [(now, x) for x in gone])
             c.commit()
