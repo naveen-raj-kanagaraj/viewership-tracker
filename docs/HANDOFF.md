@@ -50,6 +50,7 @@ Backups and moving: the database is copied every night to `backups/` (`tracker/b
 
 - Never print `.env` values, never ask the owner to paste keys into chat, never commit secrets. Repo stays public.
 - Predict & Win player data (Instagram handles, picks) never goes to GitHub: `exports/private/` is git-ignored.
+- Creatives (Instagram posts, stories, any image made for the owner): always strip all metadata before sending (owner, 11 Dec: no EXIF, XMP, ICC, PNG text chunks, C2PA; he doesn't want them flagged as AI-generated). Re-save pixels only, e.g. PIL `Image.new(mode, size)` + pixel copy, and check the file has no tEXt/iTXt/zTXt/eXIf/iCCP/caBX chunks.
 - Never write the live SQLite database from another machine or over a shared/mounted folder (it corrupted the `kv`
   index once; fixed with `REINDEX kv`). Give the owner `sqlite3` or `track.py` commands to run on the Mac instead.
 - Test before shipping: `python tests/test_plat.py` and `python tests/test_scene.py` (mocked platforms, temp database), then render pages in headless Chromium (desktop and
