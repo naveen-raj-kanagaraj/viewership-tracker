@@ -174,7 +174,7 @@ def now_total(key: str) -> dict:
     mt = events._MEMT.get(key) or []
     on = bool(mt) and time.time() - mt[-1][0] < 30
     d = (_cache.get(key) or (0, {}))[1]
-    return {"now": int(mt[-1][1]) if on else 0, "on": on, "peak": int(d.get("peak") or 0)}
+    return {"now": int(mt[-1][1]) if on else 0, "on": on, "peak": events.peak_floor(key, d.get("peak") or 0)}
 
 
 def _settled(d: dict, key: str) -> dict:
