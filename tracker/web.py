@@ -1550,6 +1550,81 @@ def api_moments():
                  _jdump(lambda: moments.recent(region, period, game, sid, sort=sort)), "application/json")
 
 
+def _vid_resp(body, ttl, status=200, mt="text/html"):
+    r = Response(body, status=status, mimetype=mt)
+    r.headers["Cache-Control"] = f"public, max-age=60, s-maxage={ttl}"
+    return r
+
+
+@app.route("/v/<vid>")
+def video_page_root(vid):
+    return redirect("/india/v/" + vid, 302)
+
+
+@app.route("/global/v/<vid>")
+@app.route("/india/v/<vid>")
+def video_page(vid):
+    """A page for every video: views over time, live viewers, where it ranks that day (owner, 12 Dec)."""
+    from tracker import vidpage
+    region = "in" if request.path.startswith("/india") else "global"
+    vid = vid[:90]
+    page, ok = vidpage._memo(f"vhtml:{region}:{vid}", 120, lambda: vidpage.video_html(vid, region))
+    return _vid_resp(page, 300 if ok else 60, 200 if ok else 404)
+
+
+@app.route("/api/v/<vid>")
+def video_api(vid):
+    from tracker import vidpage
+    d = vidpage._memo("vapi:" + vid[:90], 60, lambda: vidpage.video(vid[:90]))
+    return _vid_resp(json.dumps(d or {}, separators=(",", ":"), default=str), 60, 200 if d else 404, "application/json")
+
+
+def _chart_day(day):
+    from tracker import events as _ev
+    from datetime import datetime as _dt
+    today = _dt.now(_ev.REPORT_TZ).strftime("%Y-%m-%d")
+    if not day:
+        return today
+    try:
+        _dt.strptime(day, "%Y-%m-%d")
+    except ValueError:
+        return None
+    return day if "2026-10-01" <= day <= today else None
+
+
+@app.route("/charts")
+def charts_root():
+    return redirect("/india/charts", 302)
+
+
+@app.route("/global/charts")
+@app.route("/india/charts")
+@app.route("/global/charts/<day>")
+@app.route("/india/charts/<day>")
+def charts_page(day=None):
+    """Daily charts: most viewed posts, live peaks, hours watched, channel growth; every date keeps its page."""
+    from tracker import vidpage
+    region = "in" if request.path.startswith("/india") else "global"
+    d = _chart_day(day)
+    if not d:
+        return redirect(("/india" if region == "in" else "/global") + "/charts", 302)
+    plat = request.args.get("p", "all") if request.args.get("p") in ("all", "youtube", "twitch", "kick") else "all"
+    page = vidpage._memo(f"charts:{region}:{d}:{plat}", 600, lambda: vidpage.charts_html(d, region, plat))
+    return _vid_resp(page, 600)
+
+
+@app.route("/api/charts")
+def charts_api():
+    from tracker import vidpage
+    region = "in" if request.args.get("region") == "in" else "global"
+    d = _chart_day(request.args.get("day") or "")
+    if not d:
+        return Response('{"error":"day is YYYY-MM-DD"}', status=400, mimetype="application/json")
+    plat = request.args.get("p", "all") if request.args.get("p") in ("all", "youtube", "twitch", "kick") else "all"
+    data = vidpage._memo(f"capi:{region}:{d}:{plat}", 600, lambda: vidpage.charts(d, region, plat))
+    return _vid_resp(json.dumps(data, separators=(",", ":"), default=str), 600, mt="application/json")
+
+
 @app.route("/moments")
 @app.route("/global/moments")
 def moments_page():
