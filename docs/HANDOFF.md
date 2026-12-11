@@ -922,6 +922,7 @@ As of 26 Oct 2026:
   (static/eventlogos/BMIC26*.webp, preset "hero"). Team logos for all 16 BMIC teams in static/teamlogos. Predict page
   follows the system light/dark theme. Channel feeds (rss_once) now every 5 min in their own thread; channel_stats falls
   back to the free About pages when the API refuses (quota).
+- 12 Dec (121): owner: irregular card sizes on the hub pages, and 'Techno Gamerz +62.5M views' in YouTube today. (a) .hcs cards in a row stretch to the same height, 'See all' pinned to the bottom, names and stream titles capped at 2 lines on the hub cards. (b) ytextra.frozen_start: YouTube froze Techno Gamerz's channel view counter 7-11 Dec and added 62.5M on the 12th; the day's gain (home lists, rankings' _latest_gains, channel page gain_1d with spread_days) is now the jump over the frozen days (12.5M/day). tests/test_frozen_views.py.
 
 ## Ideas not built yet
 

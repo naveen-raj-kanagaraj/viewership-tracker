@@ -138,7 +138,7 @@ __PANEL_CSS__
 .ytt{display:inline-flex;border:1px solid var(--line);margin-left:auto}.ytt button{background:none;border:0;color:var(--muted);font:600 11px "Barlow Condensed",sans-serif;letter-spacing:.04em;padding:4px 8px;cursor:pointer}.ytt button.on{background:var(--lime);color:#0b0b12}
 .pbb{margin-left:5px;font-size:12px}.vv small.up{color:#3ddc84}.vv small.dn{color:var(--red)}
 .hopen{color:var(--lime);font:600 13px "Barlow Condensed",sans-serif;letter-spacing:.04em;text-decoration:none;align-self:center}
-.hcs{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;align-items:start}.hcs .list.open .hrows{max-height:420px;overflow-y:auto;overscroll-behavior:contain}.hcs .list{margin-top:12px}.hcs .lh{padding:11px 14px}.hcs .lh h2{font-size:16px;flex:1;min-width:0}.hcs .lh .r{margin-left:auto}
+.hcs{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;align-items:stretch}.hcs .list{height:100%}.hcs .hrows{flex:1}.hcs .row .ds,.hcs .row .nm{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.hcs .list.open .hrows{max-height:420px;overflow-y:auto;overscroll-behavior:contain}.hcs .list{margin-top:0}.hcs{margin-top:12px}.hcs .lh{padding:11px 14px}.hcs .lh h2{font-size:16px;flex:1;min-width:0}.hcs .lh .r{margin-left:auto}
 .hcs .lh .cap{width:100%;font-size:11.5px;color:var(--muted);margin-top:-4px}
 .row.v{grid-template-columns:22px 64px minmax(0,1fr) auto}.row.v .th{width:64px;height:36px;object-fit:cover;background:var(--card2);display:block}
 @media(max-width:640px){.hcs .lh .r{width:auto!important;margin-left:auto!important}.hcs{grid-template-columns:1fr}.hsel{margin-left:0;width:100%}.hsel select{flex:1;max-width:none}.qf{width:100%}.pulse .pbs{margin-left:0}}
