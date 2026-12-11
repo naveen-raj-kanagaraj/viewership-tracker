@@ -178,6 +178,11 @@ def now_total(key: str) -> dict:
 
 
 def _settled(d: dict, key: str) -> dict:
+    peak_fix(key, d)                          # copies kept from before a correction get it too
+    return _settled_live(d, key)
+
+
+def _settled_live(d: dict, key: str) -> dict:
     """A copy built while the broadcast was on, served after it ended because its rebuild is slow or keeps failing,
     never shows the broadcast as live (28 Nov: the FFWS page showed 12 streams 'live' with the same numbers for two
     hours after the final, while the rebuild was cut off every 2 minutes). Live means readings in the last 10 minutes,
