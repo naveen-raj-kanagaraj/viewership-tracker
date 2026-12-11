@@ -383,8 +383,19 @@ def tracker_page(tk: str, me: dict = None, key: str = "", msg: str = "") -> str:
     return page("trackers", ev.get("name") or tk, body, me, key)
 
 
+_PW = [0.0, ""]
+
+
 def previous_winners() -> str:
-    """Top 10 of every finished Predict & Win (owner, 11 Dec: 'show me the previous winners in the backend')."""
+    """Top 10 of every finished Predict & Win (owner, 11 Dec: 'show me the previous winners in the backend'). These
+    events are over, so it is worked out once an hour (BMIC's scores read every pick)."""
+    if _PW[1] and time.time() - _PW[0] < 3600:
+        return _PW[1]
+    _PW[1], _PW[0] = _previous_winners(), time.time()
+    return _PW[1]
+
+
+def _previous_winners() -> str:
     blocks = []
     try:
         from tracker import pmgc

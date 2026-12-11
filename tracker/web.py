@@ -331,6 +331,38 @@ def _memo_val(key, ttl, fn):
     return v
 
 
+_SWR, _SWRB = {}, set()
+
+
+def _swr(key, ttl, fn, keep=900):
+    """A value served at once even when old (up to `keep` s), rebuilt by one background thread once older than ttl.
+    For the owner's pages (11 Dec: the admin portal took seconds to open while the server was busy)."""
+    hit = _SWR.get(key)
+    now = time.time()
+    if hit and now - hit[0] < ttl:
+        return hit[1]
+    if hit and now - hit[0] < keep:
+        if key not in _SWRB:
+            _SWRB.add(key)
+            def run():
+                try:
+                    _SWR[key] = (time.time(), fn())
+                except Exception as e:
+                    print(f"Admin cache {key}: {str(e)[:120]}")
+                finally:
+                    _SWRB.discard(key)
+            threading.Thread(target=run, daemon=True).start()
+        return hit[1]
+    v = fn()
+    _SWR[key] = (time.time(), v)
+    return v
+
+
+def _swr_drop(prefix: str):
+    for k in [k for k in _SWR if str(k).startswith(prefix)]:
+        _SWR.pop(k, None)
+
+
 def _memo(key, ttl, build, mimetype):
     """Stale-while-revalidate: a fresh copy is served as is; an expired one is served immediately while one
     background thread rebuilds it, so nobody waits on a slow build except the very first visitor."""
@@ -699,7 +731,7 @@ def _health() -> dict:
 
 @app.route("/api/health")
 def api_health():
-    return _json(_health())
+    return _json(_swr("health", 10, _health))
 
 
 @app.route("/admin/health")
@@ -1998,8 +2030,10 @@ def admin_home():
         return redirect("/admin")              # the key leaves the address bar
     if not _owner():
         return Response("Not found", status=404, mimetype="text/plain")
-    return _admin_page(Response(adminpage.overview(_health(), visitors.stats(), _auth.user() if _auth.ENABLED else None,
-                                                   "" if _auth.is_admin() else request.args.get("key", "")), mimetype="text/html"))
+    me, k = (_auth.user() if _auth.ENABLED else None), ("" if _auth.is_admin() else request.args.get("key", ""))
+    html = _swr(f"admin:/:{(me or {}).get('email')}:{k}", 30,
+                lambda: adminpage.overview(_swr("health", 15, _health), _swr("visitors", 15, visitors.stats), me, k))
+    return _admin_page(Response(html, mimetype="text/html"))
 
 
 @app.route("/admin/people")
@@ -2069,10 +2103,11 @@ def admin_pmgc(gk):
     if not _owner():
         return Response("Not found", status=404, mimetype="text/plain")
     from tracker import adminpage
-    return _admin_page(Response(adminpage.pmgc_page(_auth.user() if _auth.ENABLED else None,
-                                                    "" if _auth.is_admin() else request.args.get("key", ""),
-                                                    request.args.get("q", "")[:60], request.args.get("msg", "")[:200], gk=gk),
-                                mimetype="text/html"))
+    me, k = (_auth.user() if _auth.ENABLED else None), ("" if _auth.is_admin() else request.args.get("key", ""))
+    q, msg = request.args.get("q", "")[:60], request.args.get("msg", "")[:200]
+    build = lambda: adminpage.pmgc_page(me, k, q, msg, gk=gk)
+    html = build() if (q or msg) else _swr(f"admin:{gk}:{(me or {}).get('email')}:{k}", 30, build)
+    return _admin_page(Response(html, mimetype="text/html"))
 
 
 @app.route("/admin/season")
@@ -2134,6 +2169,7 @@ def admin_pmgc_act(gk):
         msg = f"Not saved: {e}"
     except Exception as e:                       # never a blank error page: say what failed
         msg = f"Not saved (server error): {str(e)[:150]}"
+    _swr_drop(f"admin:{gk}:")
     key = "" if _auth.is_admin() else f.get("key", "")
     return redirect(f"/admin/{gk}?" + "&".join(x for x in (f"key={quote(key)}" if key else "", "msg=" + quote(msg)) if x))
 
