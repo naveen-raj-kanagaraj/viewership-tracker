@@ -164,12 +164,16 @@ def peak_fix(key: str, out: dict) -> dict:
         if v >= (out.get("peak") or 0):
             out["peak"], out["peak_when"] = v, lab
         for d in out.get("days") or []:
-            if d.get("date") == fx["date"] and v > (d.get("peak") or 0):
-                d.update(peak=v, at="")
+            if d.get("date") == fx["date"]:
+                if v > (d.get("peak") or 0):
+                    d.update(peak=v, at="")
+                if d.get("peak") == v:
+                    _scale_split(d.get("split"), v, out)
         lb = out.get("last_broadcast")
         if lb and lb.get("start") and datetime.fromtimestamp(lb["start"], events.REPORT_TZ).strftime("%Y-%m-%d") == fx["date"] \
                 and v >= (lb.get("peak") or 0):
             lb["peak"], lb["peak_when"] = v, dlabel
+            _scale_split(lb.get("split"), v, lb)
         sm = out.get("summary")
         if sm:
             if v >= (sm.get("peak") or 0):
@@ -179,6 +183,8 @@ def peak_fix(key: str, out: dict) -> dict:
                     d["peak"] = v
             if sm.get("best_day") is None or v > sm["best_day"].get("peak", 0):
                 sm["best_day"] = {"day": dlabel, "peak": v}
+    if sm and sm.get("_tfix") and sm.get("avg"):
+        out["avg"] = sm["avg"]                       # one average on the page
     tf_ = events.PRESETS.get(key, {}).get("totals_fix")
     sm = out.get("summary")
     if sm:
@@ -191,6 +197,27 @@ def peak_fix(key: str, out: dict) -> dict:
             sm.update(hours=h, airtime_h=round(a, 1), avg=round(h / max(a, 0.1)), _tfix=1)
     _stream_fix(out)
     return out
+
+
+def _scale_split(sp: dict, v: int, host: dict = None):
+    """Official / watch party / community at a corrected peak: the tracker's split at its own peak scaled to the
+    corrected number, so the parts add up to the peak shown (12 Dec: peak 1,021,380, split 270,285 + 566,172 =
+    836,457). The event's best official / watch-party peaks are raised to at least those parts."""
+    if not sp:
+        return
+    ks = [k for k in ("official", "watch", "community") if sp.get(k)]
+    tot = sum(sp[k] for k in ks)
+    if not tot or tot >= v:
+        return
+    done = 0
+    for k in ks[:-1]:
+        sp[k] = round(sp[k] * v / tot)
+        done += sp[k]
+    sp[ks[-1]] = v - done
+    if host is not None:
+        for k, pk in (("official", "peak_official"), ("watch", "peak_watch")):
+            if sp.get(k) and (host.get(pk) or 0) < sp[k]:
+                host[pk] = sp[k]
 
 
 _VSP = {}
