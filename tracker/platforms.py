@@ -30,14 +30,14 @@ import time
 
 import requests
 
-NAMES = {"youtube": "YouTube", "kick": "Kick", "twitch": "Twitch", "tiktok": "TikTok"}
-OTHER = ("kick", "twitch", "tiktok")
+NAMES = {"youtube": "YouTube", "kick": "Kick", "twitch": "Twitch", "tiktok": "TikTok", "soop": "SOOP", "chzzk": "CHZZK"}
+OTHER = ("kick", "twitch", "tiktok", "soop", "chzzk")
 # Re-read Kick/Twitch counts this often (one batched request per platform covers every stream). The platforms
 # themselves refresh a stream's viewer count roughly every 30-60s, so most 2s readings repeat the last value.
 COUNT_TTL = float(os.getenv("PLATFORM_COUNT_SEC", "2"))
 # TikTok: one public room request per account (no batch call), so every 10 seconds is plenty (TikTok refreshes its
 # live viewer count about that often).
-TTL = {"tiktok": float(os.getenv("TIKTOK_COUNT_SEC", "10"))}
+TTL = {"tiktok": float(os.getenv("TIKTOK_COUNT_SEC", "10")), "soop": 10.0, "chzzk": 10.0}
 _http = requests.Session()
 _UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) "
        "Version/17.0 Safari/605.1.15")
@@ -66,7 +66,8 @@ def is_other(vid: str) -> bool:
 def link(vid: str) -> str:
     p, x = split(vid)
     return {"kick": f"https://kick.com/{x}", "twitch": f"https://www.twitch.tv/{x}",
-            "tiktok": f"https://www.tiktok.com/@{x}/live"}.get(p, f"https://youtu.be/{vid}")
+            "tiktok": f"https://www.tiktok.com/@{x}/live", "soop": f"https://play.sooplive.co.kr/{x}",
+            "chzzk": f"https://chzzk.naver.com/live/{x}"}.get(p, f"https://youtu.be/{vid}")
 
 
 def logo(cid: str) -> str:
@@ -101,7 +102,9 @@ def status() -> dict:
     """Which connectors can run (no secret values)."""
     return {"twitch": "official API" if _keys("twitch") else "needs TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET",
             "kick": "official API" if _keys("kick") else "public channel pages (no keys, unofficial)",
-            "tiktok": "public live room data (no keys, unofficial; listed accounts only)"}
+            "tiktok": "public live room data (no keys, unofficial; listed accounts only)",
+            "soop": "public station / live search data (no keys, unofficial)",
+            "chzzk": "public live data (no keys, unofficial)"}
 
 
 # ---------- auth ----------
@@ -397,6 +400,117 @@ def _tt_handles(handles) -> list:
     return out
 
 
+# ---------- SOOP (Korea, ex-AfreecaTV) and CHZZK (Naver, Korea) ----------
+# Owner, 12 Dec: Esports Charts counts both for PMGC (Korean broadcasts). Public JSON the sites' own pages read, no keys,
+# nothing bypassed. Ids: soop:<bj id>, chzzk:<channel id>. "category" in an event's soop / chzzk config = search words
+# (live streams whose titles match; the event's title rule still applies). Readers accept the field names both sites
+# have used; a changed answer raises (the last reading is kept) and the health probe shows its shape.
+_KR_H = {"User-Agent": _UA, "Accept": "application/json, text/plain, */*", "Accept-Language": "ko-KR,ko;q=0.9,en;q=0.8"}
+
+
+def _num(*vals):
+    for v in vals:
+        try:
+            if v is not None and str(v).strip() != "":
+                return int(str(v).replace(",", ""))
+        except ValueError:
+            continue
+    return None
+
+
+def _soop_station(bj):
+    r = _http.get(f"https://chapi.sooplive.co.kr/api/{bj}/station", headers={**_KR_H, "Referer": f"https://ch.sooplive.co.kr/{bj}"}, timeout=10)
+    if r.status_code != 200:
+        raise RuntimeError(f"HTTP {r.status_code} from SOOP")
+    j = r.json()
+    st, b = j.get("station") or {}, j.get("broad")
+    pic = j.get("profile_image") or ""
+    if pic:
+        _logos[f"soop:{bj}"] = ("https:" + pic) if pic.startswith("//") else pic
+    if not b:
+        return None
+    v = _num(b.get("current_sum_viewer"), b.get("current_view_cnt"), b.get("total_view_cnt"), b.get("view_cnt"))
+    if v is None:
+        raise RuntimeError("SOOP station: no viewer count in broad: " + ",".join(list(b.keys())[:20]))
+    return {"vid": f"soop:{bj}", "channel_id": f"soop:{bj}", "channel": st.get("user_nick") or b.get("user_nick") or bj,
+            "title": b.get("broad_title") or "", "viewers": v, "category": "", "platform": "soop", "language": "ko",
+            "tags": "", "started": b.get("broad_start")}
+
+
+def _soop_search(word) -> list:
+    r = _http.get("https://sch.sooplive.co.kr/api.php", headers={**_KR_H, "Referer": "https://www.sooplive.co.kr/"}, timeout=10,
+                  params={"m": "liveSearch", "v": "1.0", "szOrder": "", "c": "UTF-8", "szKeyword": word, "nPageNo": 1, "nListCnt": 60})
+    if r.status_code != 200:
+        raise RuntimeError(f"HTTP {r.status_code} from SOOP search")
+    j = r.json()
+    rows = j.get("REAL_BROAD") or j.get("real_broad") or j.get("broad") or j.get("data") or []
+    out = []
+    for b in rows if isinstance(rows, list) else []:
+        bj = (b.get("user_id") or b.get("userId") or "").lower()
+        v = _num(b.get("total_view_cnt"), b.get("current_view_cnt"), b.get("current_sum_viewer"), b.get("view_cnt"))
+        if not bj or v is None:
+            continue
+        out.append({"vid": f"soop:{bj}", "channel_id": f"soop:{bj}", "channel": b.get("user_nick") or b.get("station_name") or bj,
+                    "title": b.get("broad_title") or b.get("b_broad_title") or "", "viewers": v,
+                    "category": b.get("category_name") or "", "platform": "soop", "language": "ko", "tags": ""})
+    return out
+
+
+def _chzzk_live(cid):
+    r = _http.get(f"https://api.chzzk.naver.com/service/v2/channels/{cid}/live-detail", headers=_KR_H, timeout=10)
+    if r.status_code != 200:
+        raise RuntimeError(f"HTTP {r.status_code} from CHZZK")
+    c = (r.json() or {}).get("content") or {}
+    ch = c.get("channel") or {}
+    if ch.get("channelImageUrl"):
+        _logos[f"chzzk:{cid}"] = ch["channelImageUrl"]
+    if not c or (c.get("status") or "").upper() != "OPEN":
+        return None
+    return {"vid": f"chzzk:{cid}", "channel_id": f"chzzk:{cid}", "channel": ch.get("channelName") or cid,
+            "title": c.get("liveTitle") or "", "viewers": _num(c.get("concurrentUserCount")) or 0,
+            "category": c.get("liveCategoryValue") or "", "platform": "chzzk", "language": "ko", "tags": ""}
+
+
+def _chzzk_search(word) -> list:
+    r = _http.get("https://api.chzzk.naver.com/service/v1/search/lives", headers=_KR_H, timeout=10,
+                  params={"keyword": word, "offset": 0, "size": 50})
+    if r.status_code != 200:
+        raise RuntimeError(f"HTTP {r.status_code} from CHZZK search")
+    data = (((r.json() or {}).get("content") or {}).get("data")) or []
+    out = []
+    for x in data:
+        lv, ch = x.get("live") or x, x.get("channel") or {}
+        cid = ch.get("channelId") or lv.get("channelId")
+        if not cid:
+            continue
+        if ch.get("channelImageUrl"):
+            _logos[f"chzzk:{cid}"] = ch["channelImageUrl"]
+        out.append({"vid": f"chzzk:{cid}", "channel_id": f"chzzk:{cid}", "channel": ch.get("channelName") or lv.get("channelName") or cid,
+                    "title": lv.get("liveTitle") or "", "viewers": _num(lv.get("concurrentUserCount")) or 0,
+                    "category": lv.get("liveCategoryValue") or "", "platform": "chzzk", "language": "ko", "tags": ""})
+    return out
+
+
+def _many(fn, ids, name) -> list:
+    from concurrent.futures import ThreadPoolExecutor
+    out, errs = [], 0
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for r in pool.map(lambda i: _try(fn, i), ids):
+            if r == "err":
+                errs += 1
+            elif r:
+                out.append(r)
+    if ids and errs == len(ids):
+        raise RuntimeError(f"{name} refused every request (blocked or changed)")
+    return out
+
+
+def _kr_search(p, word) -> list:
+    """Live streams on SOOP / CHZZK whose titles match the search word; their ids are then re-counted like listed ones."""
+    rows = _soop_search(word) if p == "soop" else _chzzk_search(word)
+    return rows
+
+
 def _try(fn, *a):
     try:
         return fn(*a)
@@ -416,6 +530,10 @@ def _by_ids(p, ids) -> list:
         return _tw_logins(ids)
     if p == "tiktok":
         return _tt_handles(ids)
+    if p == "soop":
+        return _many(_soop_station, ids, "SOOP")
+    if p == "chzzk":
+        return _many(_chzzk_live, ids, "CHZZK")
     return _kick_slugs(ids)
 
 
@@ -435,7 +553,8 @@ def discover(ev: dict, preset: dict) -> list:
             if not cat or p == "tiktok":          # TikTok: listed accounts only
                 continue
             try:
-                for s in (_tw_category if p == "twitch" else _kick_category)(cat):
+                rows = _kr_search(p, cat) if p in ("soop", "chzzk") else (_tw_category if p == "twitch" else _kick_category)(cat)
+                for s in rows:
                     out.setdefault(s["vid"], s)
             except Exception as e:
                 print(f"{NAMES[p]} category check failed: {str(e)[:150]}")

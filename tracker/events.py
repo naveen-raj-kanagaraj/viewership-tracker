@@ -335,6 +335,10 @@ PRESETS = {
                               "leovent18", "regaltos", "dynamo", "8bitthug", "lolzzzgaming"],
                  "official": ["pubgmtr"],                                  # PUBG MOBILE Turkiye's Kick (11 Dec)
                  "category": ["PUBG Mobile", "Battlegrounds Mobile India"]},   # + every stream in these categories
+        # Korea (owner, 12 Dec: Esports Charts counts SOOP and CHZZK for PMGC): live streams found by these search
+        # words, counted while the title names PMGC (title_required)
+        "soop": {"category": ["PMGC", "배틀그라운드 모바일", "펍지 모바일"]},
+        "chzzk": {"category": ["PMGC", "배틀그라운드 모바일", "펍지 모바일"]},
         "twitch": {"category": ["PUBG MOBILE"],   # titled with the event (Twitch: top 100 by viewers)
                    "official": ["pubgmobileesports", "pubgmobile", "pubgmobiletr"]},   # PUBG MOBILE's own Twitch (11 Dec)
         # official PUBG MOBILE TikTok accounts that carried the Gauntlet (checked 28 Nov: their last lives were PMGC
@@ -384,10 +388,10 @@ def preset(key: str) -> dict:
     """The event's preset, with the Kick / Twitch channels of its live list (tracker/live/<key>.json) added."""
     p = PRESETS.get(key or "", {})
     ll = live_list(key)
-    if not (ll.get("kick") or ll.get("twitch") or ll.get("tiktok")):
+    if not (ll.get("kick") or ll.get("twitch") or ll.get("tiktok") or ll.get("soop") or ll.get("chzzk")):
         return p
     out = dict(p)
-    for plat in ("kick", "twitch", "tiktok"):
+    for plat in ("kick", "twitch", "tiktok", "soop", "chzzk"):
         if ll.get(plat):
             c = dict(p.get(plat) or {})
             c["channels"] = list(dict.fromkeys(list(c.get("channels") or []) + [x.lower().lstrip("@") for x in ll[plat]]))
@@ -424,7 +428,7 @@ def live_list(key: str) -> dict:
         import json as _json
         d = _json.loads(f.read_text())
         d = {k: [str(x).strip() for x in (d.get(k) or []) if str(x).strip()]
-             for k in ("youtube", "kick", "twitch", "tiktok", "exclude", "count", "india", "not_india", "import", "fix")}
+             for k in ("youtube", "kick", "twitch", "tiktok", "soop", "chzzk", "exclude", "count", "india", "not_india", "import", "fix")}
         print(f"Live list {key}: " + ", ".join(f"{k} {len(v)}" for k, v in d.items()))
     except Exception as e:
         print(f"Live list {key}: {str(e)[:120]}")

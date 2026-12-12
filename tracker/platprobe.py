@@ -34,6 +34,11 @@ CHECKS = [
     ("bilibili_list", "https://api.live.bilibili.com/xlive/web-interface/v1/second/getList?platform=web&parent_area_id=3&area_id=0&sort_type=online&page=1", r'"online"'),
     ("bilibili_room", "https://api.live.bilibili.com/room/v1/Room/get_info?room_id=6", r'"online"'),
     ("douyin_home", "https://live.douyin.com/", r"RENDER_DATA|webcast"),
+    # Korea (owner, 12 Dec: SOOP and CHZZK carry PMGC; platforms.py reads them): the shapes, to keep the readers right
+    ("soop_search", "https://sch.sooplive.co.kr/api.php?m=liveSearch&v=1.0&szOrder=&c=UTF-8&szKeyword=%EB%B0%B0%ED%8B%80%EA%B7%B8%EB%9D%BC%EC%9A%B4%EB%93%9C&nPageNo=1&nListCnt=5", r"REAL_BROAD|total_view_cnt"),
+    ("soop_broad_list", "https://live.sooplive.co.kr/api/main_broad_list_api.php?selectType=action&selectValue=all&orderType=view_cnt&pageNo=1&lang=ko_KR", r'"broad"'),
+    ("chzzk_search", "https://api.chzzk.naver.com/service/v1/search/lives?keyword=PUBG&offset=0&size=5", r"concurrentUserCount"),
+    ("chzzk_lives", "https://api.chzzk.naver.com/service/v1/lives?size=5&sortType=POPULAR", r"concurrentUserCount"),
 ]
 WALL = re.compile(r"log ?in to facebook|you must log in|login_form|captcha|verify you are human|"
                   r"cf-chl|challenge-platform|access denied", re.I)
@@ -57,9 +62,25 @@ def probe() -> dict:
                     pass
         except Exception as e:
             out[name] = {"error": str(e)[:160]}
+    out["korea_readers"] = korea_readers(out)
     out["tiktok_handles"] = tiktok_handles()
     store.kv_set("plat_probe", {"ts": int(time.time()), "checks": out})
     return out
+
+
+def korea_readers(out) -> dict:
+    """platforms.py's SOOP / CHZZK readers on whoever is live now (a channel from the probes' lists)."""
+    from tracker import platforms
+    res = {}
+    for p, fn, srch in (("soop", platforms._soop_station, "배틀그라운드"), ("chzzk", platforms._chzzk_live, "PUBG")):
+        try:
+            rows = platforms._kr_search(p, srch)
+            res[p + "_search"] = {"n": len(rows), "first": rows[0] if rows else None}
+            if rows:
+                res[p + "_one"] = fn(platforms.split(rows[0]["vid"])[1])
+        except Exception as e:
+            res[p] = {"error": f"{type(e).__name__}: {str(e)[:150]}"}
+    return res
 
 
 TT_CANDIDATES = ["pubgmobile", "pubgmobileesports", "pubgmobile.esports", "pubgmobile_esports", "pubgm.esports",
