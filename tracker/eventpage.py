@@ -344,6 +344,10 @@ def _disk_save(key: str, out: dict):
     if now - _DISK_AT.get(key, 0) < 60:
         return
     _DISK_AT[key] = now
+    if not out.get("ticks"):
+        old = _disk_load(key)                    # an empty build never replaces a copy with readings (12 Dec)
+        if old and old.get("ticks"):
+            return
     try:
         os.makedirs(DISK, exist_ok=True)
         p = _disk_path(key)
