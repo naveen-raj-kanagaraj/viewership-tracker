@@ -14,7 +14,10 @@ for k in ("YOUTUBE_API_KEY", "TWITCH_CLIENT_ID", "TWITCH_CLIENT_SECRET", "KICK_C
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 t0 = time.time()
-from tracker import events, web                     # noqa: E402
+from tracker import events, web, eventpage          # noqa: E402
+
+# never write where the site keeps its files (12 Dec: empty event pages saved over data/evcache): a temp folder
+eventpage.DISK = tempfile.mkdtemp() + "/evcache"
 
 for k in list(events.PRESETS):                      # every event the site knows, so its pages really build
     try:
@@ -43,7 +46,6 @@ for u in urls:
         break
 
 # the corrections on a built copy, for every event (CEGC has none, PMGC has several)
-from tracker import eventpage                       # noqa: E402
 for k in list(events.PRESETS):
     for out in ({}, {"peak": 5, "days": [], "summary": {"peak": 5, "hours": 1, "airtime_h": 1, "day_rows": []},
                      "last_broadcast": {"start": 1796983459, "peak": 5, "split": {"official": 2, "watch": 3}, "streams": []}}):

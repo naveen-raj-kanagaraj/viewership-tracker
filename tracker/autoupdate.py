@@ -138,14 +138,29 @@ def _mark_bad(sha: str):
 
 
 def _smoke() -> bool:
+    """The page check runs on a copy of the code in a temporary folder, never in the site's folder: 12 Dec, run in
+    place it built every event page on its empty database and saved those empty copies over the site's saved copies
+    in data/evcache, so after the restart PMGC (and BMSD / BMIC / RBSL) showed nothing until a full rebuild."""
     if not os.path.exists(SMOKE):
         return True
+    import shutil
+    import tempfile
+    tmp = tempfile.mkdtemp(prefix="smoke-")
     try:
-        r = subprocess.run([sys.executable, SMOKE], cwd=ROOT, capture_output=True, text=True, timeout=240,
-                           env={**os.environ, "SMOKE": "1"})
+        work = os.path.join(tmp, "app")
+        shutil.copytree(ROOT, work, ignore=shutil.ignore_patterns(".git", "data", "exports", "__pycache__", "*.db",
+                                                                   "*.db-wal", "*.db-shm", "node_modules", "logs"))
+        os.makedirs(os.path.join(work, "data"), exist_ok=True)
+        r = subprocess.run([sys.executable, os.path.join(work, "tests", "smoke_pages.py")], cwd=work, capture_output=True,
+                           text=True, timeout=240, env={**os.environ, "SMOKE": "1", "TRACKER_DB": os.path.join(tmp, "smoke.db")})
     except subprocess.TimeoutExpired:
         print("Auto-update: page check timed out (kept the update)")
         return True                     # slow is not broken
+    except Exception as e:
+        print(f"Auto-update: page check could not run ({str(e)[:120]}); kept the update")
+        return True
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     if r.returncode != 0:
         print("Auto-update: page check failed: " + (r.stdout + r.stderr)[-1500:], flush=True)
         LAST.update(smoke=(r.stdout + r.stderr)[-400:])
