@@ -183,6 +183,7 @@ def peak_fix(key: str, out: dict) -> dict:
                     d["peak"] = v
             if sm.get("best_day") is None or v > sm["best_day"].get("peak", 0):
                 sm["best_day"] = {"day": dlabel, "peak": v}
+    sm = out.get("summary")
     if sm and sm.get("_tfix") and sm.get("avg"):
         out["avg"] = sm["avg"]                       # one average on the page
     tf_ = events.PRESETS.get(key, {}).get("totals_fix")

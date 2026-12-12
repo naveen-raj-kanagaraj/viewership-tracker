@@ -44,4 +44,8 @@ assert sum(sp.values()) == 1021380 and sp["official"] == 330039, sp
 assert sum(o["last_broadcast"]["split"].values()) == 1021380 and o["last_broadcast"]["peak_watch"] == 691341
 assert o["peak_official"] == 330039 and o["peak_watch"] == 691341
 assert events.peak_floor("pmgc", 500000) == 1021380 and events.peak_floor("pmgc", 1100000) == 1100000 and events.peak_floor("cegc", 5) == 5
+# events with no corrections must pass through untouched (12 Dec: an unset variable broke every other event page)
+for k in ("cegc", "bmic", "pmgc"):
+    for o in ({}, {"summary": None}, {"summary": {"peak": 5}}, {"last_broadcast": None, "wp": []}):
+        eventpage.peak_fix(k, o)
 print("DAY KEEP OK")
