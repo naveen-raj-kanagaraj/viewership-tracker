@@ -257,10 +257,11 @@ PRESETS = {
     "pmgc": {
         "last_day": "2026-12-13",               # Liquipedia: 26 Nov - 13 Dec
         "peak_fix": [{"peak": 752000, "date": "2026-11-27", "src": "Esports Charts"},     # owner, 11 Dec (tracker: 594K)
-                     {"peak": 1021380, "date": "2026-12-11", "src": "Esports Charts"}],   # 12 Dec, Round 1 (tracker: 836,457)
-        # Esports Charts' event totals as read 12 Dec 05:50 IST (they also read Facebook, SOOP, VK, CHZZK); the tracker's
-        # totals at that moment are the base, so what the tracker adds after it is added on top
-        "totals_fix": {"hours": 16229578, "airtime_h": 44.6, "base_hours": 12595428, "base_airtime_h": 53.2,
+                     {"peak": 1021653, "date": "2026-12-11", "src": "Esports Charts"},    # Round 1 (tracker: 836,457)
+                     {"peak": 960154, "date": "2026-12-12", "src": "Esports Charts"}],    # Round 8 (tracker: 721,549)
+        # Esports Charts' event totals as read 12 Dec 23:45 IST after Day 2 (they also read Facebook, SOOP, VK, CHZZK);
+        # the tracker's own totals at that moment are the base, so what it adds after is added on top
+        "totals_fix": {"hours": 19189836, "airtime_h": 49.7, "base_hours": 13799529, "base_airtime_h": 58.2,
                        "src": "Esports Charts"},
         # Grand Finals 11-13 Dec, Istanbul: Match 1 at 15:10 UTC+3 = 5:40 PM IST each day (sportsdigest.in schedule).
         # next_start drives the countdown and starts the search for scheduled watch parties 3 hours before.
