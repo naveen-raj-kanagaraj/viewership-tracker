@@ -2092,7 +2092,8 @@ _SPORT_FAKE = re.compile(r"simula|sim[uü]lasyon|highlights?|resumo|melhores mom
                          r"\blive score|scoreboard")
 
 
-ALWAYS = {"kick": ["skyesports", "cegc", "rntxrohit", "jonathangaming", "kaashplays", "regaltos", "neyoo_gaming", "rakazone", "tbone_gaming", "eaglegaming"]}   # Indian Kick channels: tracked (and Indian) even if the seed list was edited
+ALWAYS = {"kick": ["skyesports", "cegc", "rntxrohit", "jonathangaming", "kaashplays", "regaltos", "neyoo_gaming", "rakazone", "tbone_gaming", "eaglegaming",
+                  "imcharlie", "nobitagaming", "focusedindian"]}   # 12 Dec, from Skyesports   # Indian Kick channels: tracked (and Indian) even if the seed list was edited
 
 
 def seeds() -> dict:
