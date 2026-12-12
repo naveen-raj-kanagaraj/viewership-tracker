@@ -256,7 +256,12 @@ PRESETS = {
     },
     "pmgc": {
         "last_day": "2026-12-13",               # Liquipedia: 26 Nov - 13 Dec
-        "peak_fix": {"peak": 752000, "date": "2026-11-27", "src": "Esports Charts"},   # owner, 11 Dec (tracker: 594K)
+        "peak_fix": [{"peak": 752000, "date": "2026-11-27", "src": "Esports Charts"},     # owner, 11 Dec (tracker: 594K)
+                     {"peak": 1021380, "date": "2026-12-11", "src": "Esports Charts"}],   # 12 Dec, Round 1 (tracker: 836,457)
+        # Esports Charts' event totals as read 12 Dec 05:50 IST (they also read Facebook, SOOP, VK, CHZZK); the tracker's
+        # totals at that moment are the base, so what the tracker adds after it is added on top
+        "totals_fix": {"hours": 16229578, "airtime_h": 44.6, "base_hours": 12595428, "base_airtime_h": 53.2,
+                       "src": "Esports Charts"},
         # Grand Finals 11-13 Dec, Istanbul: Match 1 at 15:10 UTC+3 = 5:40 PM IST each day (sportsdigest.in schedule).
         # next_start drives the countdown and starts the search for scheduled watch parties 3 hours before.
         "next_start": ["2026-12-11 17:40", "2026-12-12 17:40", "2026-12-13 17:40"],
@@ -790,7 +795,8 @@ def _names_event(ev: dict, s: dict) -> bool:
 def peak_floor(key: str, pk: int) -> int:
     """The event's peak with the owner's correction (preset peak_fix, eventpage.peak_fix) when that is higher."""
     fx = PRESETS.get(key, {}).get("peak_fix")
-    return max(int(pk or 0), int(fx["peak"])) if fx else int(pk or 0)
+    fx = [fx] if isinstance(fx, dict) else (fx or [])
+    return max([int(pk or 0)] + [int(f["peak"]) for f in fx])
 
 
 def relevant(ev: dict, s: dict) -> bool:

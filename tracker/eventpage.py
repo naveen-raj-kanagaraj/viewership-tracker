@@ -146,30 +146,87 @@ REBUILD_MAX = threading.BoundedSemaphore(2)   # 9 Dec: 11 event pages rebuilt at
                                               # with bots walking the event pages: gigabytes held at the same time
 
 
-def peak_fix(key: str, out: dict) -> dict:
-    """A peak set by the owner (preset "peak_fix": {"peak", "date" YYYY-MM-DD, "src"}) where the tracker measured less
-    (11 Dec: PMGC 752K on 27 Nov per Esports Charts; the tracker saw 594K). Shown as that day's and the event's peak, with
-    the date only (no time: the source gives the day). A higher live reading still wins."""
+def _fixes(key: str) -> list:
     fx = events.PRESETS.get(key, {}).get("peak_fix")
-    if not fx:
-        return out
-    v = int(fx["peak"])
-    dlabel = datetime.strptime(fx["date"], "%Y-%m-%d").strftime("%a %d %b")
-    if v > (out.get("peak") or 0):
-        out["peak"], out["peak_when"] = v, dlabel
-    for d in out.get("days") or []:
-        if d.get("date") == fx["date"] and v > (d.get("peak") or 0):
-            d.update(peak=v, at="")
+    return [] if not fx else [fx] if isinstance(fx, dict) else list(fx)
+
+
+def peak_fix(key: str, out: dict) -> dict:
+    """Peaks set by the owner (preset "peak_fix": one or a list of {"peak", "date" YYYY-MM-DD, "src"}) where the
+    tracker measured less: Esports Charts also reads Facebook, SOOP, VK and CHZZK, and more TikTok (11 Dec: PMGC 752K on
+    27 Nov, tracker 594K; 12 Dec: 1,021,380 on 11 Dec, tracker 836K). Shown as that day's and the event's peak, with the
+    date and the source (no time: the source gives the day). A higher live reading still wins. Also: hours watched /
+    average / airtime from the same source (preset "totals_fix"), and each stream's peak from both readers."""
+    for fx in _fixes(key):
+        v = int(fx["peak"])
+        dlabel = datetime.strptime(fx["date"], "%Y-%m-%d").strftime("%a %d %b")
+        lab = dlabel + (f" ({fx['src']})" if fx.get("src") else "")
+        if v > (out.get("peak") or 0):
+            out["peak"], out["peak_when"] = v, lab
+        for d in out.get("days") or []:
+            if d.get("date") == fx["date"] and v > (d.get("peak") or 0):
+                d.update(peak=v, at="")
+        lb = out.get("last_broadcast")
+        if lb and lb.get("start") and datetime.fromtimestamp(lb["start"], events.REPORT_TZ).strftime("%Y-%m-%d") == fx["date"] \
+                and v > (lb.get("peak") or 0):
+            lb["peak"], lb["peak_when"] = v, (fx.get("src") or "corrected")
+        sm = out.get("summary")
+        if sm:
+            if v > (sm.get("peak") or 0):
+                sm["peak"], sm["peak_when"] = v, lab
+            for d in sm.get("day_rows") or []:
+                if d.get("day") == dlabel and v > (d.get("peak") or 0):
+                    d["peak"] = v
+            if sm.get("best_day") is None or v > sm["best_day"].get("peak", 0):
+                sm["best_day"] = {"day": dlabel, "peak": v}
+    tf_ = events.PRESETS.get(key, {}).get("totals_fix")
     sm = out.get("summary")
-    if sm:
-        if v > (sm.get("peak") or 0):
-            sm["peak"], sm["peak_when"] = v, dlabel
-        for d in sm.get("day_rows") or []:
-            if d.get("day") == dlabel and v > (d.get("peak") or 0):
-                d["peak"] = v
-        if sm.get("best_day") is None or v > sm["best_day"].get("peak", 0):
-            sm["best_day"] = {"day": dlabel, "peak": v}
+    if tf_ and sm and not sm.get("_tfix"):
+        # their total as of their reading, plus what the tracker added since (the event keeps going)
+        h = int(tf_["hours"]) + max(0, (sm.get("hours") or 0) - int(tf_.get("base_hours") or 0))
+        a = float(tf_["airtime_h"]) + max(0.0, (sm.get("airtime_h") or 0) - float(tf_.get("base_airtime_h") or 0))
+        if h > (sm.get("hours") or 0):
+            sm.update(hours=h, airtime_h=round(a, 1), avg=round(h / max(a, 0.1)), _tfix=1, totals_src=tf_.get("src", ""))
+    _stream_fix(out)
     return out
+
+
+_VSP = {}
+
+
+def _stream_fix(out: dict):
+    """A stream's peak is the higher of the event tracker's 30-second readings and the scan's reading of the same video
+    (sc_vstreams), when within 1.5x (12 Dec: Snax's Day 1 showed 375,464 here and 417,921 on his channel and video
+    pages: YouTube showed 417,921 at 18:28 between the tracker's readings)."""
+    if out.get("_sfix"):
+        return
+    lists = [((out.get("last_broadcast") or {}).get("streams") or [], "viewers"), (out.get("streams_all") or [], "viewers"),
+             (out.get("wp_all") or [], "peak"), (out.get("wp") or [], "peak")]
+    vids = {x.get("vid") for L, _ in lists for x in L if x.get("vid")}
+    need = [v for v in vids if v not in _VSP or time.time() - _VSP[v][0] > 600]
+    if need:
+        try:
+            from tracker import scene, store as _st
+            with _st.reading():
+                c = scene._db()
+                got = {}
+                for k in range(0, len(need), 500):
+                    part = need[k:k + 500]
+                    for vid, pk in c.execute(f"SELECT vid, peak FROM sc_vstreams WHERE vid IN ({','.join('?' * len(part))})", part):
+                        got[vid] = pk or 0
+            for v in need:
+                _VSP[v] = (time.time(), got.get(v, 0))
+        except Exception as e:
+            print(f"Stream peaks: {str(e)[:100]}")
+    for L, f in lists:
+        for x in L:
+            sp = (_VSP.get(x.get("vid")) or (0, 0))[1]
+            cur = x.get(f) or 0
+            if cur and cur < sp <= 1.5 * cur:
+                x[f] = sp
+    for L, f in lists:
+        L.sort(key=lambda x: -(x.get(f) or 0))
+    out["_sfix"] = 1
 
 
 def now_total(key: str) -> dict:
