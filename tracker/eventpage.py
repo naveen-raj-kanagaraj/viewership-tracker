@@ -217,11 +217,18 @@ def _vsp(vids) -> dict:
     return {v: (_VSP.get(v) or (0, 0))[1] for v in vids}
 
 
+def _vid_of(x: dict) -> str:
+    if x.get("vid"):
+        return x["vid"]
+    m = re.search(r"(?:youtu\.be/|[?&]v=)([A-Za-z0-9_-]{11})", x.get("url") or "")
+    return m.group(1) if m else ""
+
+
 def raise_peaks(items: list, f: str = "peak"):
     """Each stream's peak: the higher of the tracker's readings and the scan's (within 1.5x)."""
-    sp = _vsp(x.get("vid") for x in items)
+    sp = _vsp(_vid_of(x) for x in items)
     for x in items:
-        cur, v = x.get(f) or 0, sp.get(x.get("vid"), 0)
+        cur, v = x.get(f) or 0, sp.get(_vid_of(x), 0)
         if cur and cur < v <= 1.5 * cur:
             x[f] = v
 
