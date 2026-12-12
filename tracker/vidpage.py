@@ -434,24 +434,24 @@ body{background:radial-gradient(900px 420px at 85% -15%,rgba(124,92,255,.13),tra
 h1{font:700 34px/1.08 "Barlow Condensed",sans-serif;margin:6px 0 6px;text-transform:uppercase}
 .muted{color:var(--muted)}.note{color:var(--muted);font-size:12px;line-height:1.6;margin-top:16px}
 .card{background:var(--card);border:1px solid var(--line);padding:14px;min-width:0}
-.card h2{font:700 15px "Barlow Condensed",sans-serif;letter-spacing:.06em;color:var(--muted);margin:0 0 10px;text-transform:uppercase;display:flex;gap:8px;align-items:center}
-.card h2 .r{margin-left:auto;color:var(--ink);letter-spacing:0;text-transform:none;font:500 12px "Barlow",sans-serif}
+.card h2{font:700 17px/1.25 "Barlow",system-ui,sans-serif;color:var(--ink);margin:0 0 8px;display:flex;gap:8px;align-items:center}
+.card h2 .r{margin-left:auto;color:var(--muted);font:500 12px "Barlow",sans-serif}
 .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.k{background:var(--card);border:1px solid var(--line);padding:10px 12px}.k b{display:block;font:700 26px/1.1 "Barlow Condensed",sans-serif}.k span{font-size:12px;color:var(--muted)}
+.k{background:var(--card);border:1px solid var(--line);padding:10px 12px}.k b{display:block;font:700 24px/1.15 "Barlow",system-ui,sans-serif}.k span{font-size:12px;color:var(--muted)}
 .k small{display:block;font-size:11px;color:var(--muted)}
 .chart{position:relative;height:200px}.chart svg{width:100%;height:100%;display:block;overflow:visible}
 .chart .tip{position:absolute;pointer-events:none;background:#000d;border:1px solid var(--line);padding:4px 8px;font-size:12px;white-space:nowrap;display:none;z-index:2}
 .ax{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin-top:4px}
 .row{display:grid;grid-template-columns:24px 40px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);text-decoration:none}
 .row:first-child{border-top:0}.row:hover .t{color:var(--lime)}
-.rk{color:var(--muted);font-weight:700;text-align:right}.rk.r1{color:#ffd24a}.rk.r2{color:#d6d6e2}.rk.r3{color:#f0a35e}
+.rk{color:var(--muted);font:700 15px "Barlow",system-ui,sans-serif;text-align:right}.rk.r1{color:#ffd24a}.rk.r2{color:#d6d6e2}.rk.r3{color:#f0a35e}
 .av{width:40px;height:40px;border-radius:50%;object-fit:cover;background:var(--card2);display:grid;place-items:center;font:700 13px "Barlow";color:var(--muted);overflow:hidden}
 .th{width:72px;height:40px;border-radius:4px;object-fit:cover;background:var(--card2)}
 .row.v{grid-template-columns:24px 72px minmax(0,1fr) auto}
 .t{font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .s{font-size:12px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
-.vv{text-align:right;font:700 18px "Barlow Condensed",sans-serif;white-space:nowrap}.vv small{display:block;font:500 11px "Barlow",sans-serif;color:var(--muted)}
-.tag{display:inline-block;font:700 10px "Barlow Condensed",sans-serif;letter-spacing:.06em;padding:1px 6px;margin-right:5px;vertical-align:1px}
+.vv{text-align:right;font:600 15px "Barlow",system-ui,sans-serif;white-space:nowrap}.vv small{display:block;font:500 11px "Barlow",sans-serif;color:var(--muted)}
+.tag{display:inline-block;font:700 10px "Barlow",system-ui,sans-serif;letter-spacing:.04em;padding:1px 6px;margin-right:5px;vertical-align:1px;border-radius:3px}
 .tag.live{background:var(--red);color:#fff}.tag.was{background:#ff4d5e26;color:#ff8a95}.tag.sh{background:#a58bff26;color:#c3b2ff}.tag.up{background:#ffffff14;color:var(--muted)}
 .pf{font-size:11px;margin-left:6px;font-weight:600}.pf.youtube{color:#ff8a95}.pf.kick{color:var(--kick)}.pf.twitch{color:var(--tw)}
 .warn{grid-column:1/-1;font-size:12px;background:#ffb02018;color:#ffc861;padding:6px 8px;margin-top:-2px}
@@ -461,7 +461,7 @@ h1{font:700 34px/1.08 "Barlow Condensed",sans-serif;margin:6px 0 6px;text-transf
 #grid .row .t{-webkit-line-clamp:1}#grid .row.v .t{-webkit-line-clamp:2}
 .vtop{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;margin-top:8px}@media(max-width:760px){.vtop{grid-template-columns:1fr}}
 .pk{position:absolute;width:9px;height:9px;border-radius:50%;background:var(--lime);transform:translate(-50%,-50%);pointer-events:none}
-.pk b{position:absolute;left:10px;top:-9px;white-space:nowrap;color:var(--lime);font:700 13px "Barlow Condensed",sans-serif}.pk.rt b{left:auto;right:10px}
+.pk b{position:absolute;left:10px;top:-9px;white-space:nowrap;color:var(--lime);font:700 13px "Barlow",system-ui,sans-serif}.pk.rt b{left:auto;right:10px}
 @media(max-width:640px){.top .in{padding:9px 12px;gap:10px}.brand{font-size:15px}.nav{display:none}.wrap{padding:0 12px 24px}h1{font-size:26px}.k b{font-size:22px}}
 </style></head><body>
 <div class="top"><div class="in"><a class="brand" href="__HOME__">__BRAND__</a><span class="beta">BETA</span><span class="rg"><a href="__GURL__" class="__GON__">GLOBAL</a><a href="__IURL__" class="__ION__">INDIA</a></span><span class="nav"><a href="__HOME__">DASHBOARD</a><a href="__RP__/charts" class="__CON__">CHARTS</a><a href="__RP__/rankings">RANKINGS</a><a href="__RP__/moments">MOMENTS</a></span></div></div>
@@ -521,7 +521,7 @@ function render(v){const A=document.getElementById('app');if(!v||!v.vid){A.inner
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:12px">
    ${st?`<div class="card"><h2>Live viewers<span class="r">${st.start?ist(st.start)+' to '+ist(st.end||Date.now()/1000,{hour:'numeric',minute:'2-digit'}):''}</span></h2><div class="chart" id="c1"></div><div class="ax" id="a1"></div></div>`:''}
    <div class="card"><h2>Views since ${v.live?'it went live':'it was posted'}</h2><div class="chart" id="c2"></div><div class="ax" id="a2"></div></div>
-   ${ranks.length?`<div class="card"><h2>Where it ranks</h2>${ranks.map(r=>`<div class="row" style="grid-template-columns:64px minmax(0,1fr)"><span class="vv" style="text-align:left;font-size:24px">${r[0]}</span><span><div class="t">${r[1]}</div><div class="s">${r[2]}</div></span></div>`).join('')}</div>`:''}
+   ${ranks.length?`<div class="card"><h2>Where it ranks</h2>${ranks.map(r=>`<div class="row" style="grid-template-columns:64px minmax(0,1fr)"><span class="vv" style="text-align:left;font-size:22px;font-weight:700">${r[0]}</span><span><div class="t">${r[1]}</div><div class="s">${r[2]}</div></span></div>`).join('')}</div>`:''}
    ${L?`<div class="card"><h2>Same creator on other platforms</h2>${L}</div>`:''}
   </div>`;
  const tm={hour:'numeric',minute:'2-digit'};
@@ -539,8 +539,8 @@ _CHARTS = r"""
 <h1>Daily charts <span style="color:var(--purple)" id="dname"></span></h1>
 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 12px">
  <div class="seg" id="plat"></div>
- <div class="seg"><a href="#" id="prev">&lt; DAY</a><input type="date" id="pick" style="background:var(--card);border:0;color:var(--ink);font:600 13px Barlow;padding:6px"><a href="#" id="next">DAY &gt;</a></div>
- <form id="go" style="display:flex;margin-left:auto;flex:1;min-width:220px;max-width:380px"><input id="url" placeholder="Paste any YouTube link for its page" style="flex:1;min-width:0;background:var(--card);border:1px solid var(--line);color:var(--ink);font:14px Barlow;padding:7px 10px"><button class="seg" style="border:1px solid var(--line);background:var(--lime);color:#0b0b12;font:700 13px 'Barlow Condensed';padding:0 12px;cursor:pointer">OPEN</button></form>
+ <div class="seg"><a href="#" id="prev">&lt; DAY</a><input type="date" id="pick" style="background:var(--card);border:0;color:var(--ink);font:500 14px Barlow,system-ui,sans-serif;padding:6px;color-scheme:dark"><a href="#" id="next">DAY &gt;</a></div>
+ <form id="go" style="display:flex;margin-left:auto;flex:1;min-width:220px;max-width:380px"><input id="url" placeholder="Paste any YouTube link for its page" style="flex:1;min-width:0;background:var(--card);border:1px solid var(--line);color:var(--ink);font:14px Barlow,system-ui,sans-serif;padding:7px 10px"><button class="seg" style="border:1px solid var(--line);background:var(--lime);color:#0b0b12;font:700 13px Barlow,system-ui,sans-serif;padding:0 14px;cursor:pointer">Open</button></form>
 </div>
 <div id="grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;align-items:stretch"><div class="empty">Loading...</div></div>
 <div class="note" id="note"></div>

@@ -19,12 +19,19 @@ assert events.day_keep("pmgc", "2026-11-27") and not events.day_keep("pmgc", "20
 events._DAYS.clear()
 b = events.day_streams("pmgc", "2026-11-27")
 assert b["watch"][0]["peak"] == 2009 and store.kv_get("evday:pmgc:2026-11-27")   # kept, full resolution
-# peak correction
-out = {"peak": 594305, "peak_when": "Fri 27 Nov, 09:42 PM IST", "days": [{"date": "2026-11-27", "peak": 594305, "at": "09:42 PM"}],
-       "summary": {"peak": 594305, "peak_when": "x", "best_day": {"day": "Fri 27 Nov", "peak": 594305},
+# peak corrections (Esports Charts): 27 Nov 752K and 11 Dec 1,021,380; totals = theirs + what the tracker added since
+out = {"peak": 836457, "peak_when": "Fri 11 Dec, 06:14 PM IST",
+       "days": [{"date": "2026-11-27", "peak": 594305, "at": "09:42 PM"}, {"date": "2026-12-11", "peak": 836457, "at": "06:14 PM"}],
+       "last_broadcast": {"start": 1796983459, "peak": 836457, "peak_when": "06:14 PM IST", "streams": []},
+       "summary": {"peak": 836457, "peak_when": "x", "best_day": {"day": "Fri 11 Dec", "peak": 836457}, "hours": 13595428,
+                   "airtime_h": 58.2, "avg": 1,
                    "day_rows": [{"day": "Fri 27 Nov", "peak": 594305}, {"day": "Sun 06 Dec", "peak": 474683}]}}
 eventpage.peak_fix("pmgc", out)
-assert out["peak"] == 752000 and out["peak_when"] == "Fri 27 Nov" and out["days"][0]["peak"] == 752000
-assert out["summary"]["peak"] == 752000 and out["summary"]["day_rows"][0]["peak"] == 752000 and out["summary"]["day_rows"][1]["peak"] == 474683
-assert events.peak_floor("pmgc", 500000) == 752000 and events.peak_floor("pmgc", 900000) == 900000 and events.peak_floor("cegc", 5) == 5
+assert out["peak"] == 1021380 and out["peak_when"] == "Fri 11 Dec (Esports Charts)", (out["peak"], out["peak_when"])
+assert [d["peak"] for d in out["days"]] == [752000, 1021380] and out["last_broadcast"]["peak"] == 1021380
+assert out["summary"]["peak"] == 1021380 and out["summary"]["day_rows"][0]["peak"] == 752000 and out["summary"]["day_rows"][1]["peak"] == 474683
+assert out["summary"]["hours"] == 16229578 + 1000000 and out["summary"]["airtime_h"] == 49.6, out["summary"]
+eventpage.peak_fix("pmgc", out)
+assert out["summary"]["hours"] == 17229578                                      # applied once
+assert events.peak_floor("pmgc", 500000) == 1021380 and events.peak_floor("pmgc", 1100000) == 1100000 and events.peak_floor("cegc", 5) == 5
 print("DAY KEEP OK")

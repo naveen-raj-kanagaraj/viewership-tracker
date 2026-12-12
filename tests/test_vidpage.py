@@ -62,4 +62,11 @@ vidpage.freeze_once()
 open("/tmp/vid_test.html", "w").write(html)
 open("/tmp/charts_test.html", "w").write(vidpage.charts_html(today.strftime("%Y-%m-%d"), "in", "all"))
 open("/tmp/charts_test_day.html", "w").write(vidpage.charts_html(day, "global", "all"))
+# the event page takes the scan's reading of the same stream when higher (Snax: 375,464 there, 417,921 here)
+from tracker import eventpage
+o = {"last_broadcast": {"streams": [{"vid": "JAEEk5wVynk", "viewers": 375464}, {"vid": "othervid001", "viewers": 400000}]},
+     "streams_all": [{"vid": "JAEEk5wVynk", "viewers": 375464}], "wp_all": [{"vid": "JAEEk5wVynk", "peak": 200000}]}
+eventpage._stream_fix(o)
+assert [x["viewers"] for x in o["last_broadcast"]["streams"]] == [417921, 400000] and o["streams_all"][0]["viewers"] == 417921
+assert o["wp_all"][0]["peak"] == 200000                    # over 1.5x apart: not trusted
 print("VIDPAGE OK")
