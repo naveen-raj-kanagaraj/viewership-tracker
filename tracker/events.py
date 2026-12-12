@@ -337,8 +337,8 @@ PRESETS = {
                  "category": ["PUBG Mobile", "Battlegrounds Mobile India"]},   # + every stream in these categories
         # Korea (owner, 12 Dec: Esports Charts counts SOOP and CHZZK for PMGC): live streams found by these search
         # words, counted while the title names PMGC (title_required)
-        "soop": {"category": ["PMGC", "배틀그라운드 모바일", "펍지 모바일"]},
-        "chzzk": {"category": ["PMGC", "배틀그라운드 모바일", "펍지 모바일"]},
+        "soop": {"category": ["PMGC", "배틀그라운드 모바일", "펍지 모바일", "모바일 글로벌 챔피언십"]},
+        "chzzk": {"category": ["PMGC", "배틀그라운드 모바일", "펍지 모바일", "모바일 글로벌 챔피언십"]},
         "twitch": {"category": ["PUBG MOBILE"],   # titled with the event (Twitch: top 100 by viewers)
                    "official": ["pubgmobileesports", "pubgmobile", "pubgmobiletr"]},   # PUBG MOBILE's own Twitch (11 Dec)
         # official PUBG MOBILE TikTok accounts that carried the Gauntlet (checked 28 Nov: their last lives were PMGC
@@ -366,6 +366,7 @@ PRESETS = {
         "allowed": [],
         "ended": False,
         "match": ["pmgc", "pubg mobile global championship", "pubgm global championship", "gc league", "gc gauntlet",
+                  "모바일 글로벌 챔피언십",     # Korean titles (SOOP / CHZZK): 'PUBG MOBILE Global Championship', not PGC (PC)
                   "2026 gc"],
         # the first four run every poll; the rest two at a time in turn (all of them in the first hour on air)
         "queries": ["PMGC 2026", "PMGC live", "PMGC watch party", "PUBG Mobile Global Championship",
