@@ -287,9 +287,21 @@ def now_total(key: str) -> dict:
     return {"now": int(mt[-1][1]) if on else 0, "on": on, "peak": events.peak_floor(key, d.get("peak") or 0)}
 
 
+def _safe_fix(key: str, d: dict):
+    """Corrections never take a page down (12 Dec: a bug in them gave CEGC's page a 500 for 50 minutes, live)."""
+    try:
+        peak_fix(key, d)
+    except Exception as e:
+        print(f"Peak corrections {key}: {type(e).__name__}: {str(e)[:120]}")
+
+
 def _settled(d: dict, key: str) -> dict:
-    peak_fix(key, d)                          # copies kept from before a correction get it too
-    return _settled_live(d, key)
+    _safe_fix(key, d)                         # copies kept from before a correction get it too
+    try:
+        return _settled_live(d, key)
+    except Exception as e:
+        print(f"Settled {key}: {type(e).__name__}: {str(e)[:120]}")
+        return d
 
 
 def _settled_live(d: dict, key: str) -> dict:
@@ -370,8 +382,11 @@ def _build(ev: dict) -> dict:
 
 def _build_inner(ev: dict) -> dict:
     st = events.stats(ev["key"])
-    raise_peaks(st.get("channels") or [])                    # every list made from these gets the same peak
-    raise_peaks((st.get("last_broadcast") or {}).get("streams") or [])
+    try:
+        raise_peaks(st.get("channels") or [])                # every list made from these gets the same peak
+        raise_peaks((st.get("last_broadcast") or {}).get("streams") or [])
+    except Exception as e:
+        print(f"Stream peaks {ev['key']}: {str(e)[:120]}")
     out = {"key": ev["key"], "name": ev["name"], "ticks": st.get("ticks", 0), "now": time.time(), "every": events.FAST_SEC,
            "next_start": events.next_start(ev["key"]),
            "links": {k: v for k, v in (ev.get("links") or {}).items()            # no links to other stats sites:
@@ -464,7 +479,7 @@ def _build_inner(ev: dict) -> dict:
         out["spark"] = events.stream_series(ev["key"], list(dict.fromkeys(sv)), t0, t1, limit=60)
     if events.PRESETS.get(ev["key"], {}).get("roster"):
         out["roster"] = _roster(out)
-    peak_fix(ev["key"], out)
+    _safe_fix(ev["key"], out)
     with _cache_lock:
         prev = _cache.get(ev["key"])
         out["_still"] = bool(prev and prev[1].get("ticks") == out.get("ticks") and not out.get("official_live"))

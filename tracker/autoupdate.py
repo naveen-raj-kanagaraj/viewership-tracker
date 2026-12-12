@@ -84,13 +84,128 @@ def check_once() -> str:
         _git("merge-base", "--is-ancestor", "HEAD", "origin/main")
     except subprocess.CalledProcessError:
         return "skipped: this copy has its own commits; update by hand"
+    if _bad() == remote:
+        return "skipped: this commit broke the site and was rolled back; waiting for a newer one"
     _git("merge", "--ff-only", "-q", "origin/main")
     if not _compiles():
         _git("reset", "--hard", "-q", head)
         return "rolled back: the new code did not compile"
+    if not _smoke():
+        _git("reset", "--hard", "-q", head)
+        _mark_bad(remote)
+        return "rolled back: the new code failed the page check before restart"
+    _write(_PREV, f"{head} {remote}")
     msg = _git("log", "--oneline", "-1")
     _restart(f"auto-update, now on {msg}")
     return "restarted"
+
+
+# ---------- never an outage from an update (owner, 12 Dec: "I don't ever want the site to face an outage") ----------
+# 1. Before restarting: a separate Python process loads the new code on an empty database and builds every event page,
+#    the hub and the API answers the site serves (12 Dec: a bug in the PMGC corrections gave every event page without
+#    corrections a 500, CEGC live, for 50 minutes; this check fails on exactly that). Fails -> rolled back, never runs.
+# 2. After restarting: the new process asks its own pages for 6 minutes; any page answering 5xx three times in a row
+#    -> back to the previous commit and restart. A rolled-back commit is skipped until a newer one arrives.
+_PREV = os.path.join(ROOT, "data", "autoupdate_prev")
+_BADF = os.path.join(ROOT, "data", "autoupdate_bad")
+SMOKE = os.path.join(ROOT, "tests", "smoke_pages.py")
+
+
+def _write(f, txt):
+    try:
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        with open(f, "w") as fh:
+            fh.write(txt)
+    except Exception as e:
+        print(f"Auto-update: could not write {f}: {e}")
+
+
+def _read(f) -> str:
+    try:
+        with open(f) as fh:
+            return fh.read().strip()
+    except Exception:
+        return ""
+
+
+def _bad() -> str:
+    return _read(_BADF)
+
+
+def _mark_bad(sha: str):
+    _write(_BADF, sha)
+    LAST.update(bad=sha[:7], bad_ts=int(time.time()))
+
+
+def _smoke() -> bool:
+    if not os.path.exists(SMOKE):
+        return True
+    try:
+        r = subprocess.run([sys.executable, SMOKE], cwd=ROOT, capture_output=True, text=True, timeout=240,
+                           env={**os.environ, "SMOKE": "1"})
+    except subprocess.TimeoutExpired:
+        print("Auto-update: page check timed out (kept the update)")
+        return True                     # slow is not broken
+    if r.returncode != 0:
+        print("Auto-update: page check failed: " + (r.stdout + r.stderr)[-1500:], flush=True)
+        LAST.update(smoke=(r.stdout + r.stderr)[-400:])
+        return False
+    return True
+
+
+def _urls() -> list:
+    u = ["/", "/global", "/india/charts", "/api/scene/live", "/api/home?region=in", "/api/health"]
+    try:
+        from tracker import events
+        for k in list(events._LIVE.keys())[:6] + ["pmgc", "cegc"]:
+            if events.get(k):
+                u += [f"/e/{k}/", f"/e/{k}/data"]
+    except Exception:
+        pass
+    return list(dict.fromkeys(u))
+
+
+def guard():
+    """After an update's restart: three 5xx in a row from any page -> the previous commit, restart."""
+    prev = _read(_PREV)
+    if not prev:
+        return
+    old, new = (prev.split() + [""])[:2]
+    import urllib.request
+    import urllib.error
+
+    def loop():
+        port = int(os.getenv("EVENT_WEB_PORT", "8092"))
+        fails = {}
+        t0 = time.time()
+        time.sleep(90)
+        while time.time() - t0 < 6 * 60 + 90:
+            for u in _urls():
+                code = 0
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}{u}", timeout=60) as r:
+                        code = r.status
+                except urllib.error.HTTPError as e:
+                    code = e.code
+                except Exception:
+                    code = 0                     # slow or busy right after a start: not counted as broken
+                fails[u] = fails.get(u, 0) + 1 if code >= 500 else 0
+                if fails[u] >= 3:
+                    try:
+                        head = _git("rev-parse", "HEAD")
+                        if old and head == new:
+                            print(f"Auto-update guard: {u} answered {code} three times; back to {old[:7]}", flush=True)
+                            _mark_bad(new)
+                            _git("reset", "--hard", "-q", old)
+                            _write(_PREV, "")
+                            _restart(f"rolled back {new[:7]}: {u} answered {code}")
+                    except Exception as e:
+                        print(f"Auto-update guard failed: {e}")
+                    return
+            time.sleep(40)
+        _write(_PREV, "")
+        LAST.update(guard="passed", guard_ts=int(time.time()))
+    threading.Thread(target=loop, daemon=True, name="update-guard").start()
 
 
 def _not_running(f: str) -> bool:
@@ -159,6 +274,7 @@ LAST = {}     # the last check and the last change (health page): live-list upda
 
 def start():
     watchdog()
+    guard()
     if os.getenv("AUTO_UPDATE", "true").lower() != "true":
         return
     every = max(1, int(os.getenv("AUTO_UPDATE_MIN", "1"))) * 60
