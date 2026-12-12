@@ -66,7 +66,7 @@ open("/tmp/charts_test_day.html", "w").write(vidpage.charts_html(day, "global", 
 from tracker import eventpage
 o = {"last_broadcast": {"streams": [{"vid": "JAEEk5wVynk", "viewers": 375464}, {"vid": "othervid001", "viewers": 400000}]},
      "streams_all": [{"vid": "JAEEk5wVynk", "viewers": 375464}], "wp_all": [{"vid": "JAEEk5wVynk", "peak": 200000}],
-     "summary": {"top_peak": [{"vid": "JAEEk5wVynk", "peak": 375464}], "top_hours": [{"vid": "JAEEk5wVynk", "peak": 375464}]},
+     "summary": {"top_peak": [{"url": "https://youtu.be/JAEEk5wVynk", "peak": 375464}], "top_hours": [{"vid": "JAEEk5wVynk", "peak": 375464}]},
      "wp": [{"vid": "JAEEk5wVynk", "viewers": 375464, "peak": 375464}]}
 eventpage._stream_fix(o)
 assert [x["viewers"] for x in o["last_broadcast"]["streams"]] == [417921, 400000] and o["streams_all"][0]["viewers"] == 417921
