@@ -161,18 +161,18 @@ def peak_fix(key: str, out: dict) -> dict:
         v = int(fx["peak"])
         dlabel = datetime.strptime(fx["date"], "%Y-%m-%d").strftime("%a %d %b")
         lab = dlabel                              # no source named on the site (owner, 12 Dec)
-        if v > (out.get("peak") or 0):
+        if v >= (out.get("peak") or 0):
             out["peak"], out["peak_when"] = v, lab
         for d in out.get("days") or []:
             if d.get("date") == fx["date"] and v > (d.get("peak") or 0):
                 d.update(peak=v, at="")
         lb = out.get("last_broadcast")
         if lb and lb.get("start") and datetime.fromtimestamp(lb["start"], events.REPORT_TZ).strftime("%Y-%m-%d") == fx["date"] \
-                and v > (lb.get("peak") or 0):
+                and v >= (lb.get("peak") or 0):
             lb["peak"], lb["peak_when"] = v, dlabel
         sm = out.get("summary")
         if sm:
-            if v > (sm.get("peak") or 0):
+            if v >= (sm.get("peak") or 0):
                 sm["peak"], sm["peak_when"] = v, lab
             for d in sm.get("day_rows") or []:
                 if d.get("day") == dlabel and v > (d.get("peak") or 0):
@@ -181,6 +181,8 @@ def peak_fix(key: str, out: dict) -> dict:
                 sm["best_day"] = {"day": dlabel, "peak": v}
     tf_ = events.PRESETS.get(key, {}).get("totals_fix")
     sm = out.get("summary")
+    if sm:
+        sm.pop("totals_src", None)
     if tf_ and sm and not sm.get("_tfix"):
         # their total as of their reading, plus what the tracker added since (the event keeps going)
         h = int(tf_["hours"]) + max(0, (sm.get("hours") or 0) - int(tf_.get("base_hours") or 0))
@@ -228,9 +230,7 @@ def _stream_fix(out: dict):
     """A stream's peak is the higher of the event tracker's 30-second readings and the scan's reading of the same video
     (sc_vstreams), when within 1.5x (12 Dec: Snax's Day 1 showed 375,464 here and 417,921 on his channel and video
     pages: YouTube showed 417,921 at 18:28 between the tracker's readings)."""
-    if out.get("_sfix"):
-        return
-    sm = out.get("summary") or {}
+    sm = out.get("summary") or {}               # every time (cheap, cached): copies kept from before a fix get it too
     lists = [((out.get("last_broadcast") or {}).get("streams") or [], "viewers"), (out.get("streams_all") or [], "viewers"),
              (out.get("wp_all") or [], "peak"), (out.get("wp") or [], "peak"), (sm.get("top_peak") or [], "peak"),
              (sm.get("top_hours") or [], "peak"), (sm.get("channels") or [], "peak")]
