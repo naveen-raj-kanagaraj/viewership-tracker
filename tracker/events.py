@@ -264,7 +264,10 @@ PRESETS = {
                        "src": "Esports Charts"},
         # Grand Finals 11-13 Dec, Istanbul: Match 1 at 15:10 UTC+3 = 5:40 PM IST each day (sportsdigest.in schedule).
         # next_start drives the countdown and starts the search for scheduled watch parties 3 hours before.
-        "next_start": ["2026-12-11 17:40", "2026-12-12 17:40", "2026-12-13 17:40"],
+        # 12 Dec: the official YouTube schedules (PUBG MOBILE Esports): Day 2 live at 14:35 IST (iZr9lVvLH4w),
+        # Day 3 at 13:15 IST (A7Rway1Kcug); Match 1 later. Full tracking starts PRE_SEC before.
+        "videos_extra": ["iZr9lVvLH4w", "A7Rway1Kcug"],   # the official Day 2 / Day 3 streams, counted from their first second
+        "next_start": ["2026-12-11 17:40", "2026-12-12 14:35", "2026-12-13 13:15"],
         "name": "PMGC 2026",                    # PUBG MOBILE Global Championship, Istanbul. Gauntlet 26-27 Nov (Team SouL
         "game": "PUBG Mobile",                  # plays), groups 29-30 Nov + 2-3 Dec, Last Chance 5-6 Dec, finals 11-13 Dec
         "auto": True,                           # created on startup; shows in Esports > tournaments while it runs
