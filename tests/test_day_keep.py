@@ -33,5 +33,15 @@ assert out["summary"]["peak"] == 1021380 and out["summary"]["day_rows"][0]["peak
 assert out["summary"]["hours"] == 16229578 + 1000000 and out["summary"]["airtime_h"] == 49.6, out["summary"]
 eventpage.peak_fix("pmgc", out)
 assert out["summary"]["hours"] == 17229578                                      # applied once
+# the split at a corrected peak adds up to it (12 Dec: 1,021,380 shown, split 270,285 + 566,172)
+o = {"peak": 836457, "peak_official": 304978, "peak_watch": 573993,
+     "days": [{"date": "2026-12-11", "peak": 836457, "split": {"official": 270285, "watch": 566172}}],
+     "last_broadcast": {"start": 1796983459, "peak": 836457, "split": {"official": 270285, "watch": 566172, "community": 0},
+                        "peak_official": 304978, "peak_watch": 573993, "streams": []}}
+eventpage.peak_fix("pmgc", o); eventpage.peak_fix("pmgc", o)
+sp = o["days"][0]["split"]
+assert sum(sp.values()) == 1021380 and sp["official"] == 330039, sp
+assert sum(o["last_broadcast"]["split"].values()) == 1021380 and o["last_broadcast"]["peak_watch"] == 691341
+assert o["peak_official"] == 330039 and o["peak_watch"] == 691341
 assert events.peak_floor("pmgc", 500000) == 1021380 and events.peak_floor("pmgc", 1100000) == 1100000 and events.peak_floor("cegc", 5) == 5
 print("DAY KEEP OK")
