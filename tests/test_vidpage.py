@@ -65,8 +65,12 @@ open("/tmp/charts_test_day.html", "w").write(vidpage.charts_html(day, "global", 
 # the event page takes the scan's reading of the same stream when higher (Snax: 375,464 there, 417,921 here)
 from tracker import eventpage
 o = {"last_broadcast": {"streams": [{"vid": "JAEEk5wVynk", "viewers": 375464}, {"vid": "othervid001", "viewers": 400000}]},
-     "streams_all": [{"vid": "JAEEk5wVynk", "viewers": 375464}], "wp_all": [{"vid": "JAEEk5wVynk", "peak": 200000}]}
+     "streams_all": [{"vid": "JAEEk5wVynk", "viewers": 375464}], "wp_all": [{"vid": "JAEEk5wVynk", "peak": 200000}],
+     "summary": {"top_peak": [{"vid": "JAEEk5wVynk", "peak": 375464}], "top_hours": [{"vid": "JAEEk5wVynk", "peak": 375464}]},
+     "wp": [{"vid": "JAEEk5wVynk", "viewers": 375464, "peak": 375464}]}
 eventpage._stream_fix(o)
 assert [x["viewers"] for x in o["last_broadcast"]["streams"]] == [417921, 400000] and o["streams_all"][0]["viewers"] == 417921
 assert o["wp_all"][0]["peak"] == 200000                    # over 1.5x apart: not trusted
+assert o["summary"]["top_peak"][0]["peak"] == 417921 and o["summary"]["top_hours"][0]["peak"] == 417921
+assert o["wp"][0]["viewers"] == 417921 and o["wp"][0]["peak"] == 417921
 print("VIDPAGE OK")

@@ -27,7 +27,7 @@ out = {"peak": 836457, "peak_when": "Fri 11 Dec, 06:14 PM IST",
                    "airtime_h": 58.2, "avg": 1,
                    "day_rows": [{"day": "Fri 27 Nov", "peak": 594305}, {"day": "Sun 06 Dec", "peak": 474683}]}}
 eventpage.peak_fix("pmgc", out)
-assert out["peak"] == 1021380 and out["peak_when"] == "Fri 11 Dec (Esports Charts)", (out["peak"], out["peak_when"])
+assert out["peak"] == 1021380 and out["peak_when"] == "Fri 11 Dec", (out["peak"], out["peak_when"])
 assert [d["peak"] for d in out["days"]] == [752000, 1021380] and out["last_broadcast"]["peak"] == 1021380
 assert out["summary"]["peak"] == 1021380 and out["summary"]["day_rows"][0]["peak"] == 752000 and out["summary"]["day_rows"][1]["peak"] == 474683
 assert out["summary"]["hours"] == 16229578 + 1000000 and out["summary"]["airtime_h"] == 49.6, out["summary"]

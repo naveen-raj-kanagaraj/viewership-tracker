@@ -160,7 +160,7 @@ def peak_fix(key: str, out: dict) -> dict:
     for fx in _fixes(key):
         v = int(fx["peak"])
         dlabel = datetime.strptime(fx["date"], "%Y-%m-%d").strftime("%a %d %b")
-        lab = dlabel + (f" ({fx['src']})" if fx.get("src") else "")
+        lab = dlabel                              # no source named on the site (owner, 12 Dec)
         if v > (out.get("peak") or 0):
             out["peak"], out["peak_when"] = v, lab
         for d in out.get("days") or []:
@@ -169,7 +169,7 @@ def peak_fix(key: str, out: dict) -> dict:
         lb = out.get("last_broadcast")
         if lb and lb.get("start") and datetime.fromtimestamp(lb["start"], events.REPORT_TZ).strftime("%Y-%m-%d") == fx["date"] \
                 and v > (lb.get("peak") or 0):
-            lb["peak"], lb["peak_when"] = v, (fx.get("src") or "corrected")
+            lb["peak"], lb["peak_when"] = v, dlabel
         sm = out.get("summary")
         if sm:
             if v > (sm.get("peak") or 0):
@@ -186,7 +186,7 @@ def peak_fix(key: str, out: dict) -> dict:
         h = int(tf_["hours"]) + max(0, (sm.get("hours") or 0) - int(tf_.get("base_hours") or 0))
         a = float(tf_["airtime_h"]) + max(0.0, (sm.get("airtime_h") or 0) - float(tf_.get("base_airtime_h") or 0))
         if h > (sm.get("hours") or 0):
-            sm.update(hours=h, airtime_h=round(a, 1), avg=round(h / max(a, 0.1)), _tfix=1, totals_src=tf_.get("src", ""))
+            sm.update(hours=h, airtime_h=round(a, 1), avg=round(h / max(a, 0.1)), _tfix=1)
     _stream_fix(out)
     return out
 
@@ -194,22 +194,16 @@ def peak_fix(key: str, out: dict) -> dict:
 _VSP = {}
 
 
-def _stream_fix(out: dict):
-    """A stream's peak is the higher of the event tracker's 30-second readings and the scan's reading of the same video
-    (sc_vstreams), when within 1.5x (12 Dec: Snax's Day 1 showed 375,464 here and 417,921 on his channel and video
-    pages: YouTube showed 417,921 at 18:28 between the tracker's readings)."""
-    if out.get("_sfix"):
-        return
-    lists = [((out.get("last_broadcast") or {}).get("streams") or [], "viewers"), (out.get("streams_all") or [], "viewers"),
-             (out.get("wp_all") or [], "peak"), (out.get("wp") or [], "peak")]
-    vids = {x.get("vid") for L, _ in lists for x in L if x.get("vid")}
+def _vsp(vids) -> dict:
+    """{vid: the scan's peak of that stream (sc_vstreams)}, cached 10 minutes."""
+    vids = {v for v in vids if v}
     need = [v for v in vids if v not in _VSP or time.time() - _VSP[v][0] > 600]
     if need:
         try:
             from tracker import scene, store as _st
+            got = {}
             with _st.reading():
                 c = scene._db()
-                got = {}
                 for k in range(0, len(need), 500):
                     part = need[k:k + 500]
                     for vid, pk in c.execute(f"SELECT vid, peak FROM sc_vstreams WHERE vid IN ({','.join('?' * len(part))})", part):
@@ -218,14 +212,35 @@ def _stream_fix(out: dict):
                 _VSP[v] = (time.time(), got.get(v, 0))
         except Exception as e:
             print(f"Stream peaks: {str(e)[:100]}")
+    return {v: (_VSP.get(v) or (0, 0))[1] for v in vids}
+
+
+def raise_peaks(items: list, f: str = "peak"):
+    """Each stream's peak: the higher of the tracker's readings and the scan's (within 1.5x)."""
+    sp = _vsp(x.get("vid") for x in items)
+    for x in items:
+        cur, v = x.get(f) or 0, sp.get(x.get("vid"), 0)
+        if cur and cur < v <= 1.5 * cur:
+            x[f] = v
+
+
+def _stream_fix(out: dict):
+    """A stream's peak is the higher of the event tracker's 30-second readings and the scan's reading of the same video
+    (sc_vstreams), when within 1.5x (12 Dec: Snax's Day 1 showed 375,464 here and 417,921 on his channel and video
+    pages: YouTube showed 417,921 at 18:28 between the tracker's readings)."""
+    if out.get("_sfix"):
+        return
+    sm = out.get("summary") or {}
+    lists = [((out.get("last_broadcast") or {}).get("streams") or [], "viewers"), (out.get("streams_all") or [], "viewers"),
+             (out.get("wp_all") or [], "peak"), (out.get("wp") or [], "peak"), (sm.get("top_peak") or [], "peak"),
+             (sm.get("top_hours") or [], "peak"), (sm.get("channels") or [], "peak")]
+    if not out.get("live"):
+        lists.append((out.get("wp") or [], "viewers"))
     for L, f in lists:
-        for x in L:
-            sp = (_VSP.get(x.get("vid")) or (0, 0))[1]
-            cur = x.get(f) or 0
-            if cur and cur < sp <= 1.5 * cur:
-                x[f] = sp
+        raise_peaks(L, f)
     for L, f in lists:
-        L.sort(key=lambda x: -(x.get(f) or 0))
+        if L is not sm.get("top_hours"):
+            L.sort(key=lambda x: -(x.get(f) or 0))
     out["_sfix"] = 1
 
 
@@ -320,6 +335,8 @@ def _build(ev: dict) -> dict:
 
 def _build_inner(ev: dict) -> dict:
     st = events.stats(ev["key"])
+    raise_peaks(st.get("channels") or [])                    # every list made from these gets the same peak
+    raise_peaks((st.get("last_broadcast") or {}).get("streams") or [])
     out = {"key": ev["key"], "name": ev["name"], "ticks": st.get("ticks", 0), "now": time.time(), "every": events.FAST_SEC,
            "next_start": events.next_start(ev["key"]),
            "links": {k: v for k, v in (ev.get("links") or {}).items()            # no links to other stats sites:
@@ -445,7 +462,7 @@ def _summary(ev: dict, st: dict) -> dict:
     wps = [c for c in co if c["kind"] == "watch party"]          # the co-streamer lists: watch parties (not players' POVs)
 
     def row(c):
-        return {"channel": c["channel"], "platform": c["platform"], "kind": c["kind"], "logo": logo(c), "url": c.get("url", ""),
+        return {"vid": c.get("vid", ""), "channel": c["channel"], "platform": c["platform"], "kind": c["kind"], "logo": logo(c), "url": c.get("url", ""),
                 "peak": c["peak"], "hours": round(c.get("hw") or 0), "avg": round(c.get("avg") or 0),
                 "day": tf(c["peak_at"]).strftime("%a %d %b") if c.get("peak_at") else ""}
     days = st.get("days") or []
