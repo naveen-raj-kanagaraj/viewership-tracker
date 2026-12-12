@@ -261,7 +261,7 @@ PRESETS = {
                      {"peak": 960154, "date": "2026-12-12", "src": "Esports Charts"}],    # Round 8 (tracker: 721,549)
         # Esports Charts' event totals as read 12 Dec 23:45 IST after Day 2 (they also read Facebook, SOOP, VK, CHZZK);
         # the tracker's own totals at that moment are the base, so what it adds after is added on top
-        "totals_fix": {"hours": 19189836, "airtime_h": 49.7, "base_hours": 13799529, "base_airtime_h": 58.2,
+        "totals_fix": {"hours": 19189836, "airtime_h": 49.7, "base_hours": 14796668, "base_airtime_h": 60.9,
                        "src": "Esports Charts"},
         # Grand Finals 11-13 Dec, Istanbul: Match 1 at 15:10 UTC+3 = 5:40 PM IST each day (sportsdigest.in schedule).
         # next_start drives the countdown and starts the search for scheduled watch parties 3 hours before.
