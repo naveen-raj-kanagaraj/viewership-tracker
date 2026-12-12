@@ -98,6 +98,14 @@ __PANEL_CSS__
 .lvc{border-color:#ff4d5e55;background:linear-gradient(180deg,#1d1220,#13131c 60%)}.lvdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff4d5e;margin-right:8px;vertical-align:middle;animation:lvp 1.2s infinite}@keyframes lvp{50%{opacity:.3}}
 .lvbig{padding:6px 16px 0;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.lvbig b{font:700 54px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}.lvbig span{font-size:13px}.lvbig .up{color:var(--lime)}.lvbig .dn{color:#ff4d5e}
 .vk.lvk{grid-template-columns:repeat(3,1fr)!important}.vk.lvk div:last-child{grid-column:auto!important}#lvchart{display:block;width:calc(100% - 32px);height:220px;margin:12px 16px 16px}@media(max-width:640px){.lvbig b{font-size:42px}#lvchart{height:170px;width:calc(100% - 24px);margin:10px 12px 12px}.lvbig{padding:6px 12px 0}}
+.dbd{padding:4px 16px 14px}.dbd .r{display:grid;grid-template-columns:86px minmax(0,1fr) 92px 74px 92px 64px 74px;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid #1c1c29}
+.dbd .r.h{font:500 11px "Barlow Condensed",sans-serif;color:var(--muted);letter-spacing:.05em;padding:4px 0;border-bottom:1px solid var(--line)}.dbd .r>:nth-child(n+3){text-align:right}
+.dbd .r .d{font-size:13px;color:var(--muted)}.dbd .r .d b{display:block;color:var(--ink);font-weight:600}.dbd .r .t{min-width:0}.dbd .r .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dbd .r .t small{color:var(--muted);font-size:11px}.dbd .r .n{font:600 15px "Barlow",sans-serif;font-variant-numeric:tabular-nums}.dbd .r .n small{display:block;font:400 11px "Barlow",sans-serif;color:var(--muted)}
+.dbd .r.today{background:linear-gradient(90deg,#ff4d5e14,transparent 70%)}.dbd .r.best .pk{color:var(--lime)}.dbd .bar{height:4px;background:#262636;border-radius:2px;margin-top:4px;overflow:hidden}.dbd .bar i{display:block;height:100%;background:#a58bff}
+.dbd .r.today .bar i{background:#ff4d5e}.dbd .r.best .bar i{background:var(--lime)}
+.dsum{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:6px 16px 4px}.dsum div{background:#1a1a26;padding:10px 12px}.dsum b{display:block;font:700 22px/1.15 "Barlow",sans-serif}.dsum span{font-size:12px;color:var(--muted)}.dsum .up{color:var(--lime)}.dsum .dn{color:#ff4d5e}
+@media(max-width:640px){.dbd .r .t div{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.dbd{padding:4px 12px 12px}.dbd .r{grid-template-columns:58px minmax(0,1fr) 78px 70px}.dbd .r>:nth-child(4),.dbd .r>:nth-child(6),.dbd .r>:nth-child(7){display:none}.dsum{grid-template-columns:1fr 1fr;padding:6px 12px 4px}}
 </style></head><body>
 <div class="top"><div class="in"><a class="brand" href="__HOME__">__BRAND__</a><span class="beta">BETA</span><span class="nav"><a href="__HOME__">DASHBOARD</a><a href="__RP__/rankings">RANKINGS</a><a href="/map">MAP</a></span></div></div>
 <div class="wrap">
@@ -110,6 +118,7 @@ __PANEL_CSS__
  <div class="lvbig"><b id="lvnow">-</b><span id="lvd"></span></div>
  <div class="vk lvk"><div><b id="lvpk">-</b>peak this stream</div><div><b id="lvavg">-</b>average this stream</div><div><b id="lvdur">-</b>live for</div></div>
  <canvas id="lvchart"></canvas></div>
+<div class="card" id="dbdcard" style="display:none"><h2>Day by day</h2><div class="cap">Every day this channel was live: the most watching at once, the average while live, hours watched and how long it streamed (recorded by this site), and the views its streams that day have now. Times IST.</div><div class="dsum" id="dsum"></div><div class="dbd" id="dbd"></div></div>
 <div class="card" id="vidcard" style="display:none"><div class="vhead"><div><h2>Channel performance</h2><div class="cap" id="vidcap"></div></div><button class="btn" id="vshare">SHARE</button></div>
  <div class="vk life" id="lifek"></div>
  <div class="vtools"><div class="vseg" id="vrange"></div><div class="vseg" id="vkind"></div><div class="vseg" id="vmetric"></div><div class="vseg" id="vsort"></div></div>
@@ -146,7 +155,7 @@ function imgErr(i){if(!i.dataset.r&&i.dataset.sid){i.dataset.r=1;i.src='/api/log
 const av=x=>x.logo||x.sid?`<img src="${esc(x.logo||('/api/logo?sid='+encodeURIComponent(x.sid)))}" alt="" referrerpolicy="no-referrer" data-sid="${esc(x.logo?x.sid||'':'')}" data-ini="${ini(x.name)}" onerror="imgErr(this)">`:`<span class="ph">${ini(x.name)}</span>`;
 const liveMap=()=>({});let OPEN=null;function render(){}
 __PANEL_JS__
-let VR=30,VRANGE='30d',VKIND='all',VMET='views',VSORT='top',VID=null,CDATA=null;
+let VR=30,VRANGE='30d',VKIND='all',VMET='views',VSORT=SID.startsWith('yt:')?'top':'new',VID=null,CDATA=null;
 if(window.LGE_AUTH&&LGE_AUTH.on&&!LGE_AUTH.in){VR=7;VRANGE='7d'}   // visitors: the last 7 days (sign in for more)
 const RANGES=[['7d','7D'],['30d','30D'],['90d','90D'],['6m','6M'],['ytd','YTD'],['1y','1Y'],['all','ALL TIME']];
 const KINDC={uploads:'#a58bff',shorts:'#4cc9f0',live:'#ff4d5e'},kindOf=v=>v.live?'live':v.short?'shorts':'uploads',KINDN={uploads:'Videos',shorts:'Shorts',live:'Live'};
@@ -401,12 +410,41 @@ async function load(){try{const r_=await fetch('/api/channel?sid='+encodeURIComp
  document.getElementById('hd').innerHTML=`${av(c)}<div style="min-width:0"><h1>${esc(c.name)}</h1><div class="meta"><b style="color:${COL[c.platform]}">${NAMES[c.platform]||''}</b>${c.country?' · '+esc(c.country):''}${S&&S.subs!=null?' · <b>'+fmt(S.subs)+'</b> subscribers':''}${now||c.last_live?' · ':''}${now?`<span class="lv">LIVE</span><b id="hdnow">${full(LV.on&&LV.last!=null?LV.last:now)}</b> watching${c.game?' · '+esc(c.game):''}`:c.last_live?'last live '+ago(c.last_live):''}</div>${now&&c.title?`<div class="meta" style="margin-top:6px">${esc(c.title)}</div>`:''}</div>
   ${rankBadges(c)}
   <div class="act"><a class="btn${now?' red':''}" href="${esc(c.url)}" target="_blank" rel="noopener">${now?'WATCH LIVE':'OPEN'} ON ${(NAMES[c.platform]||'').toUpperCase()}</a><a class="btn ghost" href="${RP}/compare?c=${encodeURIComponent(SID)}">COMPARE</a><a class="btn ghost" href="/kit/${encodeURIComponent(SID)}">MEDIA KIT</a></div>`;
- CDATA=c;viewsCard(c);renderLife();document.getElementById('chshare').style.display='';
+ CDATA=c;viewsCard(c);renderLife();dayByDay();document.getElementById('chshare').style.display='';
  {const pl=document.getElementById('pastlive');pl.innerHTML=now?`<div class="ps"><a href="${esc(c.url)}" target="_blank" rel="noopener"><span class="d"><span class="lv">LIVE</span> now</span><span class="t">${esc(c.title||'Live now')}</span><span class="n">-</span><span class="n" id="plnow">${fmt(now)}<small>watching</small></span><span class="n">-</span></a></div>`:'';
   if(now)pl.closest('.card').style.display=''}
  const seen=c.periods&&((c.periods.all&&c.periods.all.days)||c.seen);   // visitors: no all-time column, the flag says
  document.getElementById('lcard').style.display=seen?'':'none';if(seen)document.getElementById('stats').innerHTML=panel(SID)}catch(e){console.error(e);setTimeout(load,8000)}}
-async function past(){try{const j=await (await fetch('/api/past?sid='+encodeURIComponent(SID))).json();const L=j.streams||[];
+
+// day by day (owner, 12 Dec: "if a stream is going live I want to see the previous days' viewership and peaks"; PGL's
+// page spread them over three cards)
+let PST=[];
+function dayByDay(){const c=CDATA;if(!c)return;const box=document.getElementById('dbdcard');
+ const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});const by={};
+ (c.days||[]).forEach(d=>{by[d.day]={day:d.day,peak:d.peak||0,at:d.at,avg:d.avg||0,hw:d.hw||0,hours:d.hours||0,game:d.game||'',views:0,titles:[]}});
+ PST.forEach(x=>{if(!x.day)return;const r=by[x.day]||(by[x.day]={day:x.day,peak:x.peak_day||x.peak||0,at:null,avg:0,hw:0,hours:(x.secs||0)/3600,game:'',views:0,titles:[]});
+  if(x.views!=null)r.views+=x.views;if(x.title&&!r.titles.includes(x.title))r.titles.push(x.title);if(!r.peak&&(x.peak_day||x.peak))r.peak=x.peak_day||x.peak});
+ if(LV.on){const r=by[today]||(by[today]={day:today,peak:0,at:null,avg:0,hw:0,hours:0,game:'',views:0,titles:[]});r.live=true;r.now=LV.last;
+  if((LV.peak||0)>r.peak){r.peak=LV.peak;r.at=null}if(LV.title&&!r.titles.length)r.titles.push(LV.title);if(LV.game)r.game=r.game||LV.game}
+ const L=Object.values(by).filter(r=>r.peak||r.views||r.live).sort((a,b)=>a.day<b.day?1:-1).slice(0,21);
+ if(L.length<2&&!LV.on){box.style.display='none';return}box.style.display='';
+ const mx=Math.max(...L.map(r=>r.peak))||1,best=L.reduce((a,r)=>r.peak>a.peak?r:a,L[0]),dl=(d,o)=>new Date(d+'T12:00:00+05:30').toLocaleDateString('en-IN',Object.assign({timeZone:'Asia/Kolkata',day:'numeric',month:'short'},o||{}));
+ const t=L.find(r=>r.day===today),prev=L.find(r=>r.day<today);
+ const pct=(a,b)=>b?Math.round(100*(a-b)/b):null,P=(v)=>v==null?'':`<span class="${v>=0?'up':'dn'}">${v>=300?(v/100+1).toFixed(0)+'x':(v>=0?'+':'')+v+'%'}</span>`;
+ const avg7=L.filter(r=>r.day<today).slice(0,7),a7=avg7.length?Math.round(avg7.reduce((s,r)=>s+r.peak,0)/avg7.length):0;
+ const last=t||L[0],before=L[L.indexOf(last)+1],hw7=L.slice(0,7).reduce((s,r)=>s+(r.hw||0),0),wd=d=>dl(d,{weekday:'short'}).replace(',','');
+ document.getElementById('dsum').innerHTML=[
+  [full(last.peak),`${last.live?'peak today so far':last.day===today?'peak today':'peak, last day live ('+wd(last.day)+')'}${before&&before.peak?' · '+P(pct(last.peak,before.peak))+' vs '+wd(before.day):''}`],
+  t&&before?[full(before.peak),`peak ${wd(before.day)}${before.at?' at '+ist(before.at,{hour:'numeric',minute:'2-digit'}):''}`]:[fmt(hw7)+'h',`hours watched, last ${Math.min(7,L.length)} live days`],
+  [full(best.peak),'best day: '+wd(best.day)],
+  a7?[full(a7),`average peak, last ${avg7.length} live days`]:null].filter(Boolean).map(k=>`<div><b>${k[0]}</b><span>${k[1]}</span></div>`).join('');
+ document.getElementById('dbd').innerHTML=`<div class="r h"><span>DAY</span><span>STREAM</span><span>PEAK</span><span>AVERAGE</span><span>HOURS WATCHED</span><span>LIVE FOR</span><span>VIEWS</span></div>`+L.map(r=>{
+  const p=L[L.indexOf(r)+1],dp=p&&r.peak&&p.peak?pct(r.peak,p.peak):null;
+  return `<div class="r${r.live?' today':''}${r===best?' best':''}"><span class="d"><b>${r.day===today?'Today':dl(r.day,{weekday:'short'}).split(' ')[0].replace(',','')}</b>${dl(r.day)}</span>
+  <span class="t"><div>${r.live?'<span class="lv">LIVE</span>':''}${esc(r.titles[0]||r.game||'')}</div><small>${r.titles.length>1?(r.titles.length)+' streams · ':''}${esc(r.titles[0]&&r.game?r.game:'')}${r.live&&r.now!=null?' · '+full(r.now)+' watching now':''}</small><div class="bar"><i style="width:${Math.round(100*r.peak/mx)}%"></i></div></span>
+  <span class="n pk">${r.peak?full(r.peak):'-'}<small>${r.at?ist(r.at,{hour:'numeric',minute:'2-digit'}):dp!=null?(dp>=300?(dp/100+1).toFixed(0)+'x':(dp>=0?'+':'')+dp+'%')+' vs day before':''}</small></span>
+  <span class="n">${r.avg?fmt(r.avg):'-'}</span><span class="n">${r.hw?fmt(r.hw)+'h':'-'}</span><span class="n">${r.hours?hm(r.hours*3600):'-'}</span><span class="n">${r.views?fmt(r.views):'-'}</span></div>`}).join('')}
+async function past(){try{const j=await (await fetch('/api/past?sid='+encodeURIComponent(SID))).json();const L=j.streams||[];PST=L;dayByDay();
  const U=[];if(U.length){
   document.getElementById('ups').innerHTML=`<div class="ps"><div class="hdr"><span>POSTED</span><span>VIDEO</span><span>LENGTH</span><span>VIEWS</span><span></span></div>${U.map(x=>`<a href="${esc(VP(x))}"><span class="d">${x.ts?ist(x.ts,{day:'numeric',month:'short'}):''}${x.when?'<br>'+esc(x.when.replace('Streamed ','')):''}</span><span class="t">${esc(x.title)}</span><span class="n">${x.secs?hm(x.secs):'-'}</span><span class="n">${x.views!=null?fmt(x.views):'-'}</span><span></span></a>`).join('')}</div>`}
  document.getElementById('pcap').textContent=(j.source?'From '+j.source+'. Views = total views of the stream, including replays. Peak live = the most watching that stream at once (from 13 Nov 2026), or for earlier days the peak of all the channel streams at once that day. Recorded by this site.':'')+(j.note?' '+j.note:'');
@@ -428,6 +466,7 @@ async function liveTick(){clearTimeout(LV.t);let j;try{j=await (await fetch('/ap
  document.getElementById('lvnow').textContent=full(j.now);{const h=document.getElementById('hdnow');if(h)h.textContent=full(j.now);const p=document.getElementById('plnow');if(p)p.innerHTML=fmt(j.now)+'<small>watching</small>'}   // the header too: the page data can be minutes old (28 Nov: 2,123 vs Kick 5,128)
  document.getElementById('lvd').innerHTML=d?`<span class="${d>0?'up':'dn'}">${d>0?'&#9650; +':'&#9660; '}${full(d)}</span> since last reading`:'watching now';
  document.getElementById('lvpk').textContent=fmt(j.peak);document.getElementById('lvavg').textContent=fmt(j.avg);
+ {const was=LV.peak;LV.peak=j.peak;LV.title=j.title;LV.game=j.game;if(!LV.dbt||Date.now()-LV.dbt>15000||j.peak!==was){LV.dbt=Date.now();dayByDay()}}
  document.getElementById('lvdur').textContent=j.start?hm(Date.now()/1000-j.start):'-';
  document.getElementById('lvcap').textContent=(j.game?j.game+' · ':'')+(j.title||'')+` · updates every ${j.every<=2?'2 seconds':Math.round(j.every/60)+' min'}`;
  const w=document.getElementById('lvwatch');if(j.url)w.href=j.url;
