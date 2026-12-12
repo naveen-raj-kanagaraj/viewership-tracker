@@ -2724,10 +2724,17 @@ def stats(key: str, since: float = 0, until: float = None) -> dict:
         c = _db()
         ticks = [dict(r) for r in c.execute("SELECT * FROM ev_ticks WHERE event=? AND ts>=? AND ts<=? ORDER BY ts",
                                              (key, since, until))]
-        samples = [dict(r) for r in c.execute(
-            "SELECT s.ts, s.vid, s.viewers, t.channel, t.title, t.kind, t.channel_id FROM ev_samples s JOIN ev_streams t "
-            "ON t.event=s.event AND t.vid=s.vid WHERE s.event=? AND s.ts>=? AND s.ts<=? ORDER BY s.ts",
-            (key, since, until))]
+        # two plain reads, joined here: as one JOIN, SQLite could walk the streams first and scan every sample of the
+        # event once per stream (13 Dec: PMGC's page build ran 35+ minutes after a restart)
+        meta = {r[0]: (r[1], r[2], r[3], r[4]) for r in c.execute(
+            "SELECT vid, channel, title, kind, channel_id FROM ev_streams WHERE event=?", (key,))}
+        samples = []
+        for ts, vid, v in c.execute("SELECT ts, vid, viewers FROM ev_samples INDEXED BY ev_samples_ix "
+                                    "WHERE event=? AND ts>=? AND ts<=? ORDER BY ts", (key, since, until)):
+            m = meta.get(vid)
+            if m:
+                samples.append({"ts": ts, "vid": vid, "viewers": v, "channel": m[0], "title": m[1], "kind": m[2],
+                                "channel_id": m[3]})
     out = {"ticks": len(ticks)}
     if not ticks:
         return out
