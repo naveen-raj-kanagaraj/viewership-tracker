@@ -24,7 +24,8 @@ def folder() -> str:
     return d
 
 
-MARGIN = 3e9          # bytes left free after a backup (the live database's log grows while it runs)
+MARGIN = 8e9          # bytes left free after a backup: the copy is one long read, the live log grows all the while
+                      # (13 Dec: the disk filled and the site stopped saving)
 
 
 def _clear_parts():
@@ -122,6 +123,62 @@ def make() -> str:
     for old in sorted(glob.glob(os.path.join(folder(), "tracker-*.db")))[:-keep]:
         os.remove(old)
     return dest
+
+
+GUARD_GB = float(os.getenv("DISK_GUARD_GB", "4"))     # under this, free the disk
+FLOOR_GB = float(os.getenv("DISK_FLOOR_GB", "1.5"))   # under this, even the last backup goes (the live site first)
+_GUARD = {"last": 0, "freed": []}
+
+
+def disk_guard():
+    """Every minute: a full disk stops every write (13 Dec 05:40 IST: 0 GB free, live numbers frozen, no update could
+    even download). Under GUARD_GB free: half-made copies, then old nightly backups (newest kept), then under FLOOR_GB
+    the newest too. Telegram is told what went."""
+    import shutil
+    free = shutil.disk_usage(folder()).free / 1e9
+    if free >= GUARD_GB:
+        return free
+    gone = []
+    _clear_parts()
+    for pat in ("tracker-*.db", "users-*.db", "ask-*.db"):
+        files = sorted(glob.glob(os.path.join(folder(), pat)))
+        for old in files[:-1]:
+            try:
+                os.remove(old)
+                gone.append(os.path.basename(old))
+            except OSError:
+                pass
+    free = shutil.disk_usage(folder()).free / 1e9
+    if free < FLOOR_GB:
+        for f in sorted(glob.glob(os.path.join(folder(), "tracker-*.db"))):
+            try:
+                os.remove(f)
+                gone.append(os.path.basename(f))
+            except OSError:
+                pass
+        free = shutil.disk_usage(folder()).free / 1e9
+    msg = f"Disk guard: {free:.1f} GB free" + (f" after removing {', '.join(gone)}" if gone else " (nothing left to remove)")
+    print(msg, flush=True)
+    _GUARD.update(last=int(time.time()), freed=gone[-6:], free_gb=round(free, 1))
+    if gone or time.time() - _GUARD.get("told", 0) > 3600:
+        _GUARD["told"] = time.time()
+        try:
+            from tracker import eventlog
+            eventlog._send("letsgrowesports: " + msg)
+        except Exception:
+            pass
+    return free
+
+
+def start_guard():
+    def loop():
+        while True:
+            try:
+                disk_guard()
+            except Exception as e:
+                print(f"Disk guard failed: {str(e)[:120]}", flush=True)
+            time.sleep(60)
+    threading.Thread(target=loop, daemon=True, name="disk-guard").start()
 
 
 def start():
