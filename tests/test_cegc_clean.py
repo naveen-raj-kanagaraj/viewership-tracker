@@ -32,8 +32,7 @@ with store._lock:
         c.executemany("INSERT INTO ev_samples VALUES (?,?,?,?)", [(K, t, "kick:skyesports", 10), (K, t, "kick:lolzzzgaming", 6000)])
         c.execute("INSERT INTO ev_ticks VALUES (?,?,?,?,?,?,?)", (K, t, 6010, 2, 10, 6000, 0))
     c.commit()
-p = cegcclean.plan(K)
-s = cegcclean.summary(p)
+s = cegcclean.plan(K)
 a, b = s["days"]
 assert a["day"] == "2026-11-29" and a["peak_before"] == 77000 and a["peak_after"] == 8000, a
 assert a["split_after"] == {"official": 5000, "watch": 3000}, a
