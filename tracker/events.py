@@ -2346,6 +2346,11 @@ def run_fast_forever():
                     reportzip.tick()       # weekly / monthly data zip for the owner (own thread)
                 except Exception as e:
                     print(f"Report zip: {str(e)[:150]}")
+                try:
+                    from tracker import datarepo
+                    datarepo.tick()        # every day's data to the private GitHub data repo (own thread)
+                except Exception as e:
+                    print(f"Data repo: {str(e)[:150]}")
                 evs = [ev for ev in events().values() if ev.get("active")]
                 for ev in evs:       # automatic trackers: official / watch party by the publisher-name rule (once)
                     try:
