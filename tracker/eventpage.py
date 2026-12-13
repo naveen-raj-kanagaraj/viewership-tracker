@@ -69,6 +69,7 @@ def _overlay(out: dict, ev: dict, light: bool = False):
     out["official_live"] = True
     out["method"] = out.get("method") or events._FASTSTATE.get("method", "")
     if mr and time.time() - mr[0] < 20:
+        t_end = time.time() + 1.0            # 13 Dec: looking up 190 new streams one by one (India check) took minutes
         cur = {r["vid"]: r["viewers"] for r in mr[1]}
         live = []
         for x in out.get("live") or []:
@@ -76,6 +77,7 @@ def _overlay(out: dict, ev: dict, light: bool = False):
                 live.append({**x, "viewers": cur.pop(x["vid"])})
         for r in mr[1]:                          # streams the full stats haven't caught up with yet
             if r["vid"] in cur and r["viewers"] > 0:
+                light = light or time.time() > t_end
                 live.append({"vid": r["vid"], "channel": r.get("channel", ""), "title": r.get("title", ""), "kind": r["kind"],
                              "platform": events.platforms.platform_of(r["vid"]), "viewers": r["viewers"],
                              "url": events.yt_link(r["vid"]), "logo": "" if light else events.avatar(r.get("channel_id", "")),
