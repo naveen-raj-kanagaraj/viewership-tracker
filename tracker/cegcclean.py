@@ -91,7 +91,8 @@ def day_plan(c, key: str, day: str, streams: dict) -> dict:
     games = {}
     for sid, g in c.execute("SELECT sid, game FROM sc_daily WHERE day=?", (day,)):
         games.setdefault(sid, set()).add(g)
-    has_fine = c.execute("SELECT 1 FROM ev_fine WHERE event=? AND ts>=? AND ts<? LIMIT 1", (key, t0, t1)).fetchone()
+    has_fine = c.execute("SELECT 1 FROM ev_fine INDEXED BY ev_fine_ix WHERE event=? AND ts>=? AND ts<? LIMIT 1",
+                         (key, t0, t1)).fetchone()
     removed, per_vid = {"samples": [], "fine": []}, {}
     why_vid = {}
     for vid, (ch, title, kind) in streams.items():
@@ -101,11 +102,13 @@ def day_plan(c, key: str, day: str, streams: dict) -> dict:
             why_vid[vid] = "YouTube title is not CEGC"
         elif not _yt(vid) and vid.lower() in games and "BGMI" not in games[vid.lower()]:
             why_vid[vid] = "not BGMI that day"
-    for src, table in (("samples", "ev_samples"), ("fine", "ev_fine")):
+    for src, table, ix in (("samples", "ev_samples", "ev_samples_ix"), ("fine", "ev_fine", "ev_fine_ix")):
         if src == "fine" and not has_fine:
             continue
-        for rid, ts, vid, v in c.execute(f"SELECT rowid, ts, vid, viewers FROM {table} WHERE event=? AND ts>=? AND ts<?",
-                                         (key, t0, t1)):
+        # INDEXED BY: without it the planner scanned the whole table (13 Dec: the first plan ran 30+ minutes and held
+        # the database log at 5 GB during the PMGC final)
+        for rid, ts, vid, v in c.execute(f"SELECT rowid, ts, vid, viewers FROM {table} INDEXED BY {ix} "
+                                         "WHERE event=? AND ts>=? AND ts<?", (key, t0, t1)):
             why = "no CEGC broadcast that day" if drop else (
                 why_vid.get(vid) or (None if w0 <= ts <= w1 else "outside the CEGC broadcast"))
             if why:
@@ -164,11 +167,17 @@ def day_plan(c, key: str, day: str, streams: dict) -> dict:
 
 
 def plan(key: str = KEY) -> dict:
+    """One short read per day (a single long read keeps the database log from being reset)."""
     with store.reading():
         c = events._db()
         streams = {r[0]: (r[1], r[2], r[3]) for r in c.execute(
             "SELECT vid, channel, title, kind FROM ev_streams WHERE event=?", (key,))}
-        days = [day_plan(c, key, d, streams) for d in _days(c, key)]
+        dl = _days(c, key)
+    days = []
+    for d in dl:
+        with store.reading():
+            days.append(day_plan(events._db(), key, d, streams))
+        time.sleep(0.5)
     return {"days": days, "made": int(time.time()),
             "peak_before": max((d["peak_before"] for d in days), default=0),
             "peak_after": max((d["peak_after"] for d in days), default=0)}
@@ -249,10 +258,30 @@ def apply(key: str = KEY) -> dict:
     return s
 
 
+_BUSY = [False]
+
+
 def run_once():
-    """From the minutely loop: plan once (again every 6 hours until applied), apply on the live list's word."""
-    if store.kv_get(DONE) or not events.get(KEY):
+    """From the minutely loop: starts the work on its own thread (the first plan held the minutely loop 30 minutes)."""
+    if _BUSY[0] or store.kv_get(DONE) or not events.get(KEY):
         return
+    last = store.kv_get(PLAN) or {}
+    wants = "clean-1" in (events.live_list(KEY).get("fix") or [])
+    if not wants and time.time() - (last.get("made") or 0) <= 6 * 3600:
+        return
+    _BUSY[0] = True
+
+    def go():
+        try:
+            _work()
+        finally:
+            _BUSY[0] = False
+    import threading
+    threading.Thread(target=go, daemon=True, name="cegc-clean").start()
+
+
+def _work():
+    """Plan once (again every 6 hours until applied), apply on the live list's word."""
     if "clean-1" in (events.live_list(KEY).get("fix") or []):
         apply()
         return
