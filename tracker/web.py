@@ -503,7 +503,29 @@ def ev_data(key):
                 lk.release()
         else:
             hit = _EVD.get(key) or hit
+            if time.time() - hit[0] > 5:             # the full answer is stuck being made: the live numbers from memory
+                hit = _evd_light(key, hit)
     return Response(hit[1], mimetype="application/json")
+
+
+_EVLIGHT = {}
+
+
+def _evd_light(key, hit):
+    """13 Dec, PMGC final: one slow build of the full answer kept every visitor on an 8-minute-old copy (only one
+    request builds; the rest get the last copy). Past 5 s the last copy is served with the live counter's numbers."""
+    lt = _EVLIGHT.get(key)
+    if lt and time.time() - lt[0] < 1.5:
+        return lt
+    try:
+        out = eventpage.light_live(json.loads(hit[1]), key)
+        out["code"] = _code()
+        lt = (time.time(), json.dumps(out, separators=(",", ":")))
+        _EVLIGHT[key] = lt
+        return lt
+    except Exception as e:
+        print(f"Event data light {key}: {str(e)[:150]}")
+        return hit
 
 
 @app.route("/e/<key>/now")

@@ -2909,6 +2909,7 @@ def stats(key: str, since: float = 0, until: float = None) -> dict:
 
 
 _AV_BUSY = set()
+_AV_SAVING = set()
 
 
 def _scan_logo(sid: str) -> str:
@@ -2929,8 +2930,15 @@ def avatar(cid: str) -> str:
         return ""
     if platforms.is_other(cid):
         u = platforms.logo(cid) or store.kv_get(f"ev_avatar:{cid}") or _scan_logo(cid)
-        if u and store.kv_get(f"ev_avatar:{cid}") != u:
-            store.kv_set(f"ev_avatar:{cid}", u)
+        if u and store.kv_get(f"ev_avatar:{cid}") != u and cid not in _AV_SAVING:
+            _AV_SAVING.add(cid)              # saved off the caller's thread: the page's live answer waited on the write lock
+
+            def save(k=f"ev_avatar:{cid}", v=u, c_=cid):
+                try:
+                    store.kv_set(k, v)
+                finally:
+                    _AV_SAVING.discard(c_)
+            threading.Thread(target=save, daemon=True).start()
         return u or ""
     u = store.kv_get(f"ev_avatar:{cid}")
     if not u:
