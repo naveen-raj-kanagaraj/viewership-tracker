@@ -724,6 +724,7 @@ def _health() -> dict:
         "twitch_login": _twitch_login_state(),
         "daily_csv": store.kv_get("ev_csv_last"),
         "report_zip": store.kv_get("report_zip_last"),
+        "datarepo": _datarepo_status(),
         "minutely": dict(__import__("tracker.events", fromlist=["x"]).MINUTE),
         "autoupdate": dict(__import__("tracker.autoupdate", fromlist=["x"]).LAST),
         "fixes": {"scene_sync": store.kv_get("ev_scene_sync_last"), "scene_sync_err": store.kv_get("ev_scene_sync_err"),
@@ -746,6 +747,14 @@ def _health() -> dict:
         "recent": [f"{time.strftime('%H:%M:%S', time.gmtime(t))}Z {s}" for t, s in list(sys.stdout.lines)[-40:]]
                   if isinstance(sys.stdout, _Tee) else [],
     }
+
+
+def _datarepo_status():
+    try:
+        from tracker import datarepo
+        return datarepo.status()
+    except Exception as e:
+        return {"error": str(e)[:150]}
 
 
 @app.route("/api/health")

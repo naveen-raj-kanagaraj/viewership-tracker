@@ -50,7 +50,7 @@ def _where(cols: list, t0: int, t1: int):
     return None
 
 
-CHUNK = 1_000_000     # rows per CSV file (a big table becomes name_1.csv, name_2.csv ...)
+CHUNK = 300_000       # rows per CSV file (a big table becomes name_1.csv, name_2.csv ...); compressed well under PART
 STEP = 100_000        # rowids per read
 
 
@@ -181,10 +181,11 @@ def build(t0: int, t1: int, label: str) -> list:
     with open(os.path.join(tmp, "README.txt"), "w") as f:
         f.write("\n".join(readme) + "\n")
     files.insert(0, "README.txt")
-    # pack, splitting into parts under Telegram's limit (CSV compresses about 6 to 1)
+    # pack, splitting into parts under Telegram's limit by each file's real compressed size (13 Dec: the guess of 6 to
+    # 1 made 67 MB parts and Telegram refused 3 of 4 with 413)
     groups, cur_g, size = [], [], 0
     for nm in files:
-        est = os.path.getsize(os.path.join(tmp, nm)) // 6 + 1
+        est = _zsize(os.path.join(tmp, nm)) + 200
         if cur_g and size + est > PART:
             groups.append(cur_g)
             cur_g, size = [], 0
@@ -201,6 +202,16 @@ def build(t0: int, t1: int, label: str) -> list:
         paths.append(p)
     shutil.rmtree(tmp, ignore_errors=True)
     return paths
+
+
+def _zsize(path: str) -> int:
+    """Bytes the file takes deflated at the zip's level."""
+    import zlib
+    z, n = zlib.compressobj(6, zlib.DEFLATED, -15), 0
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            n += len(z.compress(b))
+    return n + len(z.flush())
 
 
 def send(paths: list, caption: str) -> str:
@@ -223,7 +234,9 @@ def _run(kind: str, t0: int, t1: int, label: str, flag: str):
         res = send(paths, cap)
         store.kv_set("report_zip_last", {"kind": kind, "label": label, "mb": round(mb, 1), "parts": len(paths),
                                          "secs": round(time.time() - t), "result": res, "ts": int(time.time())})
-        if res == "ok":
+        tries = (store.kv_get(flag + ":tries") or 0) + 1
+        store.kv_set(flag + ":tries", tries)
+        if res == "ok" or tries >= 3:          # not rebuilt forever: every try reads the whole week (2+ hours)
             store.kv_set(flag, True)
         print(f"Report zip {label}: {len(paths)} file(s), {mb:.1f} MB, {res}")
     except Exception as e:
