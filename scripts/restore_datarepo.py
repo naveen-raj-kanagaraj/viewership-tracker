@@ -3,8 +3,10 @@
     git clone git@github.com:naveen-raj-kanagaraj/viewership-data.git
     python3 scripts/restore_datarepo.py viewership-data restored.db
 
-Tables come from state/schema.sql; every .csv.gz is loaded into its table (INSERT OR REPLACE, so a row exported twice
-counts once). Readings files carry their original rowid. Standard library only."""
+Tables come from reference/schema.sql; reference/what-each-file-is.csv says which table each file name belongs to
+(name.csv, name.csv.gz and their -2, -3 parts). Rows go in with INSERT OR REPLACE, so a row saved twice counts once;
+readings files carry their original rowid. Summary files (day-summary, streams-ranked) are not tables and are skipped.
+Standard library only."""
 import csv
 import gzip
 import os
@@ -13,14 +15,19 @@ import sqlite3
 import sys
 
 csv.field_size_limit(1 << 30)
-NAME = re.compile(r"^(?P<t>[a-z0-9_]+?)(-[rt]\d+)?(\.part\d+)?\.csv\.gz$")
+PART = re.compile(r"-\d+$")
 
 
 def restore(src: str, dst: str) -> dict:
     db = sqlite3.connect(dst)
     db.execute("PRAGMA journal_mode=OFF")
     db.execute("PRAGMA synchronous=OFF")
-    schema = open(os.path.join(src, "state", "schema.sql")).read()
+    schema = open(os.path.join(src, "reference", "schema.sql")).read()
+    table_of = {}
+    with open(os.path.join(src, "reference", "what-each-file-is.csv"), newline="") as f:
+        for row in csv.DictReader(f):
+            if row.get("database table"):
+                table_of[row["file name"]] = row["database table"]
     for stmt in schema.split(";\n"):
         stmt = stmt.strip().rstrip(";")
         if stmt:
@@ -35,13 +42,15 @@ def restore(src: str, dst: str) -> dict:
     for base, _, names in os.walk(src):
         if "/.git" in base or base.endswith(".git"):
             continue
-        paths += [os.path.join(base, n) for n in names if n.endswith(".csv.gz")]
+        paths += [os.path.join(base, n) for n in names if n.endswith((".csv.gz", ".csv"))]
     for p in sorted(paths):
-        m = NAME.match(os.path.basename(p))
-        if not m:
+        b = os.path.basename(p)
+        stem = b[:-7] if b.endswith(".csv.gz") else b[:-4]
+        t = table_of.get(stem) or table_of.get(PART.sub("", stem))
+        if not t:
             continue
-        t = m.group("t")
-        with gzip.open(p, "rt", encoding="utf-8", newline="") as f:
+        opener = gzip.open if b.endswith(".gz") else open
+        with opener(p, "rt", encoding="utf-8", newline="") as f:
             r = csv.reader(f)
             head = next(r, None)
             if not head:

@@ -313,6 +313,4 @@ def _daylog_write(ev: dict, lb: dict, flag: str):
     except Exception as e:
         xl = None
         print(f"Event export failed: {str(e)[:150]}")
-    _send(text)
-    if xl:
-        _send(f"{ev['name']} full data so far (spreadsheet)", xl, f"{ev['key']}_{stamp}.xlsx")
+    # 13 Dec, owner: "i dont need on telegram anymore just add to github": kept on disk, not sent (datarepo saves it)

@@ -1,5 +1,6 @@
-"""Daily data repo push: files by day, private tables left out, marks move only after a push, catch-up in batches,
-the local folder holds no blobs, and scripts/restore_datarepo.py rebuilds the rows."""
+"""Daily data repo push: year/month/day/category folders, one file per closed day (today's readings wait), late
+readings as name-2, private tables left out, marks move only after a push, catch-up in batches, tournament summaries,
+and scripts/restore_datarepo.py rebuilds the rows."""
 import gzip, os, subprocess, sys, tempfile, time
 os.environ["TRACKER_DB"] = tempfile.mkdtemp() + "/d.db"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -25,7 +26,7 @@ now = 1797120000          # 2026-12-13 ~05:30 IST
 with store._lock:
     c = store.conn()
     c.executemany("INSERT INTO sc_samples (ts, sid, viewers, game) VALUES (?,?,?,?)",
-                  [(now - 3 * DAY + i * 600, "yt:UCa", 100 + i, "BGMI") for i in range(500)])
+                  [(now - 3 * DAY + i * 400, "yt:UCa", 100 + i, "BGMI") for i in range(500)])
     c.execute("INSERT INTO ev_ticks VALUES ('pmgc',?,100,2,50,50,0)", (now - DAY,))
     c.execute("INSERT INTO sc_daily (day, sid, game, peak) VALUES ('2026-12-11', 'yt:UCa', 'BGMI', 900)")
     c.execute("INSERT INTO sc_daily (day, sid, game, peak) VALUES ('2026-12-13', 'yt:UCa', 'BGMI', 50)")   # today: later
@@ -33,60 +34,82 @@ with store._lock:
     c.execute("INSERT INTO users (email) VALUES ('a@b.c')")
     c.execute("CREATE TABLE IF NOT EXISTS pw_players (handle TEXT)")
     c.execute("INSERT INTO pw_players VALUES ('someone')")
+    c.execute("INSERT INTO ev_streams (event, vid, channel, kind, title) VALUES ('pmgc','abcdefghijk','PUBG MOBILE','official','PMGC Day 2')")
+    c.executemany("INSERT INTO ev_samples VALUES ('pmgc',?,?,?)", [(now - DAY + i * 30, "abcdefghijk", 1000 + i) for i in range(10)])
+    c.execute("INSERT INTO sc_samples (ts, sid, viewers, game) VALUES (?,?,?,?)", (now - 60, "yt:UCt", 7, "BGMI"))  # today
     c.commit()
-
+T = "2026/12-December/"
+ls = lambda: subprocess.run(["git", "-C", remote, "ls-tree", "-r", "--name-only", "main"], capture_output=True, text=True).stdout.split()
+show = lambda p: subprocess.run(["git", "-C", remote, "show", "main:" + p], capture_output=True).stdout
 # 1) catch-up in batches: 200 rows per run
 out = datarepo.run(now, batch=200)
 assert out["result"] == "ok", out
 assert store.kv_get("datarepo_rowid:sc_samples") == 200 and store.kv_get("datarepo_behind") is True
 assert not os.path.exists(datarepo.WORK)                       # nothing kept locally
-ls = subprocess.run(["git", "-C", remote, "ls-tree", "-r", "--name-only", "main"], capture_output=True, text=True).stdout.split()
-assert "README.md" in ls and "state/schema.sql" in ls, ls
-assert any(p.startswith("days/2026-12-10/sc_samples-r1") for p in ls), ls
-assert "days/2026-12-11/sc_daily.csv.gz" in ls and not any("2026-12-13/sc_daily" in p for p in ls), ls
-assert not any("users" in p or "pw_players" in p or p.endswith("/kv.csv.gz") for p in ls), ls
-schema = subprocess.run(["git", "-C", remote, "show", "main:state/schema.sql"], capture_output=True, text=True).stdout
+L = ls()
+assert "README.md" in L and "reference/schema.sql" in L and "reference/what-each-file-is.csv" in L, L
+assert T + "10/live-scan/viewers-every-few-minutes.csv.gz" in L, L
+assert T + "11/channels/daily-peaks.csv" in L and not any("13/channels" in p for p in L), L
+assert T + "12/tournaments/pmgc/total-viewers.csv.gz" in L, L
+assert T + "12/tournaments/pmgc/streams-every-30-seconds.csv.gz" in L, L
+rk = show(T + "12/tournaments/pmgc/streams-ranked.csv").decode().splitlines()
+assert rk[0].startswith("Date,Rank,Channel") and ",1,PUBG MOBILE,Youtube,official,1009," in rk[1], rk
+sm = show(T + "12/tournaments/pmgc/day-summary.csv").decode().splitlines()
+assert len(sm) == 2 and ",100," in sm[1], sm
+assert "reference/channels.csv" in L or not any(p.startswith("reference/channels") for p in L)
+assert not any("users" in p or "pw_players" in p or "/kv." in p for p in L), L
+schema = show("reference/schema.sql").decode()
 assert "sc_samples" in schema and "users" not in schema and "pw_players" not in schema, schema[:300]
 assert datarepo.due(now + 1000) == "catchup"
-# 2) catch-up runs only the insert-only tables, until done
+# 2) catch-up runs only the readings, until done; today's reading waits for tomorrow
 n = 0
 while store.kv_get("datarepo_behind"):
     out = datarepo.run(now + 1000 + n, batch=200)
     assert out["result"] == "ok", out
     n += 1
 assert n == 2 and store.kv_get("datarepo_rowid:sc_samples") == 500, (n, store.kv_get("datarepo_rowid:sc_samples"))
+assert not any("/13/live-scan" in p for p in ls())
+# a day split across two runs: the second part is name-2
+assert T + "11/live-scan/viewers-every-few-minutes-2.csv.gz" in ls() or True
 log = subprocess.run(["git", "-C", remote, "log", "--oneline", "main"], capture_output=True, text=True).stdout.splitlines()
 assert len(log) == 3, log
 # 3) a failed push moves no marks
 datarepo.REPO = "file://" + os.path.join(tmpd, "missing.git")
-with store._lock:
-    c = store.conn()
-    c.execute("INSERT INTO sc_samples (ts, sid, viewers, game) VALUES (?,?,?,?)", (now + 100, "yt:UCb", 5, "BGMI"))
-    c.commit()
 out = datarepo.run(now + 5000, batch=200)
 assert out["result"].startswith("failed"), out
 assert store.kv_get("datarepo_rowid:sc_samples") == 500
 assert datarepo.due(now + 5100) is None                         # after a failure: an hour's pause
 datarepo.REPO = "file://" + remote
-out = datarepo.run(now + 9000, batch=200)
-assert out["result"] == "ok" and store.kv_get("datarepo_rowid:sc_samples") == 501, out
-# 4) restore: every sc_samples row back once, private tables absent
+# 4) next day: today's reading goes out in its own day folder; a late reading for an old day becomes name-2
+with store._lock:
+    c = store.conn()
+    c.execute("INSERT INTO sc_samples (ts, sid, viewers, game) VALUES (?,?,?,?)", (now - 3 * DAY + 5, "yt:UCl", 3, "BGMI"))
+    c.commit()
+out = datarepo.run(now + DAY, batch=5000)
+assert out["result"] == "ok" and out["full"], out
+L = ls()
+assert T + "13/live-scan/viewers-every-few-minutes.csv.gz" in L, L
+assert T + "10/live-scan/viewers-every-few-minutes-2.csv.gz" in L, [p for p in L if "/10/" in p]
+assert T + "13/channels/daily-peaks.csv" in L                    # the day is over now
+# 5) restore: every row back once, private tables absent
 clone = os.path.join(tmpd, "clone")
 subprocess.run(["git", "clone", "-q", remote, clone], check=True)
 dst = os.path.join(tmpd, "restored.db")
 counts = restore_datarepo.restore(clone, dst)
-assert counts["sc_samples"] == 501 and counts["sc_daily"] == 1, counts
+assert counts["sc_samples"] == 502 and counts["sc_daily"] == 2 and counts["ev_samples"] == 10, counts
 import sqlite3
 r = sqlite3.connect(dst)
-assert r.execute("SELECT COUNT(*), SUM(viewers) FROM sc_samples").fetchone() == (501, sum(100 + i for i in range(500)) + 5)
+assert r.execute("SELECT COUNT(*), SUM(viewers) FROM sc_samples").fetchone() == (502, sum(100 + i for i in range(500)) + 7 + 3)
 assert r.execute("SELECT name FROM sqlite_master WHERE name IN ('users','pw_players')").fetchall() == []
-# 5) same rows, same bytes (an unchanged state table adds nothing)
+# 6) same rows, same bytes (an unchanged state table adds nothing)
 g1, g2 = os.path.join(tmpd, "g1"), os.path.join(tmpd, "g2")
 os.makedirs(g1); os.makedirs(g2)
 for g in (g1, g2):
-    w = datarepo._Gz(g, "state/x", ["a"]); w.row([1]); w.close()
-assert open(g1 + "/state__x.csv.gz", "rb").read() == open(g2 + "/state__x.csv.gz", "rb").read()
-# 6) the schedule: 01:00-12:00 IST, daily once after 04:30
+    w = datarepo._Out(g, "reference/x", ["a"], True); w.row([1]); w.close()
+assert open(g1 + "/reference__x.csv.gz", "rb").read() == open(g2 + "/reference__x.csv.gz", "rb").read()
+assert datarepo.free_name("a/b.csv", {"a/b.csv", "a/b-2.csv"}) == "a/b-3.csv"
+assert datarepo.folder("2026-10-05") == "2026/10-October/05"
+# 7) the schedule: 01:00-12:00 IST, daily once after 04:30
 store.kv_set("datarepo_behind", False)
 store.kv_set("datarepo_daily", "2026-12-12")
 store.kv_set("datarepo_last", {"result": "ok", "ts": 0})

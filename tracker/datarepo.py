@@ -1,26 +1,29 @@
-"""Every day's data, as gzipped CSV, pushed to a private GitHub repo (owner, 13 Dec: "i want everything to be saved
-maybe like csv or something in the repo. i dont want to lose any data").
+"""Every day's data pushed to a private GitHub repo, in folders by month, day and category (owner, 13 Dec: "i want
+everything to be saved maybe like csv or something in the repo. i dont want to lose any data"; "i dont need on telegram
+anymore just add to github, maybe create a folder like month day category etc, so that its easy for me to understand
+when im searching for data").
 
 Where: DATA_REPO (default naveen-raj-kanagaraj/viewership-data, private), over SSH with this server's own deploy key
-(data/.datarepo_key, made here on first start; the public half shows on /api/health "datarepo" and goes to Telegram
-once; the owner adds it to the repo with write access). Not the code repo: that one is public, and a daily 40 MB of
-data would slow every update.
+(data/.datarepo_key, made here on first start; the public half shows on /api/health "datarepo"; the owner adds it to
+the repo with write access). Not the code repo: that one is public, and the data would slow every update.
 
-Layout in the data repo:
-  days/<IST day>/<table>-r<rowid>.csv.gz   insert-only readings (scan, event counters, history), by the day of each row;
-                                            -r<rowid> = the first rowid of that export run (a day can have 2 files)
-  days/<IST day>/<table>.csv.gz            tables kept per day (daily peaks, channel stats ...), once the day is over
-  state/<table>.csv.gz                     tables without a time key (channels, videos ...), as they are now
-  state/schema.sql                         the CREATE statements; scripts/restore_datarepo.py rebuilds a database
-Kept out (private): accounts and emails, API keys, the kv store, Predict & Win players / picks / referrals, search
-and Ask logs.
+Layout (see README below):
+  2026/12-December/13/live-scan/viewers-every-few-minutes.csv.gz
+  2026/12-December/13/channels/daily-peaks.csv
+  2026/12-December/13/tournaments/pmgc/streams-ranked.csv  ...
+  reference/<name>.csv(.gz)   lists without dates (channels, videos ...), as they are now
+  reference/what-each-file-is.csv, reference/schema.sql   (scripts/restore_datarepo.py rebuilds a database)
+Small tables are plain .csv (GitHub shows them as a table); the big readings are .csv.gz. A day's readings land in one
+file once the day is over (rows from today wait for tomorrow); readings that arrive late for an older day go to
+name-2.csv(.gz). Kept out (private): accounts and emails, API keys, the kv store, Predict & Win players / picks /
+referrals, search and Ask logs.
 
-How: a blobless, depth-1 fetch of the repo's last commit (trees only, a few hundred KB), the new files hashed in, one
-commit made on top with git plumbing and pushed; the local folder is thrown away after each push, so the server never
-holds a copy of the archive. Runs from the minutely loop on its own thread, 01:00 to 12:00 IST only (broadcasts are in
-the afternoon and evening): the day's export after 04:30 IST, history since October in pieces of BATCH rows per table
-every 15 minutes until it has caught up. Reads are 100,000-rowid slices on a read-only connection (one long read stops
-the database log from resetting; see reportzip)."""
+How: a blobless, depth-1 fetch of the repo's last commit (trees only), the new files hashed in, one commit made on top
+with git plumbing and pushed; the local folder is thrown away after each push, so the server never holds a copy of the
+archive. Runs from the minutely loop on its own thread, 01:00 to 12:00 IST only (broadcasts are in the afternoon and
+evening): the day's export after 04:30 IST, history since October in pieces of BATCH rows per table every 15 minutes
+until it has caught up. Reads are 100,000-rowid slices on a read-only connection (one long read stops the database log
+from resetting; see reportzip)."""
 import csv
 import gzip
 import io
@@ -49,14 +52,43 @@ PRIVATE = {"users", "api_keys", "api_use", "kv", "pw_players", "pw_picks", "pg_e
 APPEND = {"sc_samples", "ev_samples", "ev_fine", "ev_ticks", "ev_anomalies", "sc_cat", "sc_reg", "sc_intra",
           "sc_refile_log", "moments"}          # insert-only, by rowid
 BYTS = {"yt_vhist"}                             # insert-only but WITHOUT ROWID: by ts
-STATE_DAY = {"chat_aud"}                        # has a day column but it is a last-seen mark: a state table
-WEEKLY_ROWS = 300_000                           # state tables bigger than this go once a week (Sunday)
+STATE_DAY = {"chat_aud"}                        # has a day column but it is a last-seen mark: a list, not a day
+# table: (category folder, file name, big = gzipped). Tournament tables go one folder per tournament.
+NAMES = {
+    "sc_samples": ("live-scan", "viewers-every-few-minutes", True),
+    "sc_daily": ("channels", "daily-peaks", False),
+    "sc_chstats": ("channels", "subscribers-and-views", False),
+    "sc_intra": ("channels", "subscribers-and-views-through-the-day", True),
+    "sc_india_title": ("channels", "india-stream-titles", False),
+    "sc_cat": ("games", "game-viewers", True),
+    "sc_reg": ("games", "game-viewers-by-region", True),
+    "sc_reg_day": ("games", "daily-peaks-by-region", False),
+    "ev_ticks": ("tournaments", "total-viewers", True),
+    "ev_samples": ("tournaments", "streams-every-30-seconds", True),
+    "ev_fine": ("tournaments", "streams-every-2-seconds", True),
+    "ev_anomalies": ("tournaments", "sudden-jumps", False),
+    "sc_tour_ch": ("tournaments", "channels-per-tournament", False),
+    "yt_vhist": ("videos", "video-stats-history", True),
+    "chat_stream": ("chat", "chat-per-stream", False),
+    "sc_superchat": ("chat", "super-chats", False),
+    "moments": ("moments", "moments", False),
+    "sc_refile_log": ("system", "category-fixes-log", False),
+}
+LISTS = {"sc_channels": "channels", "yt_videos": "videos", "ev_streams": "tournament-streams", "sc_tour": "tournaments",
+         "sc_vstreams": "live-streams", "chat_aud": "chat-audience", "chat_lang": "chat-languages",
+         "chat_overlap": "chat-overlap", "ch_profile": "channel-profiles", "ch_metrics": "channel-metrics",
+         "ch_period": "channel-metrics-by-period", "ch_bench": "benchmarks", "yt_card": "video-games",
+         "yt_vcurve": "video-view-curves", "yt_comments": "top-comments", "alias": "search-aliases",
+         "pw_questions": "predict-questions"}
+BIG_LIST = 50_000                               # lists over this many rows are gzipped
+WEEKLY_ROWS = 300_000                           # lists bigger than this go once a week (Sunday)
 BATCH = int(os.getenv("DATA_REPO_BATCH", "2000000"))   # rows per table per run while catching up
 STEP = 100_000
 PART = 90 * 1024 * 1024                         # GitHub refuses files over 100 MB
 MIN_FREE = 6e9
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+          "November", "December"]
 _BUSY = [False]
-_last_try = [0.0]
 
 
 def _now():
@@ -65,6 +97,18 @@ def _now():
 
 def _day(ts) -> str:
     return datetime.fromtimestamp(int(ts), IST).strftime("%Y-%m-%d")
+
+
+def _start(day: str) -> int:
+    return int(datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=IST).timestamp())
+
+
+def folder(day: str) -> str:
+    """2026-12-13 -> 2026/12-December/13"""
+    if not day or len(day) != 10:
+        return "undated"
+    y, m, d = day.split("-")
+    return f"{y}/{m}-{MONTHS[int(m) - 1]}/{d}"
 
 
 def _ro():
@@ -121,8 +165,9 @@ def _git(*a, cwd=None, env=None, timeout=3600) -> str:
 
 
 def push(files: dict, msg: str, url: str = None) -> str:
-    """files: {path in the repo: local file}. One commit on top of the remote's main; returns the commit id ('' when
-    nothing changed). The local folder holds trees only and is removed afterwards."""
+    """files: {path in the repo: (local file, mode)}; mode "put" replaces the file, "add" never does: when the path is
+    taken (more readings of a day that already has a file) it becomes name-2, name-3 ... One commit on top of the
+    remote's main; returns the commit id ('' when nothing changed). The local folder holds trees only and is removed."""
     url = url or _url()
     shutil.rmtree(WORK, ignore_errors=True)
     os.makedirs(WORK)
@@ -143,7 +188,11 @@ def push(files: dict, msg: str, url: str = None) -> str:
         env = _env()
         env["GIT_INDEX_FILE"] = os.path.join(WORK, ".git", "dr-index")
         _git("read-tree", parent if parent else "--empty", env=env)
-        for path, local in sorted(files.items()):
+        taken = set(_git("ls-files", env=env).splitlines()) if parent else set()
+        for path, (local, mode) in sorted(files.items()):
+            if mode == "add":
+                path = free_name(path, taken)
+            taken.add(path)
             sha = _git("hash-object", "-w", local)
             _git("update-index", "--add", "--cacheinfo", f"100644,{sha},{path}", env=env)
         tree = _git("write-tree", "--missing-ok", env=env)
@@ -156,25 +205,38 @@ def push(files: dict, msg: str, url: str = None) -> str:
         shutil.rmtree(WORK, ignore_errors=True)
 
 
-# ---------------- writing CSV ----------------
-class _Gz:
-    """Gzipped CSV parts under PART bytes each; same rows give the same bytes (mtime 0), so an unchanged table adds
-    nothing to the repo."""
+def free_name(path: str, taken: set) -> str:
+    """folder/name.csv(.gz) -> the first of name, name-2, name-3 ... not in taken."""
+    ext = ".csv.gz" if path.endswith(".csv.gz") else ".csv"
+    stem = path[: -len(ext)]
+    n, p = 1, path
+    while p in taken:
+        n += 1
+        p = f"{stem}-{n}{ext}"
+    return p
 
-    def __init__(self, folder, base, header):
-        self.folder, self.base, self.header = folder, base, header
-        self.n, self.parts, self.rows = 0, [], 0
+
+# ---------------- writing CSV ----------------
+class _Out:
+    """CSV (gzipped when gz) in parts under PART bytes; same rows give the same bytes (gzip mtime 0), so an unchanged
+    list adds nothing to the repo. .files: [(repo path, local file)]."""
+
+    def __init__(self, tmp, path, header, gz):
+        self.tmp, self.path, self.header, self.gz = tmp, path, header, gz
+        self.n, self.files, self.rows = 0, [], 0
         self._open()
 
     def _open(self):
         self.n += 1
-        name = f"{self.base}.csv.gz" if self.n == 1 else f"{self.base}.part{self.n}.csv.gz"
-        self.raw = open(os.path.join(self.folder, name.replace("/", "__")), "wb")
-        self.gz = gzip.GzipFile(filename="", mode="wb", fileobj=self.raw, mtime=0, compresslevel=6)
-        self.txt = io.TextIOWrapper(self.gz, encoding="utf-8", newline="")
+        ext = ".csv.gz" if self.gz else ".csv"
+        repo = f"{self.path}{ext}" if self.n == 1 else f"{self.path}-{self.n}{ext}"
+        local = os.path.join(self.tmp, repo.replace("/", "__"))
+        self.raw = open(local, "wb")
+        self.z = gzip.GzipFile(filename="", mode="wb", fileobj=self.raw, mtime=0, compresslevel=6) if self.gz else None
+        self.txt = io.TextIOWrapper(self.z or self.raw, encoding="utf-8", newline="")
         self.w = csv.writer(self.txt)
         self.w.writerow(self.header)
-        self.parts.append(name)
+        self.files.append((repo, local))
 
     def row(self, r):
         self.w.writerow(r)
@@ -187,7 +249,8 @@ class _Gz:
 
     def close(self):
         self.txt.close()
-        self.raw.close()
+        if not self.raw.closed:
+            self.raw.close()
 
 
 def _cols(c, t):
@@ -206,7 +269,12 @@ def _kind(t, cols):
         return "byts"
     if "day" in cols and t not in STATE_DAY:
         return "day"
-    return "state"
+    return "list"
+
+
+def _place(t):
+    """(category, file name, gz) for a dated table; an unknown table goes to other/<table>."""
+    return NAMES.get(t) or ("other", t, True)
 
 
 def _slices(c, t, lo, hi, where="", args=()):
@@ -217,23 +285,88 @@ def _slices(c, t, lo, hi, where="", args=()):
         a = b
 
 
+def _event_dir(r, cols, rowid_first):
+    if "event" in cols:
+        v = r[cols.index("event") + (1 if rowid_first else 0)]
+        return "/" + str(v or "unknown").replace("/", "-")
+    return ""
+
+
+class _Run:
+    def __init__(self, tmp):
+        self.tmp, self.files, self.outs, self.total = tmp, {}, {}, 0
+
+    def out(self, path, header, gz, mode):
+        o = self.outs.get(path)
+        if o is None:
+            o = self.outs[path] = (_Out(self.tmp, path, header, gz), mode)
+        return o[0]
+
+    def close(self):
+        for o, mode in self.outs.values():
+            o.close()
+            self.total += o.rows
+            for repo, local in o.files:
+                self.files[repo] = (local, mode)
+        self.outs = {}
+
+
+def _summaries(c, run: "_Run", day: str):
+    """tournaments/<event>/day-summary.csv and streams-ranked.csv for a closed day, from the tracker's own readings."""
+    t0, t1 = _start(day), _start(day) + 86400
+    try:
+        from tracker import events as _ev, platforms as _pl
+        names = {k: (v or {}).get("name") or k for k, v in _ev.events().items()}
+        link = _pl.link
+    except Exception:
+        names, link = {}, (lambda v: "")
+    tf = lambda ts: datetime.fromtimestamp(ts, IST).strftime("%I:%M:%S %p") if ts else ""
+    for (key,) in c.execute("SELECT DISTINCT event FROM ev_streams").fetchall():
+        ticks = c.execute("SELECT ts, total, official, watch, community FROM ev_ticks WHERE event=? AND ts>=? AND ts<?",
+                          (key, t0, t1)).fetchall()
+        if not ticks:
+            continue
+        meta = {r[0]: r for r in c.execute("SELECT vid, channel, kind, title FROM ev_streams WHERE event=?", (key,))}
+        st = {}
+        for ts, vid, v in c.execute("SELECT ts, vid, viewers FROM ev_samples WHERE event=? AND ts>=? AND ts<?",
+                                    (key, t0, t1)):
+            s = st.setdefault(vid, [0, 0, 0, 0])          # peak, peak at, sum, readings
+            v = v or 0
+            if v > s[0]:
+                s[0], s[1] = v, ts
+            s[2] += v
+            s[3] += 1
+        pk = max(ticks, key=lambda r: r[1] or 0)
+        d = f"{folder(day)}/tournaments/{key}"
+        o = run.out(f"{d}/day-summary", ["Date", "Tournament", "Peak viewers", "Peak time (IST)", "Average viewers",
+                                         "Official peak", "Watch-party peak", "Community peak", "Streams"], False, "put")
+        o.row([day, names.get(key, key), pk[1] or 0, tf(pk[0]), round(sum(r[1] or 0 for r in ticks) / len(ticks)),
+               max(r[2] or 0 for r in ticks), max(r[3] or 0 for r in ticks), max(r[4] or 0 for r in ticks), len(st)])
+        o = run.out(f"{d}/streams-ranked", ["Date", "Rank", "Channel", "Platform", "Type", "Peak viewers",
+                                            "Peak time (IST)", "Average viewers", "Title", "Link"], False, "put")
+        for i, (vid, s) in enumerate(sorted(st.items(), key=lambda kv: -kv[1][0]), 1):
+            m = meta.get(vid) or (vid, "", "", "")
+            plat = vid.split(":", 1)[0] if ":" in vid else "youtube"
+            try:
+                url = link(vid)
+            except Exception:
+                url = ""
+            o.row([day, i, m[1], plat.title(), m[2], s[0], tf(s[1]), round(s[2] / max(1, s[3])), m[3], url])
+
+
 def export_once(tmp: str, now: float = None, batch: int = None, full: bool = True) -> tuple:
-    """Writes this run's files into tmp. Returns ({repo path: local file}, {kv mark: value to set after the push},
-    rows written, behind); behind = True when a table still has history left. full=False (catch-up runs): only the
-    insert-only tables; the per-day and state tables go once a day."""
+    """Writes this run's files into tmp. Returns ({repo path: (local file, mode)}, {kv mark: value to set after the
+    push}, rows written, behind); behind = True when a table still has history left. full=False (catch-up runs):
+    only the readings; the per-day tables, summaries and lists go once a day."""
     now = now or _now()
     batch = batch or BATCH
     today = _day(now)
+    t_today = _start(today)
     c = _ro()
-    files, marks, total, behind = {}, {}, 0, False
+    run = _Run(tmp)
+    marks, behind = {}, False
     try:
         tables = _tables(c)
-        schema = "\n".join(r[1] + ";" for r in c.execute(
-            "SELECT tbl_name, sql FROM sqlite_master WHERE type IN ('table','index') AND sql IS NOT NULL "
-            "ORDER BY type DESC, name") if r[0] not in PRIVATE and not r[0].startswith("sqlite_"))
-        p = os.path.join(tmp, "schema.sql")
-        open(p, "w").write(schema + "\n")
-        files["state/schema.sql"] = p
         done_days = set(store.kv_get("datarepo_days") or [])
         sunday = datetime.fromtimestamp(now, IST).weekday() == 6
         for t in tables:
@@ -247,107 +380,159 @@ def export_once(tmp: str, now: float = None, batch: int = None, full: bool = Tru
                 hi = min(top, lo + batch)
                 if hi <= lo:
                     continue
-                behind |= hi < top
-                tsi = cols.index("ts")
-                outs = {}
+                cat, name, gz = _place(t)
+                tsi = 1 + cols.index("ts")
+                mark, stopped = lo, False
                 for r in _slices(c, t, lo, hi):
-                    d = _day(r[1 + tsi]) if r[1 + tsi] else "undated"
-                    g = outs.get(d)
-                    if g is None:
-                        g = outs[d] = _Gz(tmp, f"days/{d}/{t}-r{lo + 1}", ["rowid"] + cols)
-                    g.row(r)
-                for g in outs.values():
-                    g.close()
-                    total += g.rows
-                    for nm in g.parts:
-                        files[nm] = os.path.join(tmp, nm.replace("/", "__"))
-                marks[f"datarepo_rowid:{t}"] = hi
+                    ts = r[tsi]
+                    if ts and ts >= t_today:              # today's readings wait for tomorrow (one file per day)
+                        stopped = True
+                        break
+                    d = _day(ts) if ts else ""
+                    run.out(f"{folder(d)}/{cat}{_event_dir(r, cols, True)}/{name}", ["rowid"] + cols, gz, "add").row(r)
+                    mark = r[0]
+                if not stopped:
+                    mark = hi
+                    behind |= hi < top
+                marks[f"datarepo_rowid:{t}"] = mark
             elif kind == "byts":
                 lo = int(store.kv_get(f"datarepo_ts:{t}") or 0)
-                hi = int(now) - 600
-                outs = {}
+                hi = t_today - 1
+                cat, name, gz = _place(t)
+                tsi = cols.index("ts")
                 for r in c.execute(f"SELECT * FROM {t} WHERE ts > ? AND ts <= ?", (lo, hi)):
-                    d = _day(r[cols.index("ts")])
-                    g = outs.get(d)
-                    if g is None:
-                        g = outs[d] = _Gz(tmp, f"days/{d}/{t}-t{lo + 1}", cols)
-                    g.row(r)
-                for g in outs.values():
-                    g.close()
-                    total += g.rows
-                    for nm in g.parts:
-                        files[nm] = os.path.join(tmp, nm.replace("/", "__"))
+                    run.out(f"{folder(_day(r[tsi]))}/{cat}{_event_dir(r, cols, False)}/{name}", cols, gz, "add").row(r)
                 marks[f"datarepo_ts:{t}"] = hi
             elif kind == "day":
+                cat, name, gz = _place(t)
                 try:
                     top = c.execute(f"SELECT MAX(rowid) FROM {t}").fetchone()[0] or 0
-                except sqlite3.OperationalError:          # WITHOUT ROWID
-                    top = None
-                outs = {}
-                if top is None:
-                    rows = c.execute(f"SELECT * FROM {t} WHERE day < ?", (today,))
-                else:
                     rows = (r[1:] for r in _slices(c, t, 0, top, " AND day < ?", (today,)))
+                except sqlite3.OperationalError:          # WITHOUT ROWID
+                    rows = c.execute(f"SELECT * FROM {t} WHERE day < ?", (today,))
                 di = cols.index("day")
                 for r in rows:
                     d = r[di]
-                    if not d or d in done_days:
-                        continue
-                    g = outs.get(d)
-                    if g is None:
-                        g = outs[d] = _Gz(tmp, f"days/{d}/{t}", cols)
-                    g.row(r)
-                for d, g in outs.items():
-                    g.close()
-                    total += g.rows
-                    for nm in g.parts:
-                        files[nm] = os.path.join(tmp, nm.replace("/", "__"))
+                    if d and d not in done_days:
+                        run.out(f"{folder(d)}/{cat}{_event_dir(r, cols, False)}/{name}", cols, gz, "put").row(r)
             else:
+                prev = store.kv_get(f"datarepo_state:{t}") or 0
+                if prev and _day(prev) == today:
+                    continue
                 n = c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-                if n > WEEKLY_ROWS and not sunday and store.kv_get(f"datarepo_state:{t}"):
+                if n > WEEKLY_ROWS and not sunday and prev:
                     continue
-                if (store.kv_get(f"datarepo_state:{t}") or 0) and _day(store.kv_get(f"datarepo_state:{t}")) == today:
-                    continue
-                g = _Gz(tmp, f"state/{t}", cols)
+                o = run.out(f"reference/{LISTS.get(t, t)}", cols, n > BIG_LIST, "put")
                 try:
                     top = c.execute(f"SELECT MAX(rowid) FROM {t}").fetchone()[0] or 0
                     rows = (r[1:] for r in _slices(c, t, 0, top))
                 except sqlite3.OperationalError:          # WITHOUT ROWID
                     rows = c.execute(f"SELECT * FROM {t}")
                 for r in rows:
-                    g.row(r)
-                g.close()
-                total += g.rows
-                for nm in g.parts:
-                    files[nm] = os.path.join(tmp, nm.replace("/", "__"))
+                    o.row(r)
                 marks[f"datarepo_state:{t}"] = int(now)
-        if not full:
-            return files, marks, total, behind
-        # day tables: every closed day up to yesterday now counts as done (a day with no rows has nothing to wait for)
-        first = store.kv_get("datarepo_first_day") or "2026-10-01"
-        d, days = datetime.strptime(first, "%Y-%m-%d"), set(done_days)
-        while d.strftime("%Y-%m-%d") < today:
-            days.add(d.strftime("%Y-%m-%d"))
-            d += timedelta(days=1)
-        marks["datarepo_days"] = sorted(days)
+        if full:
+            first = store.kv_get("datarepo_first_day") or "2026-10-01"
+            d, days = datetime.strptime(first, "%Y-%m-%d"), set(done_days)
+            pend = []
+            while d.strftime("%Y-%m-%d") < today:
+                k = d.strftime("%Y-%m-%d")
+                if k not in done_days:
+                    pend.append(k)
+                days.add(k)
+                d += timedelta(days=1)
+            if "ev_streams" in tables:
+                for k in pend:
+                    _summaries(c, run, k)
+            marks["datarepo_days"] = sorted(days)
+            marks["datarepo_full"] = today
+            schema = "\n".join(r[1] + ";" for r in c.execute(
+                "SELECT tbl_name, sql FROM sqlite_master WHERE type IN ('table','index') AND sql IS NOT NULL "
+                "ORDER BY type DESC, name") if r[0] not in PRIVATE and not r[0].startswith("sqlite_"))
+            p = os.path.join(tmp, "schema.sql")
+            open(p, "w").write(schema + "\n")
+            run.files["reference/schema.sql"] = (p, "put")
+            p = os.path.join(tmp, "manifest.csv")
+            with open(p, "w", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(["file name", "folder", "database table", "what it is"])
+                for t in tables:
+                    if t in NAMES:
+                        cat, name, gz = NAMES[t]
+                        w.writerow([name, f"<year>/<month>/<day>/{cat}" + ("/<tournament>" if t.startswith("ev_") else ""),
+                                    t, ABOUT.get(t, "")])
+                    elif t in LISTS:
+                        w.writerow([LISTS[t], "reference", t, ABOUT.get(t, "")])
+                    else:
+                        w.writerow([t, "other" if _kind(t, _cols(c, t)) != "list" else "reference", t, ""])
+                w.writerow(["day-summary", "<year>/<month>/<day>/tournaments/<tournament>", "",
+                            "the day's peak, time, average and split (tracker readings)"])
+                w.writerow(["streams-ranked", "<year>/<month>/<day>/tournaments/<tournament>", "",
+                            "every stream of the day ranked by peak, with average and link"])
+            run.files["reference/what-each-file-is.csv"] = (p, "put")
     finally:
+        run.close()
         c.close()
-    marks["datarepo_full"] = today
-    return files, marks, total, behind
+    return run.files, marks, run.total, behind
+
+
+ABOUT = {
+    "sc_samples": "every live stream's viewers, every few minutes (channel id, viewers, game)",
+    "sc_daily": "each channel's peak, peak time and minutes live per game for the day",
+    "sc_chstats": "each channel's subscribers, total views and videos for the day",
+    "sc_intra": "subscribers and views read through the day",
+    "sc_india_title": "the stream title that decided a channel counts as India",
+    "sc_cat": "viewers and streams per game over the day",
+    "sc_reg": "viewers and streams per game per region over the day",
+    "sc_reg_day": "each game's daily peak per region",
+    "ev_ticks": "the tournament's total viewers (official / watch party / community) every few seconds",
+    "ev_samples": "every tournament stream's viewers about every 30 seconds",
+    "ev_fine": "every tournament stream's viewers every 2 seconds (finals)",
+    "ev_anomalies": "sudden jumps or drops the tracker flagged",
+    "sc_tour_ch": "channels that streamed a tournament that day, with peaks",
+    "yt_vhist": "YouTube video views / likes / comments read over time",
+    "chat_stream": "chat messages and chatters per stream",
+    "sc_superchat": "super chats and stickers",
+    "moments": "notable moments (records, milestones)",
+    "sc_refile_log": "streams moved to another game by the tracker's checks",
+    "sc_channels": "every tracked channel: platform, name, link, logo, country",
+    "yt_videos": "YouTube videos: title, views, likes, published",
+    "ev_streams": "every stream counted for a tournament: channel, type, peak",
+    "sc_tour": "tournaments: peak, peak time, first seen",
+    "sc_vstreams": "YouTube live streams seen: first and last seen",
+}
 
 
 README = """# viewership-data
 
-The letsgrowesports tracker's data, pushed by the server every day (gzipped CSV, times in IST).
+Everything the letsgrowesports tracker records, saved by the server every morning (about 4:30 AM IST).
+Times are IST. Small files are plain .csv (GitHub shows them as a table); the big readings are .csv.gz
+(open with Excel / Google Sheets after unzipping, or pandas).
 
-- `days/<day>/<table>-r<rowid>.csv.gz`: readings (live scan, event counters, history) by the day of each row
-- `days/<day>/<table>.csv.gz`: per-day tables (daily peaks, channel stats ...), written once the day is over
-- `state/<table>.csv.gz`: tables without a time key (channels, videos ...), as they were at the last push;
-  older versions are in this repo's history
-- `state/schema.sql`: the tables' CREATE statements
+## Where to look
 
-Rebuild a database: `python3 scripts/restore_datarepo.py <this folder> restored.db` (script in the tracker repo).
-`ts` columns are unix seconds. Private data (accounts, emails, API keys, Predict & Win players) is never pushed.
+```
+2026/
+  12-December/
+    13/
+      live-scan/      viewers-every-few-minutes        every live stream, every few minutes
+      channels/       daily-peaks                      each channel's peak per game that day
+                      subscribers-and-views            subscribers, views, videos that day
+      games/          game-viewers, daily-peaks-by-region
+      tournaments/    <tournament>/day-summary         the day's peak, time, average, split
+                      <tournament>/streams-ranked      every stream ranked by peak, with link
+                      <tournament>/total-viewers, streams-every-30-seconds, streams-every-2-seconds
+      videos/         video-stats-history
+      chat/           chat-per-stream, super-chats
+reference/            channels, videos, tournaments ... (lists, as of the last save)
+                      what-each-file-is.csv (every file explained), schema.sql
+```
+
+A day's folder is written once the day is over. A file ending in -2, -3 holds readings that arrived late or a
+very large day split in parts. Older versions of the reference lists are in this repo's history.
+
+Rebuild the full database: `python3 scripts/restore_datarepo.py <this folder> restored.db` (script in the tracker
+repo). Private data (accounts, emails, API keys, Predict & Win players) is never saved here.
 """
 
 
@@ -365,16 +550,16 @@ def run(now: float = None, batch: int = None, full: bool = None) -> dict:
         files, marks, rows, behind = export_once(tmp, now, batch, full)
         rp = os.path.join(tmp, "README.md")
         open(rp, "w").write(README)
-        files["README.md"] = rp
-        mb = sum(os.path.getsize(f) for f in files.values()) / 1e6
-        commit = push(files, f"data to {datetime.fromtimestamp(now, IST):%Y-%m-%d %H:%M} IST ({rows:,} rows)")
+        files["README.md"] = (rp, "put")
+        mb = sum(os.path.getsize(f) for f, _ in files.values()) / 1e6
+        commit = push(files, f"data saved {datetime.fromtimestamp(now, IST):%d %b %Y %H:%M} IST ({rows:,} rows)")
         for k, v in marks.items():
             store.kv_set(k, v)
         store.kv_set("datarepo_behind", behind)
         if not behind and full:
             store.kv_set("datarepo_daily", _day(now))
         out = {"result": "ok", "commit": commit[:10], "rows": rows, "mb": round(mb, 1), "files": len(files),
-               "behind": behind, "secs": round(time.time() - t0), "ts": int(now)}
+               "behind": behind, "full": full, "secs": round(time.time() - t0), "ts": int(now)}
     except Exception as e:
         out = {"result": "failed: " + str(e)[:200], "ts": int(now), "secs": round(time.time() - t0)}
     finally:
@@ -391,9 +576,11 @@ def status() -> dict:
     except OSError:
         pass
     last = store.kv_get("datarepo_last") or {}
+    res = str(last.get("result"))
     return {"repo": REPO, "pubkey": pub, "last": last, "daily_done": store.kv_get("datarepo_daily"),
-            "state": "ok" if last.get("result") == "ok" else ("waiting for the deploy key" if not last or
-                     "denied" in str(last.get("result")) or "publickey" in str(last.get("result")) else "error")}
+            "catching_up": bool(store.kv_get("datarepo_behind")),
+            "state": "ok" if res == "ok" else ("waiting for the deploy key" if not last or "denied" in res
+                                               or "publickey" in res or "not found" in res.lower() else "error")}
 
 
 def due(now: float = None):
@@ -415,19 +602,10 @@ def due(now: float = None):
 
 
 def tick():
-    """From the minutely loop: makes the key once, tells the owner, starts a due run on its own thread."""
+    """From the minutely loop: makes the key once, starts a due run on its own thread."""
     if os.getenv("DATA_REPO_ENABLED", "1") == "0" or _BUSY[0]:
         return
     pub = ensure_key()
-    if pub and not store.kv_get("datarepo_key_sent"):
-        try:
-            from tracker import eventlog
-            r = eventlog._send("Data repo: add this deploy key (Allow write access) to github.com/" + REPO +
-                               " > Settings > Deploy keys:\n\n" + pub)
-            if r == "ok":
-                store.kv_set("datarepo_key_sent", True)
-        except Exception:
-            pass
     if not pub or _free() < MIN_FREE or not due():
         return
     _BUSY[0] = True

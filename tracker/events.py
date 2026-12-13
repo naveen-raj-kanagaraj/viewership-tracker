@@ -2342,11 +2342,6 @@ def run_fast_forever():
             try:
                 from tracker import eventlog, dataexport
                 try:
-                    from tracker import reportzip
-                    reportzip.tick()       # weekly / monthly data zip for the owner (own thread)
-                except Exception as e:
-                    print(f"Report zip: {str(e)[:150]}")
-                try:
                     from tracker import datarepo
                     datarepo.tick()        # every day's data to the private GitHub data repo (own thread)
                 except Exception as e:
@@ -2377,12 +2372,8 @@ def run_fast_forever():
                         import_scan(ev["key"])
                     except Exception as e:
                         print(f"Import {ev.get('key')}: {str(e)[:150]}")
-                MINUTE["step"] = "day CSV"
-                for ev in evs:       # the daily CSV first: it is quick and must not wait behind the slower jobs
-                    try:
-                        eventlog.send_day_csv(ev)
-                    except Exception as e:
-                        print(f"Event log {ev.get('key')} send_day_csv: {str(e)[:150]}")
+                # 13 Dec, owner: "i dont need on telegram anymore just add to github": the daily CSV and the weekly /
+                # monthly zips no longer go to Telegram; tracker/datarepo.py saves everything to the data repo
                 MINUTE["step"] = "event checks"
                 for ev in evs:
                     if ev.get("active"):
