@@ -274,7 +274,7 @@ def run_once():
         return
     last = store.kv_get(PLAN) or {}
     wants = "clean-1" in (events.live_list(KEY).get("fix") or [])
-    if not wants and time.time() - (last.get("made") or 0) <= 6 * 3600:
+    if not wants and time.time() - (last.get("made") or 0) <= (600 if "error" in last else 6 * 3600):
         return
     _BUSY[0] = True
 
@@ -293,7 +293,7 @@ def _work():
         apply()
         return
     last = store.kv_get(PLAN) or {}
-    if time.time() - (last.get("made") or 0) > 6 * 3600:
+    if time.time() - (last.get("made") or 0) > (600 if "error" in last else 6 * 3600):   # a failed plan: again in 10 min
         try:
             store.kv_set(PLAN, summary(plan()))
         except Exception as e:                 # 13 Dec: str(e) was empty; keep the type and where it happened
