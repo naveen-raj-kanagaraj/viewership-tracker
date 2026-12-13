@@ -174,7 +174,10 @@ def _day_rows(c_key: str = KEY):
         streams = {r[0]: (r[1], r[2], r[3]) for r in c.execute(
             "SELECT vid, channel, title, kind FROM ev_streams WHERE event=?", (c_key,))}
         dl = _days(c, c_key)
+    store.kv_set(PLAN + ":progress", {"started": int(time.time()), "days": len(dl), "at": None})
     for d in dl:
+        store.kv_set(PLAN + ":progress", {"started": (store.kv_get(PLAN + ":progress") or {}).get("started"),
+                                          "days": len(dl), "at": d, "ts": int(time.time())})
         for attempt in (1, 2):                 # a read the checkpointer interrupts is tried once more
             try:
                 with store.reading():
@@ -298,6 +301,7 @@ def run_once():
 
 def _work():
     """Plan once (again every 6 hours until applied), apply on the live list's word."""
+    store.kv_set(PLAN + ":progress", {"thread": "started", "ts": int(time.time())})
     if "clean-1" in (events.live_list(KEY).get("fix") or []):
         apply()
         return
