@@ -175,8 +175,15 @@ def plan(key: str = KEY) -> dict:
         dl = _days(c, key)
     days = []
     for d in dl:
-        with store.reading():
-            days.append(day_plan(events._db(), key, d, streams))
+        for attempt in (1, 2):                 # a read the checkpointer interrupts is tried once more
+            try:
+                with store.reading():
+                    days.append(day_plan(events._db(), key, d, streams))
+                break
+            except Exception as e:
+                if attempt == 2:
+                    raise RuntimeError(f"day {d}: {e!r}") from e
+                time.sleep(5)
         time.sleep(0.5)
     return {"days": days, "made": int(time.time()),
             "peak_before": max((d["peak_before"] for d in days), default=0),
@@ -289,5 +296,8 @@ def _work():
     if time.time() - (last.get("made") or 0) > 6 * 3600:
         try:
             store.kv_set(PLAN, summary(plan()))
-        except Exception as e:
-            store.kv_set(PLAN, {"error": str(e)[:200], "made": int(time.time())})
+        except Exception as e:                 # 13 Dec: str(e) was empty; keep the type and where it happened
+            import traceback
+            tb = traceback.format_exc().strip().splitlines()
+            store.kv_set(PLAN, {"error": repr(e)[:300], "where": [x.strip() for x in tb if x.strip().startswith("File")][-3:],
+                                "made": int(time.time())})
