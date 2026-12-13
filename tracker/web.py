@@ -493,7 +493,7 @@ def ev_data(key):
     hit = _EVD.get(key)
     if not hit or time.time() - hit[0] >= 1.5:
         lk = _EVDL.setdefault(key, threading.Lock())
-        if lk.acquire(blocking=not hit):         # someone is making it: the copy from a moment ago is fine
+        if lk.acquire(timeout=3) if not hit else lk.acquire(blocking=False):   # someone is making it: the last copy
             try:
                 hit = _EVD.get(key)
                 if not hit or time.time() - hit[0] >= 1.5:
@@ -502,13 +502,25 @@ def ev_data(key):
             finally:
                 lk.release()
         else:
-            hit = _EVD.get(key) or hit
+            hit = _EVD.get(key) or hit or _evd_base(key)   # nothing yet (just restarted): last full stats + memory
             if time.time() - hit[0] > 5:             # the full answer is stuck being made: the live numbers from memory
                 hit = _evd_light(key, hit)
     return Response(hit[1], mimetype="application/json")
 
 
 _EVLIGHT = {}
+
+
+def _evd_base(key):
+    """The full stats already in memory (or saved on disk), without building anything."""
+    try:
+        c = eventpage._cache.get(key)
+        d = c[1] if c else eventpage._disk_load(key)
+        if d:
+            return (0, json.dumps({k: v for k, v in d.items() if k not in eventpage.HEAVY}, default=str))
+    except Exception as e:
+        print(f"Event data base {key}: {str(e)[:150]}")
+    return (0, "{}")
 
 
 def _evd_light(key, hit):
