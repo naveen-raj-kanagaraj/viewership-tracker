@@ -166,45 +166,52 @@ def day_plan(c, key: str, day: str, streams: dict) -> dict:
             "streams_removed": top, "_removed": removed, "_ticks": out_ticks}
 
 
-def plan(key: str = KEY) -> dict:
-    """One short read per day (a single long read keeps the database log from being reset)."""
+def _day_rows(c_key: str = KEY):
+    """Each day's plan in turn, one short read each; only one day's rows are in memory at a time (13 Dec: holding
+    every day's rows, finals days with 2-second readings, the plan failed with an empty error, likely memory)."""
     with store.reading():
         c = events._db()
         streams = {r[0]: (r[1], r[2], r[3]) for r in c.execute(
-            "SELECT vid, channel, title, kind FROM ev_streams WHERE event=?", (key,))}
-        dl = _days(c, key)
-    days = []
+            "SELECT vid, channel, title, kind FROM ev_streams WHERE event=?", (c_key,))}
+        dl = _days(c, c_key)
     for d in dl:
         for attempt in (1, 2):                 # a read the checkpointer interrupts is tried once more
             try:
                 with store.reading():
-                    days.append(day_plan(events._db(), key, d, streams))
+                    dp = day_plan(events._db(), c_key, d, streams)
                 break
             except Exception as e:
                 if attempt == 2:
                     raise RuntimeError(f"day {d}: {e!r}") from e
                 time.sleep(5)
+        yield dp
         time.sleep(0.5)
-    return {"days": days, "made": int(time.time()),
-            "peak_before": max((d["peak_before"] for d in days), default=0),
-            "peak_after": max((d["peak_after"] for d in days), default=0)}
+
+
+def _strip(d: dict) -> dict:
+    x = {k: v for k, v in d.items() if not k.startswith("_")}
+    x["streams_removed"] = [{k: g[k] for k in ("channel", "kind", "peak", "why", "title")} for g in d["streams_removed"][:12]]
+    return x
+
+
+def plan(key: str = KEY) -> dict:
+    """The summary of what would change (no row lists)."""
+    days = [_strip(dp) for dp in _day_rows(key)]
+    return summary({"days": days, "made": int(time.time())})
 
 
 def summary(p: dict) -> dict:
-    """The plan without the row lists (for kv / health)."""
-    days = []
-    for d in p["days"]:
-        x = {k: v for k, v in d.items() if not k.startswith("_")}
-        x["streams_removed"] = [{k: g[k] for k in ("channel", "kind", "peak", "why", "title")} for g in d["streams_removed"][:12]]
-        days.append(x)
-    best = max(p["days"], key=lambda d: d["peak_after"], default=None)
-    return {"made": p["made"], "peak_before": p["peak_before"], "peak_after": p["peak_after"],
+    days = p["days"]
+    best = max(days, key=lambda d: d["peak_after"], default=None)
+    return {"made": p["made"], "peak_before": max((d["peak_before"] for d in days), default=0),
+            "peak_after": max((d["peak_after"] for d in days), default=0),
             "peak_after_day": best["day"] if best else None, "days": days}
 
 
 def apply(key: str = KEY) -> dict:
-    p = plan(key)
-    for d in p["days"]:
+    days = []
+    for d in _day_rows(key):
+        days.append(_strip(d))
         if not d["_removed"]["samples"] and not d["_removed"]["fine"] and not d["_ticks"]:
             continue
         with store._lock:
@@ -224,7 +231,9 @@ def apply(key: str = KEY) -> dict:
                 c.executemany("UPDATE ev_ticks SET total=?, live=?, official=?, watch=?, community=? WHERE event=? AND ts=?",
                               [(t[1], t[2], t[3], t[4], t[5], key, t[0]) for t in part if t[1] > 0])
             c.commit()
+        del d
         time.sleep(0.3)                     # let the live counters write between days
+    p = {"days": days, "made": int(time.time())}
     # streams: peak / first / last from what is left; a stream with nothing left goes (kept in ev_clean_streams)
     with store._lock:
         c = _db()
@@ -295,7 +304,7 @@ def _work():
     last = store.kv_get(PLAN) or {}
     if time.time() - (last.get("made") or 0) > (600 if "error" in last else 6 * 3600):   # a failed plan: again in 10 min
         try:
-            store.kv_set(PLAN, summary(plan()))
+            store.kv_set(PLAN, plan())
         except Exception as e:                 # 13 Dec: str(e) was empty; keep the type and where it happened
             import traceback
             tb = traceback.format_exc().strip().splitlines()
