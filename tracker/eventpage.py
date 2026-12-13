@@ -51,7 +51,7 @@ def live_data(key: str = None) -> dict:
     return out
 
 
-def _overlay(out: dict, ev: dict):
+def _overlay(out: dict, ev: dict, light: bool = False):
     """The full stats are rebuilt every few seconds from the database; the numbers that must move every 2 seconds
     (watching now, the split, each live stream, the last minutes of the graph, 'updated') come straight from the
     live counter's memory, so the page never shows DELAYED because a database read or write was slow."""
@@ -78,11 +78,11 @@ def _overlay(out: dict, ev: dict):
             if r["vid"] in cur and r["viewers"] > 0:
                 live.append({"vid": r["vid"], "channel": r.get("channel", ""), "title": r.get("title", ""), "kind": r["kind"],
                              "platform": events.platforms.platform_of(r["vid"]), "viewers": r["viewers"],
-                             "url": events.yt_link(r["vid"]), "logo": events.avatar(r.get("channel_id", "")),
+                             "url": events.yt_link(r["vid"]), "logo": "" if light else events.avatar(r.get("channel_id", "")),
                              "in": int(events.stream_india(r["vid"], r.get("channel_id", ""), r.get("title", ""), r.get("channel", ""), k))
-                             if out.get("split_in") else 0,
+                             if out.get("split_in") and not light else 0,
                              "who": (events.who_map(k).get(events.stream_sid(r["vid"], r.get("channel_id", ""))) or r["vid"])
-                             if out.get("split_in") else r["vid"]})
+                             if out.get("split_in") and not light else r["vid"]})
         out["live"] = sorted(live, key=lambda x: -x["viewers"])
         if out.get("wp"):
             out["wp"] = [{**w, "viewers": next((r["viewers"] for r in mr[1] if r["vid"] == w["vid"]), w["viewers"]),
@@ -93,6 +93,20 @@ def _overlay(out: dict, ev: dict):
         out["peak_when"] = events._when(last[0])
     out["peak_official"] = max(out.get("peak_official") or 0, last[3])
     out["peak_watch"] = max(out.get("peak_watch") or 0, last[4])
+
+
+def light_live(payload: dict, key: str) -> dict:
+    """The last full answer with the live numbers from the counter's memory only (no database, no lookups): served
+    when the full answer is being made too slowly (13 Dec, PMGC final: the page's numbers stood 8 minutes old while
+    the counter kept counting)."""
+    ev = events.get(key)
+    out = dict(payload)
+    out["tail"] = list(out.get("tail") or [])
+    _overlay(out, ev, light=True)
+    if ev and out.get("official_live"):
+        out["wp_tail"] = events.stream_tail(ev["key"], [w["vid"] for w in out.get("wp", [])])
+    out["now"] = time.time()
+    return out
 
 
 def series_data(key: str = None) -> dict:
