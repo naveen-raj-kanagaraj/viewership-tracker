@@ -154,6 +154,7 @@ def cmd_run(args) -> int:
 
     from tracker import autoupdate, backup
     autoupdate.start()
+    backup.start_guard()                   # a full disk stops every write: old backups go first (13 Dec)
     backup.start()                         # a copy of the database every night (backups/, newest 3 kept)                     # pulls new code from GitHub and restarts itself (AUTO_UPDATE=false to stop)
 
     from tracker import web
