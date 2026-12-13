@@ -2365,6 +2365,11 @@ def run_fast_forever():
                     scanfix.run_once()
                 except Exception as e:
                     print(f"Corrections: {str(e)[:150]}")
+                try:
+                    from tracker import cegcclean
+                    cegcclean.run_once()   # CEGC clean-up: plan, then apply on the live list's "clean-1" (once)
+                except Exception as e:
+                    print(f"CEGC clean-up: {str(e)[:150]}")
                     store.kv_set("fix_err", {"error": str(e)[:200], "ts": int(time.time())})
                 MINUTE["step"] = "import_scan"
                 for ev in evs:       # streams missed by the counter, from the scan (off air, every 10 minutes)
