@@ -299,13 +299,34 @@ def _region_ok(row, region):
     return region != "in" or row.get("india")
 
 
+def _live_lists(day: str, region: str, plat: str, n: int = 50):
+    """The day's live peaks and hours watched lists, from the rankings (their exclusions, as they stand now)."""
+    from tracker import ranks
+    ctry = "IN" if region == "in" else ""
+    peaks, hours = [], []
+    try:
+        keep = ("sid", "platform", "name", "logo", "game", "category", "country", "peak_range", "avg_range", "live_range")
+        peaks = [{k: x.get(k) for k in keep} for x in ranks.top_range(plat, "peak", ctry, "", day, day, limit=n)["rows"]]
+        hours = [{k: x.get(k) for k in keep} for x in ranks.top_range(plat, "live", ctry, "", day, day, limit=n)["rows"]]
+        if not peaks and hours:                  # the day still going: its peaks only count once the rankings refresh
+            hrs = [{k: x.get(k) for k in keep} for x in ranks.top_range(plat, "live", ctry, "", day, day, limit=n * 4)["rows"]]
+            peaks = sorted((x for x in hrs if x.get("peak_range")), key=lambda x: -x["peak_range"])[:n]
+    except Exception as e:
+        print(f"Charts live: {str(e)[:120]}")
+    return peaks, hours
+
+
 def charts(day: str, region: str = "in", plat: str = "all", n: int = 50) -> dict:
     from tracker import ranks, ytextra
     region = "in" if region == "in" else "global"
     plat = plat if plat in ("all", "youtube", "twitch", "kick") else "all"
     frozen = store.kv_get(f"charts1:{day}:{region}:{plat}")
     if frozen:
-        return {**frozen, "frozen": True}
+        # posts' views stay as frozen (they keep growing), but the live peaks / hours lists follow the rankings as they
+        # stand now: a channel wrongly left out and put back shows on its past days too (owner, 14 Dec: JioBLAST's
+        # 43,063 on 10 Dec missing from the peak chart)
+        peaks, hours = _live_lists(day, region, plat, n)
+        return {**frozen, "frozen": True, **({"peaks": peaks, "hours": hours} if peaks or hours else {})}
     d0 = _day_start(day)
     t0_, tm = time.time(), {}
     pf = {"all": "", "youtube": "yt:%", "twitch": "twitch:%", "kick": "kick:%"}[plat]
@@ -320,17 +341,7 @@ def charts(day: str, region: str = "in", plat: str = "all", n: int = 50) -> dict
         vids = [dict(zip(cols, x)) for x in c.execute(q.format(w=w), (d0, d0 + 86399, 0, *([pf] if pf else []), n))]
         shorts = [dict(zip(cols, x)) for x in c.execute(q.format(w=w), (d0, d0 + 86399, 1, *([pf] if pf else []), n))]
     tm["videos"] = round(time.time() - t0_, 2)
-    ctry = "IN" if region == "in" else ""
-    peaks, hours = [], []
-    try:
-        keep = ("sid", "platform", "name", "logo", "game", "category", "country", "peak_range", "avg_range", "live_range")
-        peaks = [{k: x.get(k) for k in keep} for x in ranks.top_range(plat, "peak", ctry, "", day, day, limit=n)["rows"]]
-        hours = [{k: x.get(k) for k in keep} for x in ranks.top_range(plat, "live", ctry, "", day, day, limit=n)["rows"]]
-        if not peaks and hours:                  # the day still going: its peaks only count once the rankings refresh
-            hrs = [{k: x.get(k) for k in keep} for x in ranks.top_range(plat, "live", ctry, "", day, day, limit=n * 4)["rows"]]
-            peaks = sorted((x for x in hrs if x.get("peak_range")), key=lambda x: -x["peak_range"])[:n]
-    except Exception as e:
-        print(f"Charts live: {str(e)[:120]}")
+    peaks, hours = _live_lists(day, region, plat, n)
     tm["live"] = round(time.time() - t0_, 2)
     growth, subs = [], []
     if plat in ("all", "youtube"):

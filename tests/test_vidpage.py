@@ -59,6 +59,16 @@ assert "Daily charts" in vidpage.charts_html(day, "in", "all")
 old = (today - timedelta(days=2)).strftime("%Y-%m-%d")
 vidpage.freeze_once.__globals__["time"].sleep = lambda s: None
 vidpage.freeze_once()
+# a frozen day keeps its posts but its live lists follow the rankings as they stand now (14 Dec: JioBLAST put back)
+from tracker import store as _st
+_st.kv_set(f"charts1:{old}:in:all", {"day": old, "videos": [{"vid": "x"}], "peaks": [{"sid": "gone"}], "hours": []})
+_lv = vidpage._live_lists
+vidpage._live_lists = lambda *a, **k: ([{"sid": "yt:jio", "peak_range": 43063}], [{"sid": "yt:jio"}])
+fz = vidpage.charts(old, "in", "all")
+assert fz["frozen"] and fz["videos"] == [{"vid": "x"}] and fz["peaks"][0]["sid"] == "yt:jio", fz
+vidpage._live_lists = lambda *a, **k: ([], [])          # rankings not loaded yet: the frozen lists stay
+assert vidpage.charts(old, "in", "all")["peaks"] == [{"sid": "gone"}]
+vidpage._live_lists = _lv
 open("/tmp/vid_test.html", "w").write(html)
 open("/tmp/charts_test.html", "w").write(vidpage.charts_html(today.strftime("%Y-%m-%d"), "in", "all"))
 open("/tmp/charts_test_day.html", "w").write(vidpage.charts_html(day, "global", "all"))
