@@ -73,7 +73,8 @@ the owner hasn't used the site from this network for a week: say so in the notif
    numbers and the URL. Budget: no extra page opens; these are API reads only.
 4. Edit `overrides.json`: add to `india` / `not_india` / `block` / `category`, set `reviewed[sid]` to today's
    date for every channel checked (also the ones that were fine), and a short reason in `notes[sid]`
-   ("634 followers, peak 17,184: viewbots"). Keep sids lowercase for Kick / Twitch, exact for YouTube (`yt:UC...`).
+   ("634 followers, peak 17,184: viewbots"). A broadcaster or event channel whose big audience is real but comes
+   from outside its subscribers (JioBLAST: 43K peak on 24K subs) goes in `real` instead: it skips the follower test. Keep sids lowercase for Kick / Twitch, exact for YouTube (`yt:UC...`).
 5. `python3 tests/test_overrides.py` must pass. Commit on a branch, open a PR, squash-merge (the session's
    attribution lines). No deploy is needed.
 6. Tell the owner in a few lines: how many channels checked, what was blocked / moved / re-categorised and why,

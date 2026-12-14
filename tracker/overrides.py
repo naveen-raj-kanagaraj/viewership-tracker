@@ -7,7 +7,10 @@ the code checkout. The rankings process reads the same local copy.
 
 overrides.json:
   {"india": ["twitch:invadingdarkness"], "not_india": [...], "block": ["twitch:sazof36", ...],
-   "category": {"yt:UC...": "Gaming"}, "reviewed": {"twitch:x": "2026-11-24"}, "notes": {"twitch:x": "why"}}
+   "category": {"yt:UC...": "Gaming"}, "reviewed": {"twitch:x": "2026-11-24"}, "notes": {"twitch:x": "why"},
+   "real": ["yt:UC..."]}
+"real": checked by hand and kept in the rankings although the follower test would call them viewbots (a broadcaster
+whose audience comes from outside its own subscribers, e.g. JioBLAST's Gully Wars: 43K peak on 24K subscribers).
 """
 import json
 import os
@@ -27,6 +30,7 @@ _O = {"at": 0, "d": None}
 def _norm(d: dict) -> dict:
     low = lambda xs: {str(x).strip().lower() if not str(x).startswith("yt:") else str(x).strip() for x in xs or []}
     return {"india": low(d.get("india")), "not_india": low(d.get("not_india")), "block": low(d.get("block")),
+            "real": low(d.get("real")),
             "category": {(k if k.startswith("yt:") else k.lower()): v for k, v in (d.get("category") or {}).items() if v}}
 
 
@@ -68,6 +72,11 @@ def blocked_names() -> set:
     if _BN["d"] is not d:
         _BN.update(d=d, v={re.sub(r"[^a-z0-9]", "", s.split(":", 1)[1]) for s in d["block"] if not s.startswith("yt:")})
     return _BN["v"]
+
+
+def real(sid: str) -> bool:
+    """Checked by hand: a real audience, so the follower viewbot test doesn't apply (see "real" above)."""
+    return (sid if sid.startswith("yt:") else sid.lower()) in get().get("real", set())
 
 
 def category(sid: str) -> str:
