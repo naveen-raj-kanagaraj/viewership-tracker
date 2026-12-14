@@ -1560,7 +1560,26 @@ def tournament(title: str, game: str = ""):
     every channel showing it, in any language, adds up to one number), then known league names, then, for esports
     games only, '<game> tournaments' for other competitive broadcasts."""
     _lp_matchers()
-    return _tour_cached(title or "", game or "", _LPM["ts"])
+    name = _tour_cached(title or "", game or "", _LPM["ts"])
+    return None if name and tour_over(name) else name
+
+
+TOUR_GRACE_H = 36     # hours after the end date's IST midnight: a final running into the next Indian morning still counts
+
+
+def tour_over(name: str, now: float = None) -> bool:
+    """Is this Liquipedia tournament finished (past noon IST the day after its end date)? Streams with its name after
+    that are replays, VOD re-streams or recaps: they don't make it live again or add to its numbers (owner, 14 Dec:
+    PGL Major Singapore, ended 13 Dec, still showed live with 1,605 watching the next afternoon)."""
+    info = _lp_named(name)
+    end = (info or {}).get("end")
+    if not end or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(end)):
+        return False
+    try:
+        cut = datetime.strptime(end, "%Y-%m-%d").replace(tzinfo=events.REPORT_TZ).timestamp() + TOUR_GRACE_H * 3600
+    except ValueError:
+        return False
+    return (now or time.time()) > cut
 
 
 @functools.lru_cache(maxsize=50000)
