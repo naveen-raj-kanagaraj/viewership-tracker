@@ -11,7 +11,7 @@ Rules, per IST day:
     PAD either side) goes: watch parties of something else in the evening
   - a YouTube stream whose title doesn't name CEGC, or names another event / show (OTHER), goes entirely (a YouTube
     video's title is its own; a Kick channel's stored title is only its latest)
-  - a Kick / other channel the scan filed that day (sc_daily) with no BGMI at all goes for that day
+  - a Kick / other channel the scan filed that day (sc_daily) with neither BGMI nor PUBG Mobile goes for that day
 Totals (ev_ticks, every 2 s) lose the removed streams' viewers at each moment (their last reading within CARRY s);
 a moment left with nothing is removed. Nothing is lost: removed readings go to ev_clean_removed, old totals to
 ev_clean_ticks, old stream rows to ev_clean_streams.
@@ -26,7 +26,7 @@ from datetime import datetime
 from tracker import events, store
 
 KEY = "cegc"
-PLAN, DONE = "fix_cegc_clean_plan1", "fix_cegc_clean_v1"
+PLAN, DONE = "fix_cegc_clean_plan2", "fix_cegc_clean_v1"
 MIN_OFFICIAL = 1000
 PAD = 1800
 CARRY = 75
@@ -100,7 +100,9 @@ def day_plan(c, key: str, day: str, streams: dict) -> dict:
             why_vid[vid] = "no CEGC broadcast that day"
         elif _yt(vid) and (not YT_OK.search(title or "") or OTHER.search(title or "")):
             why_vid[vid] = "YouTube title is not CEGC"
-        elif not _yt(vid) and vid.lower() in games and "BGMI" not in games[vid.lower()]:
+        elif not _yt(vid) and vid.lower() in games and not games[vid.lower()] & {"BGMI", "PUBG Mobile"}:
+            # Kick files CEGC watch parties under BGMI or PUBG Mobile (mrspikeyt's 'CEGC 2026 - Grand Finals WATCHPARTY'
+            # on 12 Dec was PUBG Mobile); PUBG Mobile evenings (PMGC) go by the broadcast window instead
             why_vid[vid] = "not BGMI that day"
     for src, table, ix in (("samples", "ev_samples", "ev_samples_ix"), ("fine", "ev_fine", "ev_fine_ix")):
         if src == "fine" and not has_fine:
