@@ -3,7 +3,7 @@
 # Run on the Mac, from the tracker folder:
 #
 #   bash scripts/deploy_oracle.sh <server public IP> <private key file you downloaded from Oracle>
-#   e.g. bash scripts/deploy_oracle.sh 129.146.10.20 ~/Downloads/ssh-key-2026-10-26.key
+#   e.g. bash scripts/deploy_oracle.sh <server-ip> <path-to-ssh-key>
 #
 # What it does: stops the tracker and its tunnel on this Mac (only one copy may run), clones the code from GitHub on
 # the server (so its self-update keeps working), copies your .env, database, cookies.txt, your own game covers and
