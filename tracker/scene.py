@@ -4457,8 +4457,25 @@ TOUR_FIX = {
 }
 
 
+_TFX = {"at": 0, "d": {}}
+
+
+def tour_fixes() -> dict:
+    """TOUR_FIX with the owner's numbers from /admin/tools/numbers (kv admin_tour_fix) on top (read every 30 s)."""
+    if time.time() - _TFX["at"] > 30:
+        try:
+            _TFX["d"] = store.kv_get("admin_tour_fix") or {}
+        except Exception:
+            pass
+        _TFX["at"] = time.time()
+    out = {k: dict(v) for k, v in TOUR_FIX.items()}
+    for k, v in _TFX["d"].items():
+        out[k] = {**out.get(k, {}), **v, "days": {**(out.get(k, {}).get("days") or {}), **(v.get("days") or {})}}
+    return out
+
+
 def tour_fix(name: str, out: dict, region: str = "global") -> dict:
-    fx = TOUR_FIX.get(name)
+    fx = tour_fixes().get(name)
     if not fx or region != "global" or not isinstance(out, dict):
         return out
     if fx.get("peak", 0) > (out.get("peak") or 0):

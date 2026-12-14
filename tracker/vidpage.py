@@ -353,7 +353,9 @@ def charts(day: str, region: str = "in", plat: str = "all", n: int = 50) -> dict
 
 def charts_cached(day: str, region: str, plat: str) -> dict:
     today = datetime.now(events.REPORT_TZ).strftime("%Y-%m-%d")
-    return _swr(f"c:{day}:{region}:{plat}", 600 if day == today else 6 * 3600, lambda: charts(day, region, plat))
+    from tracker import ranks
+    at = int(ranks._R.get("at") or 0) if day != today else 0     # a rankings update (a channel put back) shows at once
+    return _swr(f"c:{day}:{region}:{plat}:{at}", 600 if day == today else 6 * 3600, lambda: charts(day, region, plat))
 
 
 def _gains(day: str, region: str, n: int):

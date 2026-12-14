@@ -391,6 +391,49 @@ def yt_link(vid: str) -> str:
     return platforms.link(vid)
 
 
+ADMIN_PRESETS = "admin_presets"
+ADMIN_FIELDS = ("ended", "hidden", "peak_fix", "totals_fix")
+_PORIG = {}
+_MISSING = object()
+
+
+def admin_apply() -> int:
+    """The owner's settings from /admin/tools (kv admin_presets: {event: {ended, hidden, peak_fix, totals_fix}}) on
+    the presets, in place: every page reads PRESETS. A field set back to None returns to the code's value. Run at
+    start, every minute and on save."""
+    a = store.kv_get(ADMIN_PRESETS) or {}
+    n = 0
+    for k, fields in a.items():
+        p = PRESETS.setdefault(k, {})
+        for f in ADMIN_FIELDS:
+            if f not in fields:
+                continue
+            _PORIG.setdefault((k, f), p.get(f, _MISSING))
+            v = fields[f]
+            if v is None:
+                o = _PORIG[(k, f)]
+                if o is _MISSING:
+                    p.pop(f, None)
+                else:
+                    p[f] = o
+            else:
+                p[f] = v
+                n += 1
+    return n
+
+
+def admin_save(key: str, **kw) -> dict:
+    a = store.kv_get(ADMIN_PRESETS) or {}
+    x = a.get(key) or {}
+    for f, v in kw.items():
+        if f in ADMIN_FIELDS:
+            x[f] = v
+    a[key] = x
+    store.kv_set(ADMIN_PRESETS, a)
+    admin_apply()
+    return x
+
+
 def preset(key: str) -> dict:
     """The event's preset, with the Kick / Twitch channels of its live list (tracker/live/<key>.json) added."""
     p = PRESETS.get(key or "", {})
@@ -2373,6 +2416,10 @@ def run_fast_forever():
                 except Exception as e:
                     print(f"CEGC clean-up: {str(e)[:150]}")
                     store.kv_set("fix_err", {"error": str(e)[:200], "ts": int(time.time())})
+                try:
+                    admin_apply()          # the owner's event settings from /admin/tools
+                except Exception as e:
+                    print(f"Admin presets: {str(e)[:150]}")
                 try:
                     from tracker import pmgcf
                     pmgcf.results_on_once()   # Grand Finals leaderboard shown once (owner, 14 Dec); admin can hide it
