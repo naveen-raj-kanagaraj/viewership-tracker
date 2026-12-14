@@ -814,6 +814,8 @@ def pmgc_banner() -> str:
     peak (from /e/pmgc/now every 10 s), the 16 teams with flags, and Predict & Win until its picks lock (it removes
     itself at the lock, in the browser too, since this page is cached)."""
     from tracker import pmgcf
+    if True:                                     # owner, 14 Dec: "remove the pmgc strap" (the event is over)
+        return ""
     if events.PRESETS.get("pmgc", {}).get("ended"):
         return ""
     g = pmgcf.G

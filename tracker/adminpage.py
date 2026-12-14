@@ -499,7 +499,7 @@ def pmgc_page(me: dict = None, key: str = "", q: str = "", msg: str = "", gk: st
         else:
             w = sel(qid, qq["options"], cur)
         if qq["tag"] == "PEAK VIEWERS":
-            w += f' <span class="mut">tracker peak: {_fmt(tp) + " = " + g.peak_bucket(tp) if tp else "no reading yet"}</span>'
+            w += f' <span class="mut">site peak: {_fmt(tp) + " = " + g.peak_bucket(tp) if tp else "no reading yet"}</span>'
         rows_q += f'<div class="ql"><b>{i}. {E(qq["title"])}</b> {w}</div>'
     form = (f'<form method="post" action="/admin/{gk}/act">{kf}<input type="hidden" name="action" value="answers">{rows_q}'
             f'<button class="btn l">Save results</button> <span class="mut">Points update at once. Leave a question on "-" until it is settled.</span></form>')
