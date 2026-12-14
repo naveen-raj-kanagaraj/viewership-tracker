@@ -1,0 +1,4 @@
+{
+ "_about": "CEGC clean-up (tracker/cegcclean.py): owner chose 'clean it first' on 13 Dec. Plan checked 14 Dec: peak 128,265 -> 117,225 (3 Nov); PMGC watch parties out of 28-30 Nov evenings, 6 Dec dropped (no CEGC broadcast). clean-1 applies it once.",
+ "fix": ["clean-1"]
+}
