@@ -7,9 +7,9 @@ data to everyone"). Owner only: /admin/tools/orgs.
   ones he removes (kv orgs). Refreshed every 15 minutes.
 - Nothing left out: organiser YouTube channels go first on the scan's watch list (their feeds read every 4 minutes),
   and the spare YouTube quota (owner: "we have more than 5 lakh units unused per day") runs API searches for live
-  Indian gaming streams, BGMI / Free Fire / Valorant and the organisers' names every 6 minutes; live ones join the
-  scan (api_merge).
-- Language of every YouTube stream: the API's audio / default language (videos.list, 1 unit per 50) in yt_lang,
+  streams of EVERY kind (all categories, worldwide and 30 countries in turn, plus organisers and tournaments by name),
+  paced to use 75% of the day's quota; live ones join the scan (api_merge). Not only gaming: the site serves all.
+- Language of every YouTube stream (all categories): the API's audio / default language (videos.list, 1 unit per 50) in yt_lang,
   else the title's script or words.
 - Combined concurrent viewers of each organiser's streams, every scan (org_ticks): its real peak across languages.
 - report(): every stream in a period (YouTube per stream; Kick / Twitch / TikTok per day), by channel, game,
@@ -34,14 +34,20 @@ DEFAULT = {
                            "free fire india official", "free fire esports", "valorant esports"]},
 }
 KV = "orgs"
-SEARCH_SEC = int(os.getenv("ORG_SEARCH_SEC", "360"))         # API searches every 6 min (100 units a page)
-SEARCH_SHARE = float(os.getenv("ORG_SEARCH_SHARE", ".65"))    # stops at 65% of the day: live counts (80%) always have room
-SEARCHES = [  # (query, extra params, pages)
-    ("", {"videoCategoryId": "20", "regionCode": "IN", "relevanceLanguage": "hi"}, 2),
-    ("BGMI", {"regionCode": "IN"}, 2), ("Free Fire", {"regionCode": "IN"}, 1), ("BGMI watch party", {"regionCode": "IN"}, 1),
-    ("Valorant India", {"regionCode": "IN"}, 1), ("NODWIN", {}, 1), ("Skyesports", {}, 1), ("Upthrust", {}, 1),
-    ("JioBLAST", {}, 1),
-]
+SEARCH_MIN_SEC = int(os.getenv("YT_SEARCH_MIN_SEC", "180"))   # API searches at most every 3 min ...
+SEARCH_SHARE = float(os.getenv("ORG_SEARCH_SHARE", ".75"))    # ... paced so they use up to 75% of the day's quota by
+                                                              # midnight Pacific (live counts stop at 80%: always room)
+# Owner, 14 Dec: "this is for all youtube channels not just gaming and esports ... the site serves everyone, i want to
+# check everything and every channel". Every sweep: the 150 most watched live streams worldwide and the 100 in India,
+# any category; then the next ROT_N (category, country) pairs in turn (every YouTube category x 30 countries, all
+# covered every few hours); then organisers and tournaments on now, by name.
+FIXED = [("", {}, 3), ("", {"regionCode": "IN"}, 2)]
+CATS = ["20", "17", "10", "24", "25", "22", "23", "27", "26", "28", "1", "2", "15", "19", "29"]   # every YouTube category
+REGIONS = ["IN", "US", "BR", "ID", "PH", "MX", "GB", "PK", "BD", "TR", "VN", "TH", "KR", "JP", "SA", "EG", "DE", "FR",
+           "RU", "ES", "AR", "NG", "IT", "CO", "MY", "CA", "AU", "NP", "PE", "CL"]
+ROT = [(c, r) for r in REGIONS for c in CATS]
+ROT_N = int(os.getenv("YT_SEARCH_ROT", "10"))
+NAMED = ["NODWIN", "Skyesports", "Upthrust", "JioBLAST", "BGMI", "Free Fire"]
 _CH = {"at": 0, "m": {}}           # org -> set of sids
 _API = {}                          # vid -> {"vid","channel_id","channel","title","viewers","ts"} live from API search
 _ST = {"search_at": 0, "search_n": 0, "search_units": 0, "lang_at": 0, "lang_n": 0, "err": ""}
@@ -192,7 +198,7 @@ def _videos(vids: list, parts="snippet,liveStreamingDetails") -> list:
     return out
 
 
-def lang_backfill(limit: int = 2500) -> int:
+def lang_backfill(limit: int = 6000) -> int:
     """Languages for recent YouTube streams that have none yet (biggest first), then every organiser stream."""
     if not os.getenv("YOUTUBE_API_KEY") or not events.yt_quota_left(.9):
         return 0
@@ -218,20 +224,49 @@ def lang_backfill(limit: int = 2500) -> int:
 
 
 # ---------------- finding every live stream with the spare quota ----------------
+def _queries() -> list:
+    qs = list(FIXED)
+    i = _ST.get("rot", 0)
+    for k in range(ROT_N):
+        c, r = ROT[(i + k) % len(ROT)]
+        qs.append(("", {"videoCategoryId": c, "regionCode": r}, 1))
+    _ST["rot"] = (i + ROT_N) % len(ROT)
+    names = list(NAMED)
+    try:                                       # tournaments on now, any game, by name
+        from tracker import liquipedia
+        names += [t["name"] for t in liquipedia.active() if t.get("name")][:8]
+    except Exception:
+        pass
+    k = _ST.get("named", 0)                    # a few names a sweep, in turn
+    for j in range(4):
+        if names:
+            qs.append((names[(k + j) % len(names)], {}, 1))
+    _ST["named"] = (k + 4) % max(len(names), 1)
+    return qs
+
+
+def _next_wait(cost: int) -> float:
+    """Seconds to the next sweep so the searches spread their share of the quota over what is left of the YouTube
+    day (it resets at midnight Pacific)."""
+    from zoneinfo import ZoneInfo
+    now = datetime.now(ZoneInfo("America/Los_Angeles"))
+    left_s = (now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1) - now).total_seconds()
+    d = now.strftime("%Y-%m-%d")
+    used = events._YTQ["n"] if events._YTQ["day"] == d else (store.kv_get("ytq") or {}).get(d, 0)
+    budget = SEARCH_SHARE * events.YT_QUOTA - used
+    if budget <= cost:
+        return max(SEARCH_MIN_SEC, left_s + 60)
+    return max(SEARCH_MIN_SEC, min(1800, left_s / (budget / cost)))
+
+
 def api_search_once() -> int:
     key = os.getenv("YOUTUBE_API_KEY")
     _ST["search_at"] = time.time()
     if not key or not events.yt_quota_left(SEARCH_SHARE):
+        _ST["next_at"] = time.time() + 600
         return 0
     found, units = {}, 0
-    qs = list(SEARCHES)
-    try:                                       # tournaments on now in India's games, by name
-        from tracker import liquipedia
-        for t in [t for t in liquipedia.active() if t.get("game") in ("BGMI", "PUBG Mobile", "Free Fire", "Valorant")][:4]:
-            if t.get("game") in ("BGMI", "PUBG Mobile", "Free Fire", "Valorant") and t.get("name"):
-                qs.append((t["name"], {}, 1))
-    except Exception:
-        pass
+    qs = _queries()
     for q, extra, pages in qs:
         tok = None
         for _ in range(pages):
@@ -268,9 +303,10 @@ def api_search_once() -> int:
                 ls = it.get("liveStreamingDetails") or {}
                 if ls.get("actualStartTime") and not ls.get("actualEndTime"):
                     _API[it["id"]] = {**found.get(it["id"], {}), "viewers": int(ls.get("concurrentViewers") or 0), "ts": now}
-            for v in [v for v, x in _API.items() if now - x["ts"] > 2 * SEARCH_SEC]:
+            for v in [v for v, x in _API.items() if now - x["ts"] > 2400]:
                 _API.pop(v, None)
-    _ST.update(search_n=len(found), search_units=_ST["search_units"] + units)
+    _ST.update(search_n=len(found), search_units=_ST["search_units"] + units, search_live=len(_API))
+    _ST["next_at"] = time.time() + _next_wait(max(units, 100))
     return len(found)
 
 
@@ -278,7 +314,7 @@ def api_merge(found: dict, add) -> int:
     """Live streams the API searches found join the scan (scene passes its _yt_add)."""
     now, n = time.time(), 0
     with _lock:
-        live = [dict(x) for x in _API.values() if now - x["ts"] < 2 * SEARCH_SEC and x.get("channel_id")]
+        live = [dict(x) for x in _API.values() if now - x["ts"] < 2400 and x.get("channel_id")]
     for x in live:
         sid = "yt:" + x["channel_id"]
         if sid in found and x["vid"] in (found[sid].get("streams") or {}):
@@ -433,7 +469,8 @@ def health() -> dict:
     """Counts only (no channel names) for /api/health."""
     now = time.time()
     ago = lambda t: round((now - t) / 60, 1) if t else None
-    return {"search_min_ago": ago(_ST["search_at"]), "search_found": _ST["search_n"], "search_units": _ST["search_units"],
+    return {"search_min_ago": ago(_ST["search_at"]), "next_search_min": round((_ST.get("next_at", now) - now) / 60, 1),
+            "search_found": _ST["search_n"], "search_units": _ST["search_units"], "rotation": f'{_ST.get("rot", 0)}/{len(ROT)}',
             "langs_read": _ST["lang_n"], "api_live": len(_API), "channels_min_ago": ago(_ST.get("channels_at")),
             "channels": {k: len(v) for k, v in _CH["m"].items()}, "error": _ST["err"]}
 
@@ -447,7 +484,7 @@ def run_forever():
             if now - last["ch"] > 3600 or _CH["at"] == 0:
                 refresh_channels()
                 last["ch"] = now
-            if now - _ST["search_at"] >= SEARCH_SEC:
+            if now >= _ST.get("next_at", 0):
                 api_search_once()
             if now - last["lang"] > 600:
                 lang_backfill()
