@@ -27,12 +27,12 @@ out = {"peak": 836457, "peak_when": "Fri 11 Dec, 06:14 PM IST",
                    "airtime_h": 58.2, "avg": 1,
                    "day_rows": [{"day": "Fri 27 Nov", "peak": 594305}, {"day": "Sun 06 Dec", "peak": 474683}]}}
 eventpage.peak_fix("pmgc", out)
-assert out["peak"] == 1021653 and out["peak_when"] == "Fri 11 Dec", (out["peak"], out["peak_when"])
+assert out["peak"] == 1644359 and out["peak_when"] == "Sun 13 Dec", (out["peak"], out["peak_when"])   # final day
 assert [d["peak"] for d in out["days"]] == [752000, 1021653] and out["last_broadcast"]["peak"] == 1021653
-assert out["summary"]["peak"] == 1021653 and out["summary"]["day_rows"][0]["peak"] == 752000 and out["summary"]["day_rows"][1]["peak"] == 474683
-assert out["summary"]["hours"] == 19189836 and out["summary"]["airtime_h"] == 49.7, out["summary"]   # tracker below its base: theirs
+assert out["summary"]["peak"] == 1644359 and out["summary"]["day_rows"][0]["peak"] == 752000 and out["summary"]["day_rows"][1]["peak"] == 474683
+assert out["summary"]["hours"] == 24531083 and out["summary"]["airtime_h"] == 56.5, out["summary"]   # tracker below its base: theirs
 eventpage.peak_fix("pmgc", out)
-assert out["summary"]["hours"] == 19189836                                      # applied once
+assert out["summary"]["hours"] == 24531083                                      # applied once
 # the split at a corrected peak adds up to it (12 Dec: 1,021,380 shown, split 270,285 + 566,172)
 o = {"peak": 836457, "peak_official": 304978, "peak_watch": 573993,
      "days": [{"date": "2026-12-11", "peak": 836457, "split": {"official": 270285, "watch": 566172}}],
@@ -43,7 +43,7 @@ sp = o["days"][0]["split"]
 assert sum(sp.values()) == 1021653 and sp["official"] == 330128, sp
 assert sum(o["last_broadcast"]["split"].values()) == 1021653 and o["last_broadcast"]["peak_watch"] == 691525
 assert o["peak_official"] == 330128 and o["peak_watch"] == 691525
-assert events.peak_floor("pmgc", 500000) == 1021653 and events.peak_floor("pmgc", 1100000) == 1100000 and events.peak_floor("cegc", 5) == 5
+assert events.peak_floor("pmgc", 500000) == 1644359 and events.peak_floor("pmgc", 1700000) == 1700000 and events.peak_floor("cegc", 5) == 5
 # events with no corrections must pass through untouched (12 Dec: an unset variable broke every other event page)
 for k in ("cegc", "bmic", "pmgc"):
     for o in ({}, {"summary": None}, {"summary": {"peak": 5}}, {"last_broadcast": None, "wp": []}):

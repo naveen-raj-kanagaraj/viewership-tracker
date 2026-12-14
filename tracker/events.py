@@ -258,10 +258,12 @@ PRESETS = {
         "last_day": "2026-12-13",               # Liquipedia: 26 Nov - 13 Dec
         "peak_fix": [{"peak": 752000, "date": "2026-11-27", "src": "Esports Charts"},     # owner, 11 Dec (tracker: 594K)
                      {"peak": 1021653, "date": "2026-12-11", "src": "Esports Charts"},    # Round 1 (tracker: 836,457)
-                     {"peak": 960154, "date": "2026-12-12", "src": "Esports Charts"}],    # Round 8 (tracker: 721,549)
-        # Esports Charts' event totals as read 12 Dec 23:45 IST after Day 2 (they also read Facebook, SOOP, VK, CHZZK);
-        # the tracker's own totals at that moment are the base, so what it adds after is added on top
-        "totals_fix": {"hours": 19189836, "airtime_h": 49.7, "base_hours": 14796668, "base_airtime_h": 60.9,
+                     {"peak": 960154, "date": "2026-12-12", "src": "Esports Charts"},     # Round 8 (tracker: 721,549)
+                     {"peak": 1644359, "date": "2026-12-13", "src": "Esports Charts"}],   # Round 18 (tracker: 774,130)
+        # Esports Charts' final event totals, read 14 Dec ~05:40 IST after Day 3 (they also read Facebook, SOOP, VK,
+        # CHZZK): 24,531,083 hours, 56h 30m airtime, average 434,179. Base = the tracker's own totals at that moment
+        # (17,117,294 hours, 71.0 h), so anything it adds later still counts on top
+        "totals_fix": {"hours": 24531083, "airtime_h": 56.5, "base_hours": 17117294, "base_airtime_h": 71.0,
                        "src": "Esports Charts"},
         # Grand Finals 11-13 Dec, Istanbul: Match 1 at 15:10 UTC+3 = 5:40 PM IST each day (sportsdigest.in schedule).
         # next_start drives the countdown and starts the search for scheduled watch parties 3 hours before.
