@@ -135,6 +135,15 @@ assert "villager-esports" in orgs.orgs()
 orgs._API["apivid00001"] = {"vid": "apivid00001", "channel_id": "UCapi", "channel": "X", "title": "BGMI live", "viewers": 500, "ts": _t.time()}
 F = {}
 assert orgs.api_merge(F, scene._yt_add) == 1 and F["yt:UCapi"]["streams"] == {"apivid00001": 500}
+# the searches cover every category and country in turn, paced to the quota left
+q1 = orgs._queries(); q2 = orgs._queries()
+cats = {x[1].get("videoCategoryId") for x in q1 + q2 if x[1].get("videoCategoryId")}
+assert ("", {}, 3) in q1 and len(cats) >= 10 and q1[2] != q2[2] and len(orgs.ROT) == 450
+events._YTQ.update(day=_dt.now(__import__("zoneinfo").ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d"), n=0)
+assert orgs.SEARCH_MIN_SEC <= orgs._next_wait(1900) <= 1800
+events._YTQ["n"] = 10 ** 9
+assert orgs._next_wait(1900) > 600                                                   # quota spent: wait for the new day
+events._YTQ["n"] = 0
 # health in plain words
 hh = tools.health_page({"scan": {"last_saved_min_ago": 1, "live": 100}, "rankings": {"updated_min_ago": 70}, "wal_mb": 100, "load": [1]}, "")
 assert "Rankings" in hh and hh.index("Rankings") < hh.index("Live numbers")          # problems first
