@@ -37,14 +37,25 @@ es = {e["handle"]: e for e in G.admin_entries()}
 assert es["ann"]["right"] == 7 and es["bob"]["right"] == 5 and es["ann"]["pts"] > es["bob"]["pts"]
 b = G.board(time.time() + 10)
 assert b["closed"] and b["crowd"]["q2_first"] and b["crowd"]["q1"] and "q2" not in b["crowd"]
+# winners of both games on the PMGC event page (owner, 14 Dec), whatever the leaderboard switch; the finals
+# leaderboard is switched on once by the minutely loop, and only after every answer is in
+assert [r["handle"] for r in G.winners()] == ["ann", "bob"]
+pmgc.save(answers={"q1": pmgc.TEAM_NAMES[:6], "q2": pmgc.TEAM_NAMES[0], "q3": "Yes", "q4": [pmgc.TEAM_NAMES[1]], "q5": "No",
+                   "q6": "550K-650K", "q7": "8", "q8": pmgc.TEAM_NAMES[:3]})
+assert pmgc.winners()[0]["handle"] == "ann"
+eventpage._PWCACHE[0] = 0
+w = eventpage._winners("pmgc")
+assert "PMGC 2026 Grand Finals winners" in w and "PMGC 2026 Gauntlet winners" in w and "@ann" in w and "@bob" in w
+assert w.index("Grand Finals") < w.index("Gauntlet") and "/predict/pmgc-gauntlet" in w
+assert not G.settings()["show_lb"] and pmgcf.results_on_once() and G.settings()["show_lb"] and not pmgcf.results_on_once()
+assert G.board(time.time() + 20)["leaderboard"][0]["handle"] == "ann"
 # banners: on until the lock, gone after
 G.save(lock=time.time() + 3600)
 G._cache.clear()
 assert "/predict/pmgc" in eventpage._pmgc_banner("pmgc") and "data-until" in eventpage._pmgc_banner("pmgc")
-assert "PREDICT &amp; WIN" in scenepage.pmgc_banner() and "/e/pmgc/" in scenepage.pmgc_banner()
+assert scenepage.pmgc_banner() == ""                                          # hub strap removed (owner, 14 Dec)
 G.save(lock=time.time() - 1)
-assert eventpage._pmgc_banner("pmgc") == "" and "PREDICT &amp; WIN" not in scenepage.pmgc_banner()
-assert "/e/pmgc/" in scenepage.pmgc_banner()                                  # the event itself stays
+assert eventpage._pmgc_banner("pmgc") == ""
 # routes
 cl = web.app.test_client()
 h = cl.get("/predict/pmgc").data.decode()

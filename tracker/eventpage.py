@@ -638,6 +638,8 @@ def _winners(key) -> str:
             print(f"BMSD winners: {str(e)[:100]}")
             top = []
         return _winners_html("BMSD 2026", top, "/predict/bmsd")
+    if key == "pmgc":
+        return _pmgc_winners()
     if key != predict.EVENT_KEY or not predict.game_closed():
         return ""
     if time.time() - _WCACHE[0] < 60:
@@ -648,6 +650,27 @@ def _winners(key) -> str:
     except Exception as e:
         print(f"Winners block: {str(e)[:100]}")
     _WCACHE[0], _WCACHE[1] = time.time(), out
+    return out
+
+
+_PWCACHE = [0.0, ""]
+
+
+def _pmgc_winners() -> str:
+    """Both PMGC 2026 Predict & Win games' winners on the PMGC event page: Grand Finals first, then the Gauntlet
+    (owner, 14 Dec). Each shows once all its answers are in; cached a minute."""
+    if time.time() - _PWCACHE[0] < 60:
+        return _PWCACHE[1]
+    out = ""
+    for mod, name, link in (("pmgcf", "PMGC 2026 Grand Finals", "/predict/pmgc"), ("pmgc", "PMGC 2026 Gauntlet", "/predict/pmgc-gauntlet")):
+        try:
+            m = __import__("tracker." + mod, fromlist=["x"])
+            g = getattr(m, "G", m)
+            top = [{**r, "correct": r["right"]} for r in g.winners(10)]
+            out += _winners_html(name, top, link)
+        except Exception as e:
+            print(f"PMGC winners {mod}: {str(e)[:100]}")
+    _PWCACHE[0], _PWCACHE[1] = time.time(), out
     return out
 
 

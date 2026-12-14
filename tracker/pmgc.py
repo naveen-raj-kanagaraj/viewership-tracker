@@ -341,20 +341,32 @@ def _board(now: float = None) -> tuple:
             pct[q["id"]] = {k: round(100 * v / n) for k, v in sorted(cr[q["id"]].items(), key=lambda kv: -kv[1])}
         pct[RANK_Q + "_first"] = {k: round(100 * v / n) for k, v in sorted(cr[RANK_Q + "_slots"][0].items(), key=lambda kv: -kv[1])}
         pct[RANK_Q + "_top3"] = pct.pop(RANK_Q)
-    lb = []
-    if s["show_lb"]:
-        rows = []
-        for e in es:
-            p, r = points(e, cr, n, s)
-            rows.append({"handle": e["handle"], "name": e["name"], "pts": p, "right": r, "t": e["updated"]})
-        rows.sort(key=lambda r: (-r["pts"], -r["right"], r["t"]))
-        lb = [{"rank": i + 1, "handle": r["handle"], "name": r["name"], "pts": r["pts"], "right": r["right"]}
-              for i, r in enumerate(rows[:10]) if r["pts"] > 0]
+    lb = _ranked(es, cr, n, s) if s["show_lb"] else []
     out = {"lock": float(s["lock"]), "closed": shut, "prize": s["prize"], "answers": {k: v for k, v in s["answers"].items() if v not in (None, "", [])},
            "crowd": pct, "leaderboard": lb, "show_lb": bool(s["show_lb"]),
            "final": all(_ans(q["id"], s) is not None for q in QUESTIONS), "players": n}
     _cache["board"] = (now, out, cr, n)
     return out, cr, n
+
+
+def _ranked(es, cr, n, s, top: int = 10) -> list:
+    rows = []
+    for e in es:
+        p, r = points(e, cr, n, s)
+        rows.append({"handle": e["handle"], "name": e["name"], "pts": p, "right": r, "t": e["updated"]})
+    rows.sort(key=lambda r: (-r["pts"], -r["right"], r["t"]))
+    return [{"rank": i + 1, "handle": r["handle"], "name": r["name"], "pts": r["pts"], "right": r["right"]}
+            for i, r in enumerate(rows[:top]) if r["pts"] > 0]
+
+
+def winners(top: int = 10) -> list:
+    """The final top `top` once every answer is in (hidden entries left out), for the PMGC event page (owner, 14 Dec:
+    "show me the winners of both predict and win, in the website under pmgc category")."""
+    s = settings()
+    if not all(_ans(q["id"], s) is not None for q in QUESTIONS):
+        return []
+    es = _entries()
+    return _ranked(es, _crowd(es), len(es), s, top)
 
 
 def state(user, now: float = None) -> dict:
