@@ -2965,7 +2965,7 @@ def _yt_add(found: dict, s: dict, logo: str = ""):
 # watching often isn't in any search). Every 4 minutes the RSS feed of each watched channel is read (free, ~10 KB)
 # and new videos are checked once with the API (videos.list, 1 unit per 50): live ones join the scan, the rest are
 # remembered as done. Watched: Indian channels live in the last 14 days, followed channels and tournament rosters.
-WATCH_N = int(os.getenv("SCENE_WATCH_N", "400"))
+WATCH_N = int(os.getenv("SCENE_WATCH_N", "800"))   # 14 Dec: 400 -> 800 (feeds are free)
 WATCH_SEC = int(os.getenv("SCENE_WATCH_SEC", "240"))
 _WSEEN = {}           # vid -> (state "live"/"done", ts)
 
@@ -2992,6 +2992,11 @@ def _rss(cid: str) -> list:
 def watch_list() -> list:
     """Channel ids whose feeds are read: tournament rosters, followed channels, Indian channels live lately."""
     ids = []
+    try:                                      # organisers and official esports channels first (owner, 14 Dec)
+        from tracker import orgs
+        ids += orgs.yt_ids()
+    except Exception:
+        pass
     for key in events.ROSTERS:
         ids += [h for _, _, h in events.roster(key) if h and h.startswith("UC")]
     with store.reading():
@@ -3001,7 +3006,7 @@ def watch_list() -> list:
                WHERE c.platform='youtube' AND (COALESCE(c.india,0)=1 OR COALESCE(c.tracked,0)=1) AND (c.last_live>? OR COALESCE(c.tracked,0)=1)
                ORDER BY COALESCE(d.hw,0) DESC LIMIT ?""",
             ((datetime.now(events.REPORT_TZ).date() - timedelta(days=14)).strftime("%Y-%m-%d"), time.time() - 14 * 86400, WATCH_N))]
-    return list(dict.fromkeys(ids))[:WATCH_N + 60]
+    return list(dict.fromkeys(ids))[:WATCH_N + 300]
 
 
 def yt_watch_once(found: dict, errors: dict) -> int:
@@ -3176,6 +3181,11 @@ def cycle(now: float = None) -> dict:
             _STATE["watch_found"] = yt_watch_once(found, errors)
         except Exception as e:
             errors["youtube watch list"] = str(e)[:120]
+    try:                                      # live streams found by the API searches (tracker/orgs.py, spare quota)
+        from tracker import orgs
+        _STATE["api_found"] = orgs.api_merge(found, _yt_add)
+    except Exception as e:
+        errors["youtube api search"] = str(e)[:120]
     if sd["youtube"] and now - _STATE["seeds"] >= yt_every * 2:
         _STATE["seeds"] = now
         for s in _pool.map(lambda h: events._safe(events.check_channel, h), sd["youtube"]):
@@ -3269,6 +3279,11 @@ def cycle(now: float = None) -> dict:
     CYCLE["fetch_s"] = round(t_st - (CYCLE.get("started") or t_st))      # health page: reading the platforms
     _store(rows, now, last)
     _SCANMEM["saved"] = time.time()
+    try:
+        from tracker import orgs
+        orgs.tick(rows, now)                  # each organiser's streams added up, every scan
+    except Exception as e:
+        print(f"Org ticks: {str(e)[:120]}")
     _prev_save()
     CYCLE["store_s"] = round(time.time() - t_st)                          # health page: writing it down
     if rejected:                              # remember them (and their country) so they aren't looked up again

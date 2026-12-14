@@ -27,6 +27,7 @@ from resetting; see reportzip)."""
 import csv
 import gzip
 import io
+import json
 import os
 import shutil
 import sqlite3
@@ -354,6 +355,14 @@ def _summaries(c, run: "_Run", day: str):
             o.row([day, i, m[1], plat.title(), m[2], s[0], tf(s[1]), round(s[2] / max(1, s[3])), m[3], url])
 
 
+def _kv(c, key):
+    try:
+        r = c.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+        return json.loads(r[0]) if r and r[0] else None
+    except Exception:
+        return None
+
+
 def export_once(tmp: str, now: float = None, batch: int = None, full: bool = True) -> tuple:
     """Writes this run's files into tmp. Returns ({repo path: (local file, mode)}, {kv mark: value to set after the
     push}, rows written, behind); behind = True when a table still has history left. full=False (catch-up runs):
@@ -470,6 +479,12 @@ def export_once(tmp: str, now: float = None, batch: int = None, full: bool = Tru
                 w.writerow(["streams-ranked", "<year>/<month>/<day>/tournaments/<tournament>", "",
                             "every stream of the day ranked by peak, with average and link"])
             run.files["reference/what-each-file-is.csv"] = (p, "put")
+            # the owner's decisions in /admin/tools (owner, 14 Dec: "i want to commit on github"): numbers, channel
+            # verdicts, event switches, strap and organisers, so they are in GitHub too and can be restored
+            adm = {k: _kv(c, k) for k in ("admin_presets", "admin_tour_fix", "overrides_admin", "hub_strap", "orgs")}
+            p = os.path.join(tmp, "admin-settings.json")
+            open(p, "w").write(json.dumps(adm, indent=1, sort_keys=True, default=str) + "\n")
+            run.files["reference/admin-settings.json"] = (p, "put")
     finally:
         run.close()
         c.close()

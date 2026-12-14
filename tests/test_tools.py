@@ -86,3 +86,57 @@ assert wb["Summary"]["B4"].value == 1000 and wb["By day"].max_row == 3 and "Top 
 assert isinstance(tools.winners("pmgc"), list) and tools.winners("nope") == []
 assert "/admin/tools/api?kind=winners" in tools.CARDS_HTML
 print("TOOLS OK")
+
+# ---- organisers (owner, 14 Dec) ----
+import time as _t
+from datetime import datetime as _dt
+from tracker import orgs, ytextra
+ytextra._db()
+c = store.main()
+now = int(_t.time())
+day = _dt.fromtimestamp(now, events.REPORT_TZ).strftime("%Y-%m-%d")
+with store._lock:
+    c.executemany("INSERT OR REPLACE INTO sc_channels (sid, platform, name, url) VALUES (?,?,?,?)",
+                  [("yt:UCnodwin000000000000000", "youtube", "NODWIN Gaming", "https://youtube.com/@nodwingaming"),
+                   ("yt:UCnodwinhindi0000000000", "youtube", "NODWIN Gaming Hindi", ""), ("kick:nodwinkick", "kick", "nodwinkick", "https://kick.com/nodwinkick"),
+                   ("yt:UCfan00000000000000000a", "youtube", "BGMI fan clips", "")])
+    c.executemany("INSERT OR REPLACE INTO sc_vstreams VALUES (?,?,?,?,?,?,?,?)",
+                  [("vidnodwin01", "yt:UCnodwin000000000000000", now - 7200, now - 3600, 50000, now - 5000, 40000, 60),
+                   ("vidnodwin02", "yt:UCnodwinhindi0000000000", now - 7000, now - 3000, 30000, now - 5000, 50000, 60)])
+    c.executemany("INSERT OR REPLACE INTO yt_videos (vid, sid, ts, title, live) VALUES (?,?,?,?,1)",
+                  [("vidnodwin01", "yt:UCnodwin000000000000000", now - 7200, "BGMI Pro Series Grand Finals | English"),
+                   ("vidnodwin02", "yt:UCnodwinhindi0000000000", now - 7000, "BGMI Pro Series Grand Finals | हिंदी")])
+    c.execute("INSERT OR REPLACE INTO sc_daily VALUES (?,?,?,?,?,?,?)", (day, "kick:nodwinkick", "BGMI", 2000, now, 120, 3000))
+    c.commit()
+m = orgs.refresh_channels()
+assert m["nodwin"] == {"yt:UCnodwin000000000000000", "yt:UCnodwinhindi0000000000", "kick:nodwinkick"}, m["nodwin"]
+assert "UCnodwin000000000000000" in orgs.yt_ids()
+assert orgs.lang_of("Finals | हिंदी") == "hi" and orgs.lang_of("Tamil stream") == "ta" and orgs.lang_of("Finals", "en-IN") == "en" and orgs.lang_of("x", "zxx") == ""
+r = orgs.report("nodwin", day, day)
+assert r["n_streams"] == 3 and r["hours"] == 93000 and r["peak_single"] == 50000, r
+assert {a["name"] for a in r["by_lang"]} >= {"English", "Hindi"} and {a["name"] for a in r["by_platform"]} == {"Youtube", "Kick"}
+orgs.tick([{"sid": "yt:UCnodwin000000000000000", "viewers": 50000, "game": "BGMI", "platform": "youtube", "streams": {"a": 1}},
+           {"sid": "yt:UCnodwinhindi0000000000", "viewers": 30000, "game": "BGMI", "platform": "youtube", "streams": {"b": 1}},
+           {"sid": "yt:UCother", "viewers": 9, "game": "BGMI", "platform": "youtube"}], now - 3700)
+assert orgs.report("nodwin", day, day)["peak_combined"] == 80000
+from openpyxl import load_workbook
+wb = load_workbook(io.BytesIO(orgs.xlsx(orgs.report("nodwin", day, day))))
+assert wb["Every stream"].max_row == 4 and "By language" in wb.sheetnames
+h = cl.get(f"/admin/tools/orgs?o=nodwin&key={K}").data.decode()
+assert "NODWIN Gaming" in h and "All streams at once" in h and "80,000" in h and "BGMI Pro Series" in h
+assert cl.get(f"/admin/tools/org.xlsx?o=nodwin&key={K}").status_code == 200 and cl.get("/admin/tools/org.xlsx?o=nodwin").status_code == 404
+r = cl.post("/admin/tools/act", data={"key": K, "action": "org_ch", "o": "nodwin", "do": "remove", "sid": "kick:nodwinkick"})
+assert r.status_code == 302 and "o=nodwin" in r.headers["Location"] and "kick:nodwinkick" not in orgs.channels("nodwin")
+cl.post("/admin/tools/act", data={"key": K, "action": "org_ch", "o": "nodwin", "do": "add", "q": "https://kick.com/nodwinkick"})
+assert "kick:nodwinkick" in orgs.channels("nodwin")
+cl.post("/admin/tools/act", data={"key": K, "action": "org_new", "name": "Villager Esports", "words": "villager"})
+assert "villager-esports" in orgs.orgs()
+# the API search's live streams join the scan
+orgs._API["apivid00001"] = {"vid": "apivid00001", "channel_id": "UCapi", "channel": "X", "title": "BGMI live", "viewers": 500, "ts": _t.time()}
+F = {}
+assert orgs.api_merge(F, scene._yt_add) == 1 and F["yt:UCapi"]["streams"] == {"apivid00001": 500}
+# health in plain words
+hh = tools.health_page({"scan": {"last_saved_min_ago": 1, "live": 100}, "rankings": {"updated_min_ago": 70}, "wal_mb": 100, "load": [1]}, "")
+assert "Rankings" in hh and hh.index("Rankings") < hh.index("Live numbers")          # problems first
+assert cl.get(f"/admin/health?key={K}").status_code == 200 and "Technical page" in cl.get(f"/admin/health?key={K}").data.decode()
+print("ORGS OK")
