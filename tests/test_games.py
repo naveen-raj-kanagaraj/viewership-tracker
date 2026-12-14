@@ -48,6 +48,8 @@ with store.reading():
 
 # a YouTube channel with more watching than subscribers is a viewbot
 assert ranks._viewbot(800, 2500, 900) and not ranks._viewbot(500000, 20000, 9000)
+# ...unless its channel views prove a real audience (JioBLAST: 3.76M views in 30 days, 43,063 peak, 24.2K subs)
+assert ranks._views_vouch(3760000, 43063) and not ranks._views_vouch(150000, 5000) and not ranks._views_vouch(400000, 2000)
 print("GAMES OK")
 
 # watch parties: streams of the same match grouped, whatever the title's extra words

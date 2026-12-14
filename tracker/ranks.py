@@ -66,6 +66,18 @@ def _viewbot(followers: int, peak, avg) -> bool:
     return bool((peak or 0) >= 50 and peak > followers) or bool((avg or 0) >= 30 and avg > 0.25 * followers)
 
 
+VOUCH_X = 50                # YouTube: views gained in 30 days per viewer at the 30-day peak that prove a real audience
+VOUCH_MIN = 500000
+
+
+def _views_vouch(gained, peak) -> bool:
+    """A YouTube channel whose channel views grew 50x its 30-day live peak (and 500K+) has a real audience, whatever
+    its subscriber count: event broadcasters pull viewers who never subscribe (owner, 14 Dec: JioBLAST, Gully Wars,
+    43,063 peak on 24.2K subscribers, 3.7M views gained in 30 days, was missing from the peak charts). A viewbotted
+    stream adds about one view per bot per stream, nowhere near 50x."""
+    return bool(peak and gained and gained >= VOUCH_MIN and gained >= VOUCH_X * peak)
+
+
 def _gain_ok(a, m, b, cap=.25) -> bool:
     """A followers / subscribers gain from reading a to reading b. Within `cap` of the count, or more when a reading
     between them confirms steady growth: m between a and b, neither half over 80% of the whole. A misread start or end
@@ -344,7 +356,9 @@ def _rows():
         top = (pkp.get(sid) or {}).get("all") or 0
         if sid in bad or overrides.blocked(sid):
             continue                          # banned / deleted, viewbots, or blocked by the daily review
-        if ch["platform"] == "youtube" and size and not overrides.real(sid) and _viewbot(size, (pkp.get(sid) or {}).get("30d"), (avp.get(sid) or {}).get("30d")):
+        if ch["platform"] == "youtube" and size and not overrides.real(sid) \
+                and not _views_vouch(L[1] - O[1] if L and O and L[1] is not None and O[1] is not None else None,
+                                     (pkp.get(sid) or {}).get("30d")) and _viewbot(size, (pkp.get(sid) or {}).get("30d"), (avp.get(sid) or {}).get("30d")):
             drop[sid] = ("subscribers", size)
             continue                          # YouTube viewbots: more watching than subscribers can explain (25 Nov)
         if top < 10:                          # never streamed live to 10+ viewers on our records: not ranked. The
