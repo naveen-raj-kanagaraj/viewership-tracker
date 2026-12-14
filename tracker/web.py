@@ -811,6 +811,7 @@ def _health() -> dict:
         "report_zip": store.kv_get("report_zip_last"),
         "datarepo": _datarepo_status(),
         "ranks_dropped": _dropped_counts(),
+        "orgs": __import__("tracker.orgs", fromlist=["x"]).health(),
         "minutely": dict(__import__("tracker.events", fromlist=["x"]).MINUTE),
         "autoupdate": dict(__import__("tracker.autoupdate", fromlist=["x"]).LAST),
         "fixes": {"scene_sync": store.kv_get("ev_scene_sync_last"), "scene_sync_err": store.kv_get("ev_scene_sync_err"),
