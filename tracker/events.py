@@ -2373,6 +2373,11 @@ def run_fast_forever():
                 except Exception as e:
                     print(f"CEGC clean-up: {str(e)[:150]}")
                     store.kv_set("fix_err", {"error": str(e)[:200], "ts": int(time.time())})
+                try:
+                    from tracker import pmgcf
+                    pmgcf.results_on_once()   # Grand Finals leaderboard shown once (owner, 14 Dec); admin can hide it
+                except Exception as e:
+                    print(f"PMGC finals results: {str(e)[:150]}")
                 MINUTE["step"] = "import_scan"
                 for ev in evs:       # streams missed by the counter, from the scan (off air, every 10 minutes)
                     try:

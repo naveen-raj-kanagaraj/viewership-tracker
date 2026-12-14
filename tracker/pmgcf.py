@@ -67,3 +67,17 @@ G.LOCKED_MSG = "Picks are locked. The Grand Finals have started."
 G.DEFAULTS = {"lock": datetime(2026, 12, 11, 17, 30, tzinfo=G.IST).timestamp(), "answers": {}, "show_lb": False,
               "prize": "Top predictors win free UC, cash prizes, gift cards and coupons. Winners are announced after the Grand Finals.",
               "logo_urls": {}}
+
+
+def results_on_once() -> bool:
+    """Owner, 14 Dec: "show me the winners of both predict and win". The Grand Finals results are in; show its
+    leaderboard on /predict/pmgc once (the same switch as the admin page, which can turn it off again)."""
+    st = G.store
+    if st.kv_get("pg_pmgc26f_lb_on_v1"):
+        return False
+    s = G.settings()
+    if not all(G._ans(q["id"], s) is not None for q in G.QUESTIONS):
+        return False
+    G.save(show_lb=True)
+    st.kv_set("pg_pmgc26f_lb_on_v1", {"ts": int(__import__("time").time())})
+    return True
