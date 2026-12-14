@@ -391,6 +391,24 @@ def _swr(key, ttl, fn, keep=900):
     return v
 
 
+def _warm_admin():
+    """Owner, 14 Dec: "the admin site takes a lot of time to load". Health, visitors and the overview are rebuilt
+    every 20 s from startup, so opening /admin never waits for them (it used to build them on the first visit after
+    every restart)."""
+    from tracker import adminpage
+    time.sleep(20)
+    while True:
+        try:
+            h = _health()
+            _SWR["health"] = (time.time(), h)
+            v = visitors.stats()
+            _SWR["visitors"] = (time.time(), v)
+            _SWR["admin:/"] = (time.time(), adminpage.overview(h, v, None, ""))
+        except Exception as e:
+            print(f"Admin warm: {str(e)[:120]}")
+        time.sleep(20)
+
+
 def _swr_drop(prefix: str):
     for k in [k for k in _SWR if str(k).startswith(prefix)]:
         _SWR.pop(k, None)
@@ -839,7 +857,20 @@ def api_health():
 
 @app.route("/admin/health")
 def admin_health():
-    """Owner page: the same as /api/health, refreshed every 5 seconds, with problems in red."""
+    """Owner, 14 Dec: "why the health page looking like shit". The status in plain words (tracker/tools.py); the old
+    technical page is /admin/health/raw. Anyone else gets the raw page as before (it reads the public /api/health)."""
+    if _owner():
+        from tracker import tools
+        k = "" if _auth.is_admin() else request.args.get("key", "")
+        from tracker import adminpage
+        me = _auth.user() if _auth.ENABLED else None
+        return _admin_page(Response(adminpage.page("health", "Health", tools.health_page(_swr("health", 15, _health, 10 ** 9), k), me, k),
+                                    mimetype="text/html"))
+    return Response(_HEALTH_PAGE, mimetype="text/html")
+
+
+@app.route("/admin/health/raw")
+def admin_health_raw():
     r = Response(_HEALTH_PAGE, mimetype="text/html")
     return _admin_bar(r, "health") if _owner() else r
 
@@ -2233,8 +2264,11 @@ def admin_home():
     if not _owner():
         return Response("Not found", status=404, mimetype="text/plain")
     me, k = (_auth.user() if _auth.ENABLED else None), ("" if _auth.is_admin() else request.args.get("key", ""))
-    html = _swr(f"admin:/:{(me or {}).get('email')}:{k}", 30,
-                lambda: adminpage.overview(_swr("health", 15, _health), _swr("visitors", 15, visitors.stats), me, k))
+    if not k and _SWR.get("admin:/"):           # kept built by _warm_admin: opens at once
+        html = _SWR["admin:/"][1]
+    else:
+        html = _swr(f"admin:/:{k}", 30, lambda: adminpage.overview(_swr("health", 15, _health, 10 ** 9),
+                                                                   _swr("visitors", 15, visitors.stats, 10 ** 9), me, k), 10 ** 9)
     return _admin_page(Response(html, mimetype="text/html"))
 
 
@@ -2384,7 +2418,7 @@ def _tools_out(body: str, title: str):
 
 
 @app.route("/admin/tools")
-@app.route("/admin/tools/<any(cards, reports, numbers, channel, events):pg>")
+@app.route("/admin/tools/<any(cards, reports, numbers, channel, events, orgs):pg>")
 def admin_tools(pg="home"):
     """Owner tools (tracker/tools.py): status, share cards, reports, final numbers, channel check, events. Admin only."""
     if not _owner():
@@ -2402,6 +2436,8 @@ def admin_tools(pg="home"):
         body = tools.numbers_page(k, msg)
     elif pg == "channel":
         body = tools.channel_page(k, request.args.get("q", "")[:300], msg)
+    elif pg == "orgs":
+        body = tools.orgs_page(k, request.args, msg)
     else:
         body = tools.events_page(k, msg)
     return _tools_out(body, "Tools")
@@ -2437,6 +2473,20 @@ def admin_tools_xlsx():
     return _admin_page(r)
 
 
+@app.route("/admin/tools/org.xlsx")
+def admin_tools_org_xlsx():
+    if not _owner():
+        return Response("Not found", status=404, mimetype="text/plain")
+    from tracker import tools, orgs
+    o, d0, d1 = tools.org_args(request.args)
+    r_ = orgs.report(o, d0, d1) if o else {}
+    if not r_:
+        return Response("Not found", status=404, mimetype="text/plain")
+    r = Response(orgs.xlsx(r_), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    r.headers["Content-Disposition"] = f"attachment; filename={o}_{d0}_to_{d1}.xlsx"
+    return _admin_page(r)
+
+
 @app.route("/admin/tools/act", methods=["POST"])
 def admin_tools_act():
     if not _owner():
@@ -2454,7 +2504,8 @@ def admin_tools_act():
             _EVD.pop(kk, None)
     key = "" if _auth.is_admin() else request.form.get("key", "")
     base, _, q = back.partition("?")
-    parts = (["q=" + quote(q[2:])] if q.startswith("q=") else []) + ([f"key={quote(key)}"] if key else []) + ["msg=" + quote(msg)]
+    from urllib.parse import parse_qsl, urlencode
+    parts = ([urlencode(parse_qsl(q, keep_blank_values=True))] if q else []) + ([f"key={quote(key)}"] if key else []) + ["msg=" + quote(msg)]
     return redirect("/admin/tools" + ("/" + base if base else "") + "?" + "&".join(parts))
 
 
@@ -3247,6 +3298,12 @@ def run():
     threading.Thread(target=india_marks, daemon=True).start()
     threading.Thread(target=_warm_forever, daemon=True).start()
     threading.Thread(target=_warm_more, daemon=True).start()
+    threading.Thread(target=_warm_admin, daemon=True).start()
+    try:
+        from tracker import orgs
+        orgs.start()                          # organisers: channels, API searches with the spare quota, languages
+    except Exception as e:
+        print(f"Orgs start: {str(e)[:120]}")
     threading.Thread(target=_warm_rankings, daemon=True).start()
     try:
         from waitress import serve   # production server if installed (pip install waitress)

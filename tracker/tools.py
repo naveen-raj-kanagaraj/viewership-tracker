@@ -171,7 +171,7 @@ def _sub_nav(on: str, key: str) -> str:
     q = f"?key={E(key)}" if key else ""
     items = [("home", "Status", "/admin/tools"), ("cards", "Share cards", "/admin/tools/cards"), ("reports", "Reports", "/admin/tools/reports"),
              ("numbers", "Final numbers", "/admin/tools/numbers"), ("channel", "Channel check", "/admin/tools/channel"),
-             ("events", "Events & strap", "/admin/tools/events")]
+             ("orgs", "Organisers", "/admin/tools/orgs"), ("events", "Events & strap", "/admin/tools/events")]
     return ('<div style="display:flex;gap:6px;flex-wrap:wrap;margin:-6px 0 18px">'
             + "".join(f'<a class="btn{" l" if t == on else ""}" href="{u}{q}">{n}</a>' for t, n, u in items) + '</div>')
 
@@ -218,6 +218,46 @@ def status_lines(h: dict) -> list:
     if dp.get("india") is not None:
         out.append((True, f"Left out of rankings by the viewbot test: {_fmt(dp.get('india'))} Indian channels ({_fmt(dp.get('india_10k'))} with 10K+ peak). Check any in Channel check."))
     return out
+
+
+def _tile(ok, title, big, small="") -> str:
+    col = "#b6f23a" if ok else "#ff4d5e"
+    return (f'<div class="c" style="border-color:{"#1d1d28" if ok else "#5a1f28"}"><div class="l"><span style="display:inline-block;width:9px;height:9px;'
+            f'border-radius:50%;background:{col};margin-right:7px"></span>{E(title)}</div><b style="font-size:22px">{E(big)}</b><small>{E(small)}</small></div>')
+
+
+def health_page(h: dict, key: str) -> str:
+    """The health of the site in plain words, problems first (owner, 14 Dec)."""
+    D = lambda k: h.get(k) if isinstance(h.get(k), dict) else {}
+    sc, rk, mem, wl, q, dr = D("scan"), D("rankings"), D("memory_mb"), D("write_lock"), D("yt_quota"), D("datarepo")
+    ago, wal, df = sc.get("last_saved_min_ago"), h.get("wal_mb") or 0, h.get("disk_free_gb")
+    ld = (h.get("load") or [0])[0]
+    st = str(dr.get("state") or dr.get("status") or "-")
+    tiles = [
+        (ago is not None and ago < 6, "Live numbers", f"updated {ago} min ago", f"{_fmt(sc.get('live'))} streams live · a full scan takes {sc.get('last_took_s')} s"),
+        (not rk.get("error") and (rk.get("updated_min_ago") or 0) < 50, "Rankings", f"updated {rk.get('updated_min_ago')} min ago",
+         rk.get("error") or f"{_fmt(rk.get('rows'))} channels ranked"),
+        ((wl.get("held_s") or 0) < 30, "Database writes", "smooth" if (wl.get("held_s") or 0) < 30 else f"busy {round(wl.get('held_s') or 0)} s",
+         "pages may load slowly while it is busy" if (wl.get("held_s") or 0) >= 30 else "no waiting"),
+        (wal < 2500, "Database log", f"{_fmt(wal)} MB", "folded into the database every few minutes" if wal < 2500 else "large: pages slow until it is folded in"),
+        (df is None or df >= 8, "Disk", f"{df} GB free", f"{h.get('disk_used_pct')}% used"),
+        ((mem.get("MemAvailable") or 99999) > 3000, "Memory", f"{_fmt(mem.get('MemAvailable'))} MB free", f"of {_fmt(mem.get('MemTotal'))} MB"),
+        (ld < 8, "Server load", f"{round(ld, 1)}", "fine under 8" if ld < 8 else "very busy"),
+        (not q.get("limit") or q.get("used", 0) < .9 * q["limit"], "YouTube quota today", f"{_fmt(q.get('used'))} used", f"of {_fmt(q.get('limit'))} units"),
+        ("waiting" not in st and "error" not in st.lower(), "GitHub data backup", st[:40], "daily, 1 AM to noon IST"),
+        (True, "Site version", str(h.get("code")), f"restarted {h.get('up_min')} min ago"),
+    ]
+    tiles.sort(key=lambda t: t[0])
+    oa = h.get("on_air") or []
+    rec = "".join(f"<tr><td class=mut style='font-size:13px'>{E(str(x))}</td></tr>" for x in (h.get("recent") or [])[-10:][::-1])
+    q_ = f"?key={E(key)}" if key else ""
+    bad = sum(1 for t in tiles if not t[0])
+    return ('<h1>Health</h1><p class="sub">' + ("Everything is fine." if not bad else f"{bad} thing(s) to look at, shown first.")
+            + f' Updates every 20 s. <a href="/admin/health/raw{q_}" style="color:var(--lime)">Technical page</a></p>'
+            + '<div class="k">' + "".join(_tile(*t) for t in tiles) + '</div>'
+            + f'<div class="card"><h2>Events on air</h2>{E(", ".join(str(x.get("key") if isinstance(x, dict) else x) for x in oa)) if oa else "<span class=mut>None right now</span>"}</div>'
+            + f'<div class="card"><h2>Latest warnings <a href="/admin/health/raw{q_}">all details</a></h2><table>{rec or "<tr><td class=mut>None</td></tr>"}</table></div>'
+            + '<script>setTimeout(()=>location.reload(),20000)</script>')
 
 
 def home_page(h: dict, key: str) -> str:
@@ -661,6 +701,126 @@ def act_channel(f) -> str:
     return "Nothing done."
 
 
+# ---- organisers ----
+def org_args(args):
+    from tracker import orgs
+    o = (args.get("o") or "")[:40]
+    if o not in orgs.orgs():
+        o = ""
+    today = datetime.now(events.REPORT_TZ).date()
+    try:
+        days = max(1, min(400, int(args.get("days") or 30)))
+    except ValueError:
+        days = 30
+    d0, d1 = args.get("from") or "", args.get("to") or ""
+    if not (re.fullmatch(r"\d{4}-\d{2}-\d{2}", d0) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", d1)):
+        d0, d1 = (today - timedelta(days=days - 1)).strftime("%Y-%m-%d"), today.strftime("%Y-%m-%d")
+    return o, d0, d1
+
+
+def _grp(title, rows, unit="") -> str:
+    if not rows:
+        return ""
+    mx = max(a["hours"] for a in rows) or 1
+    tr = "".join(f'<tr><td>{E(str(a["name"]))}<div style="height:5px;background:#24232d;border-radius:3px;margin-top:4px"><div style="height:5px;width:{100 * a["hours"] / mx:.1f}%;background:#b6f23a;border-radius:3px"></div></div></td>'
+                 f'<td class="n">{a["streams"]}</td><td class="n">{_fmt(a["hours"])}</td><td class="n">{_fmt(a["peak"])}</td><td class="n">{_fmt(a["avg"])}</td></tr>' for a in rows[:40])
+    return f'<div class="card"><h2>{E(title)}</h2><div class="ov"><table><tr><th>{E(unit)}</th><th class="n">Streams</th><th class="n">Hours watched</th><th class="n">Peak</th><th class="n">Average</th></tr>{tr}</table></div></div>'
+
+
+def orgs_page(key: str, args, msg: str = "") -> str:
+    from tracker import orgs
+    hk = _hidden_key(key)
+    kq = f"&key={E(key)}" if key else ""
+    os_ = orgs.orgs()
+    o, d0, d1 = org_args(args)
+    chips = "".join(f'<a class="btn{" l" if k == o else ""}" href="/admin/tools/orgs?o={k}{kq}">{E(v["name"])} <span class="mut">{len(orgs.channels(k))}</span></a> '
+                    for k, v in os_.items())
+    st = orgs.status()
+    head = (_sub_nav("orgs", key) + '<h1>Organisers</h1><p class="sub">Every channel of each organiser on YouTube, Kick and Twitch, every stream, by game, '
+            'language, platform and tournament. Owner only.</p>' + _msg(msg)
+            + f'<div class="card">{chips}<p class="mut" style="margin:10px 0 0;font-size:13px">Extra YouTube coverage from the spare quota: last search '
+            f'{_ago_s(st.get("search_at"))}, {st.get("search_n")} live streams found, {_fmt(st.get("search_units"))} units used since restart; '
+            f'{_fmt(st.get("lang_n"))} stream languages read.{(" Last error: " + E(st["err"])) if st.get("err") else ""}</p></div>'
+            + f'<form class="card" method="post" action="/admin/tools/act">{hk}<input type="hidden" name="action" value="org_new">'
+            f'<b>Add an organiser</b> <input name="name" placeholder="Name, e.g. Villager Esports" style="{_IN}"> <input name="words" placeholder="words in channel names, comma separated" style="{_IN}width:320px">'
+            ' <button class="btn">Add</button></form>')
+    if not o:
+        return head
+    r = orgs.report(o, d0, d1)
+    per = "".join(f'<a class="btn" href="/admin/tools/orgs?o={o}&days={n}{kq}">{n} days</a> ' for n in (7, 30, 90, 180, 365))
+    cards = [("Streams", _fmt(r["n_streams"]), ""), ("Hours watched", _fmt(r["hours"]), ""), ("Average viewers", _fmt(r["avg"]), "per stream minute"),
+             ("Biggest stream", _fmt(r["peak_single"]), "one stream's peak"),
+             ("All streams at once", _fmt(r["peak_combined"]) if r["peak_combined"] else "-",
+              "peak of every stream added up" + (f", since {datetime.fromtimestamp(r['combined_since'], events.REPORT_TZ).strftime('%d %b')}" if r["combined_since"] else ": counted from today on")),
+             ("Channels", _fmt(len(r["channels"])), "")]
+    k_ = "".join(f'<div class="c"><div class="l">{E(a)}</div><b>{E(b)}</b><small>{E(c)}</small></div>' for a, b, c in cards)
+    srows = "".join(
+        f'<tr><td class="mut">{E(x["day"][5:])}{"" if x.get("per_day") else " " + datetime.fromtimestamp(x["start"], events.REPORT_TZ).strftime("%H:%M")}</td>'
+        f'<td>{E(x["channel"])}<br><small class="mut">{E(x["platform"])}</small></td><td><a href="{E(x["url"])}" target="_blank" rel="noopener">{E(x["title"][:90] or "(whole day)")}</a>'
+        f'<br><small class="mut">{E(" · ".join(z for z in (x["game"], orgs.NAMES.get(x["lang"], x["lang"]) if x["lang"] else "", x["tour"]) if z))}</small></td>'
+        f'<td class="n">{_fmt(x["peak"])}</td><td class="n">{_fmt(x["avg"])}</td><td class="n">{_fmt(x["hours"])}</td></tr>' for x in r["streams"][:400])
+    oo = os_[o]
+    chs = "".join(f'<tr><td>{E(c.get("name") or c["sid"])}</td><td class="mut">{E(c.get("platform") or "")}</td><td class="mut" style="font-size:12px">{E(c["sid"])}</td>'
+                  f'<td><form method="post" action="/admin/tools/act" style="display:inline">{hk}<input type="hidden" name="action" value="org_ch">'
+                  f'<input type="hidden" name="o" value="{o}"><input type="hidden" name="sid" value="{E(c["sid"])}"><input type="hidden" name="do" value="remove">'
+                  '<button class="btn bad">Remove</button></form></td></tr>' for c in sorted(r["channels"], key=lambda c: (c.get("platform") or "", (c.get("name") or "").lower())))
+    manage = (f'<div class="card"><h2>Channels of {E(oo["name"])}</h2><p class="mut" style="margin:0 0 8px">Found by the words: {E(", ".join(oo.get("words") or []))}. '
+              'Add any channel the words miss (link, @handle or name); remove fan or wrong channels.</p>'
+              f'<form method="post" action="/admin/tools/act" style="margin-bottom:10px">{hk}<input type="hidden" name="action" value="org_ch"><input type="hidden" name="o" value="{o}">'
+              f'<input type="hidden" name="do" value="add"><input name="q" placeholder="channel link or @handle" style="{_IN}width:360px"> <button class="btn l">Add channel</button></form>'
+              f'<form method="post" action="/admin/tools/act" style="margin-bottom:10px">{hk}<input type="hidden" name="action" value="org_words"><input type="hidden" name="o" value="{o}">'
+              f'<input name="words" value="{E(", ".join(oo.get("words") or []))}" style="{_IN}width:360px"> <button class="btn">Save words</button></form>'
+              f'<div class="ov"><table>{chs}</table></div></div>')
+    return (head + f'<div class="card"><h2>{E(r["name"])} · {E(d0)} to {E(d1)} <a href="/admin/tools/org.xlsx?o={o}&from={d0}&to={d1}{kq}">Download Excel (every stream)</a></h2>'
+            f'{per}<form method="get" action="/admin/tools/orgs" style="display:inline">{hk}<input type="hidden" name="o" value="{o}">'
+            f' <input type="date" name="from" value="{d0}" style="{_IN}"> <input type="date" name="to" value="{d1}" style="{_IN}"> <button class="btn">Show</button></form></div>'
+            f'<div class="k">{k_}</div><div class="grid">{_grp("By game", r["by_game"], "Game")}{_grp("By language", r["by_lang"], "Language")}'
+            f'{_grp("By platform", r["by_platform"], "Platform")}{_grp("By channel", r["by_channel"], "Channel")}</div>'
+            + _grp("By tournament", r["by_tour"], "Tournament (from stream titles)")
+            + f'<div class="card"><h2>Every stream ({_fmt(r["n_streams"])}{", newest 400 shown: all in the Excel" if r["n_streams"] > 400 else ""})</h2>'
+            f'<div class="ov"><table><tr><th>When</th><th>Channel</th><th>Stream</th><th class="n">Peak</th><th class="n">Avg</th><th class="n">Hours</th></tr>{srows or "<tr><td class=mut colspan=6>No streams in this period</td></tr>"}</table></div>'
+            '<p class="mut" style="font-size:13px;margin:8px 0 0">YouTube: each stream. Kick / Twitch / TikTok: each day (those platforms are read per channel).</p></div>' + manage)
+
+
+def _ago_s(ts) -> str:
+    if not ts:
+        return "not yet"
+    m = int((time.time() - ts) / 60)
+    return "just now" if m < 1 else f"{m} min ago"
+
+
+def act_orgs(f) -> tuple:
+    from tracker import orgs
+    a = f.get("action")
+    o = (f.get("o") or "")[:40]
+    if a == "org_new":
+        name = (f.get("name") or "").strip()[:60]
+        words = [w.strip().lower() for w in (f.get("words") or "").split(",") if len(w.strip()) >= 3][:10]
+        if not name or not words:
+            return "orgs", "Give a name and at least one word of 3+ letters."
+        k = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:30] or "org"
+        orgs.save(k, name=name, words=words, deleted=False)
+        return f"orgs?o={k}", f"Added {name}."
+    if o not in orgs.orgs():
+        return "orgs", "No such organiser."
+    cur = orgs.orgs()[o]
+    if a == "org_words":
+        words = [w.strip().lower() for w in (f.get("words") or "").split(",") if len(w.strip()) >= 3][:15]
+        orgs.save(o, words=words)
+        return f"orgs?o={o}", "Words saved: channels refresh now."
+    if a == "org_ch":
+        if f.get("do") == "add":
+            sid, ch = resolve(f.get("q") or "")
+            if not sid:
+                return f"orgs?o={o}", "Channel not found: paste its link." + (f" Did you mean: {', '.join((c.get('name') or '') for c in ch[:5])}?" if ch else "")
+            orgs.save(o, add=sorted(set(cur.get("add") or []) | {sid}), remove=sorted(set(cur.get("remove") or []) - {sid}))
+            return f"orgs?o={o}", f"Added {sid}."
+        sid = (f.get("sid") or "")[:120]
+        orgs.save(o, remove=sorted(set(cur.get("remove") or []) | {sid}), add=sorted(set(cur.get("add") or []) - {sid}))
+        return f"orgs?o={o}", f"Removed {sid}."
+    return "orgs", "Nothing done."
+
+
 # ---- events & strap ----
 def events_page(key: str, msg: str = "") -> str:
     hk = _hidden_key(key)
@@ -716,6 +876,8 @@ def act(f) -> tuple:
         return "numbers", act_numbers(f)
     if a == "channel":
         return "channel?q=" + (f.get("sid") or ""), act_channel(f)
+    if a in ("org_new", "org_words", "org_ch"):
+        return act_orgs(f)
     if a in ("ev_flag", "strap", "rankings_now"):
         return ("channel?q=" + f.get("sid")) if (a == "rankings_now" and f.get("sid")) else "events", act_events(f)
     return "", "Nothing done."

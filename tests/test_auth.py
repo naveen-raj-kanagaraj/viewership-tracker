@@ -88,7 +88,7 @@ assert c.get("/admin").status_code == 404 and c.get("/admin/people").status_code
 r = c.get("/admin?key=" + "k" * 20)
 assert r.status_code == 302 and r.location.endswith("/admin")
 for path, want in (("/admin", "Overview"), ("/admin/people", "fan@example.com"), ("/admin/trackers", "Tournament trackers"),
-                   ("/admin/visitors", "lgeadm"), ("/admin/health", "lgeadm"), ("/admin/people.csv?weekly=1", "fan@example.com")):
+                   ("/admin/visitors", "lgeadm"), ("/admin/health", "Technical page"), ("/admin/health/raw", "lgeadm"), ("/admin/people.csv?weekly=1", "fan@example.com")):
     r = c.get(path)
     assert r.status_code == 200 and want in r.get_data(as_text=True), path
     assert "no-store" in r.headers["Cache-Control"], path
