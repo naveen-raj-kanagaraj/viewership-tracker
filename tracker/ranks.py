@@ -255,7 +255,7 @@ def _rows():
                 top_game[sid] = (g, h)
         first_day = c.execute("SELECT MIN(day) FROM sc_chstats").fetchone()[0]
         daily_from = c.execute("SELECT MIN(day) FROM sc_daily").fetchone()[0]    # off the (day, sid, game) key: instant
-        bad = set()
+        bad, drop = set(), {}
         if c.execute("SELECT 1 FROM sqlite_master WHERE name='ch_profile'").fetchone():
             cols = [r[1] for r in c.execute("PRAGMA table_info(ch_profile)")]
             if "followers" in cols:
@@ -265,6 +265,7 @@ def _rows():
                         bad.add(sid)          # Twitch no longer has it: banned or deleted
                     elif f is not None and not overrides.real(sid) and _viewbot(f, (pkp.get(sid) or {}).get("30d"), (avp.get(sid) or {}).get("30d")):
                         bad.add(sid)
+                        drop[sid] = ("followers", f)
                     elif bt == "" and sid.startswith("twitch:") and _not_affiliate_bot((avp.get(sid) or {}).get("30d")) \
                             and sid not in overrides.india():
                         bad.add(sid)          # not even a Twitch affiliate, yet a big audience (see _not_affiliate_bot)
@@ -344,6 +345,7 @@ def _rows():
         if sid in bad or overrides.blocked(sid):
             continue                          # banned / deleted, viewbots, or blocked by the daily review
         if ch["platform"] == "youtube" and size and not overrides.real(sid) and _viewbot(size, (pkp.get(sid) or {}).get("30d"), (avp.get(sid) or {}).get("30d")):
+            drop[sid] = ("subscribers", size)
             continue                          # YouTube viewbots: more watching than subscribers can explain (25 Nov)
         if top < 10:                          # never streamed live to 10+ viewers on our records: not ranked. The
                                               # rankings are of streamers only (owner, 23 Nov: Short Malouniya, an
@@ -425,6 +427,14 @@ def _rows():
     for sid, (e, lk, mv) in meng.items():
         mx.setdefault(sid, {}).update(eng=e, likes=lk, medv=mv)
     _PM["x"] = ((pm0, pm1), mx)
+    # Channels the follower viewbot test left out (owner, 14 Dec: JioBLAST missing from the peak charts; "have you
+    # missed many other channels as well?"): listed for the owner on /api/dropped, so real ones go in overrides "real".
+    _R["dropped"] = sorted(({"sid": sid, "name": (chans.get(sid) or {}).get("name"), "platform": (chans.get(sid) or {}).get("platform"),
+                             "country": (chans.get(sid) or {}).get("country"), "india": (chans.get(sid) or {}).get("india"),
+                             "test": t, "count": n, "peak_30d": (pkp.get(sid) or {}).get("30d"),
+                             "avg_30d": (avp.get(sid) or {}).get("30d"), "peak_all": (pkp.get(sid) or {}).get("all")}
+                            for sid, (t, n) in drop.items() if sid in chans and not overrides.blocked(sid)),
+                           key=lambda r: -(r["peak_30d"] or 0))
     _R["first_day"] = first_day
     _R["daily_from"] = daily_from               # the first day of daily viewer numbers (the Ask box: 'tracking began')
     return rows
@@ -499,6 +509,7 @@ def _compute():
                     rank[(r["sid"], m, gk[1])] = i + 1
     with _lock:
         _R.update(at=time.time(), rank=rank, tot=tot, rows={r["sid"]: r for r in rows}, first_day=_R.get("first_day"),
+                  dropped=_R.get("dropped") or [],
                   daily_from=_R.get("daily_from"),
                   month=_PM.get("v"), month_x=_PM.get("x"))   # last calendar month for the date view (own process)
     try:                                   # kept on disk so a restart (every update) serves rankings instantly

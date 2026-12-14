@@ -791,6 +791,7 @@ def _health() -> dict:
         "daily_csv": store.kv_get("ev_csv_last"),
         "report_zip": store.kv_get("report_zip_last"),
         "datarepo": _datarepo_status(),
+        "ranks_dropped": _dropped_counts(),
         "minutely": dict(__import__("tracker.events", fromlist=["x"]).MINUTE),
         "autoupdate": dict(__import__("tracker.autoupdate", fromlist=["x"]).LAST),
         "fixes": {"scene_sync": store.kv_get("ev_scene_sync_last"), "scene_sync_err": store.kv_get("ev_scene_sync_err"),
@@ -1186,6 +1187,31 @@ def api_deep():
         return {"standing": deep.standing(sid), "monthly": deep.monthly(sid), "since": deep.BACKFILL_FROM,
                 "best": [{**vids[v], "index": p} for v, p in best], "comments": deep.top_comments(sid)}
     return _gate(f"/api/deep:{sid}", 600, build, lambda d: {"locked": _auth.lock_info("history", _auth.FREE_DAYS)})
+
+
+def _dropped_counts():
+    """Counts only (no names): channels the follower viewbot test leaves out, all and India, and how many peaked 1K+."""
+    try:
+        from tracker import ranks
+        L = ranks._R.get("dropped") or []
+        ind = [r for r in L if r.get("india") or r.get("country") == "IN"]
+        return {"all": len(L), "india": len(ind), "india_1k": sum(1 for r in ind if (r.get("peak_30d") or 0) >= 1000),
+                "india_10k": sum(1 for r in ind if (r.get("peak_30d") or 0) >= 10000)}
+    except Exception as e:
+        return {"error": str(e)[:80]}
+
+
+@app.route("/api/dropped")
+def ranks_dropped():
+    """Channels the follower viewbot test leaves out of the rankings, biggest 30-day peak first. Full access only (not
+    public: the site never calls a channel fake). Real ones go in overrides.json "real". ?india=1 for India only."""
+    if not _auth.full():
+        return Response('{"error":"locked"}', status=403, mimetype="application/json")
+    from tracker import ranks
+    L = ranks._R.get("dropped") or []
+    if request.args.get("india"):
+        L = [r for r in L if r.get("india") or r.get("country") == "IN"]
+    return _json({"at": ranks._R.get("at"), "n": len(L), "rows": L})
 
 
 @app.route("/api/audit")
