@@ -84,7 +84,10 @@ def save(key: str, **kw) -> dict:
     x.update({k: v for k, v in kw.items() if v is not None})
     a[key] = x
     store.kv_set(KV, a)
-    _CH["at"] = 0
+    o = orgs().get(key)
+    if o:                                       # adds / removes show at once; the name search runs behind
+        _CH["m"][key] = (set(_CH["m"].get(key, set())) | set(o.get("add") or [])) - set(o.get("remove") or [])
+    threading.Thread(target=refresh_channels, daemon=True).start()
     return x
 
 
@@ -98,15 +101,29 @@ def _find(words: list) -> set:
 
 
 def refresh_channels():
+    """One pass over the channel names for every organiser's words (a full read of ~1M names: hourly, own thread)."""
+    from tracker import scene
+    os_ = orgs()
+    words = sorted({w.lower() for o in os_.values() for w in o.get("words") or []})
+    hits = {}
+    if words:
+        rx = re.compile("|".join(re.escape(w) for w in words))
+        q = " OR ".join("lower(name) LIKE ?" for _ in words)
+        with store.reading():
+            for sid, name in scene._db().execute(f"SELECT sid, name FROM sc_channels WHERE {q}", [f"%{w}%" for w in words]):
+                hits[sid] = (name or "").lower()
     m = {}
-    for k, o in orgs().items():
-        m[k] = (_find(o.get("words") or []) | set(o.get("add") or [])) - set(o.get("remove") or [])
+    for k, o in os_.items():
+        ws = [w.lower() for w in o.get("words") or []]
+        found = {sid for sid, n in hits.items() if any(w in n for w in ws)}
+        m[k] = (found | set(o.get("add") or [])) - set(o.get("remove") or [])
     _CH.update(at=time.time(), m=m)
+    _ST["channels_at"] = time.time()
     return m
 
 
 def channels(key: str = None):
-    if not _CH["m"] or time.time() - _CH["at"] > 900:
+    if not _CH["m"] and not _CH["at"]:
         try:
             refresh_channels()
         except Exception as e:
@@ -409,7 +426,16 @@ def xlsx(r: dict) -> bytes:
 
 
 def status() -> dict:
-    return {**_ST, "orgs": {k: len(v) for k, v in channels().items()}, "api_live": len(_API)}
+    return {**_ST, "orgs": {k: len(v) for k, v in _CH["m"].items()}, "api_live": len(_API)}
+
+
+def health() -> dict:
+    """Counts only (no channel names) for /api/health."""
+    now = time.time()
+    ago = lambda t: round((now - t) / 60, 1) if t else None
+    return {"search_min_ago": ago(_ST["search_at"]), "search_found": _ST["search_n"], "search_units": _ST["search_units"],
+            "langs_read": _ST["lang_n"], "api_live": len(_API), "channels_min_ago": ago(_ST.get("channels_at")),
+            "channels": {k: len(v) for k, v in _CH["m"].items()}, "error": _ST["err"]}
 
 
 def run_forever():
@@ -418,7 +444,7 @@ def run_forever():
     while True:
         now = time.time()
         try:
-            if now - last["ch"] > 900:
+            if now - last["ch"] > 3600 or _CH["at"] == 0:
                 refresh_channels()
                 last["ch"] = now
             if now - _ST["search_at"] >= SEARCH_SEC:

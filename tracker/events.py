@@ -1327,8 +1327,8 @@ def _metered_get(url, *a, **k):
         d = datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")
         if _YTQ["day"] != d:
             _YTQ.update(day=d, n=(store.kv_get("ytq") or {}).get(d, 0))
-        _YTQ["n"] += 1
-        if _YTQ["n"] % 25 == 0:
+        _YTQ["n"] += 100 if "/youtube/v3/search" in str(url) else 1    # search.list costs 100 units
+        if _YTQ["n"] % 25 == 0 or "/youtube/v3/search" in str(url):
             try:
                 store.kv_set("ytq", {d: _YTQ["n"]})
             except Exception:

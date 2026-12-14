@@ -2965,7 +2965,7 @@ def _yt_add(found: dict, s: dict, logo: str = ""):
 # watching often isn't in any search). Every 4 minutes the RSS feed of each watched channel is read (free, ~10 KB)
 # and new videos are checked once with the API (videos.list, 1 unit per 50): live ones join the scan, the rest are
 # remembered as done. Watched: Indian channels live in the last 14 days, followed channels and tournament rosters.
-WATCH_N = int(os.getenv("SCENE_WATCH_N", "800"))   # 14 Dec: 400 -> 800 (feeds are free)
+WATCH_N = int(os.getenv("SCENE_WATCH_N", "400"))
 WATCH_SEC = int(os.getenv("SCENE_WATCH_SEC", "240"))
 _WSEEN = {}           # vid -> (state "live"/"done", ts)
 
@@ -3006,7 +3006,7 @@ def watch_list() -> list:
                WHERE c.platform='youtube' AND (COALESCE(c.india,0)=1 OR COALESCE(c.tracked,0)=1) AND (c.last_live>? OR COALESCE(c.tracked,0)=1)
                ORDER BY COALESCE(d.hw,0) DESC LIMIT ?""",
             ((datetime.now(events.REPORT_TZ).date() - timedelta(days=14)).strftime("%Y-%m-%d"), time.time() - 14 * 86400, WATCH_N))]
-    return list(dict.fromkeys(ids))[:WATCH_N + 300]
+    return list(dict.fromkeys(ids))[:WATCH_N + 160]
 
 
 def yt_watch_once(found: dict, errors: dict) -> int:
