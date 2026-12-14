@@ -766,7 +766,7 @@ def _health() -> dict:
                   "ffws_plan": store.kv_get(__import__("tracker.scanfix", fromlist=["x"]).PLAN),
                   "ffws_done": store.kv_get(__import__("tracker.scanfix", fromlist=["x"]).DONE),
                   "cegc": store.kv_get("fix_cegc_3nov_v1"), "error": store.kv_get("fix_err"),
-                  "cegc_clean": store.kv_get("fix_cegc_clean_plan1"), "cegc_clean_done": store.kv_get("fix_cegc_clean_v1"), "cegc_clean_progress": store.kv_get("fix_cegc_clean_plan1:progress"),
+                  "cegc_clean": store.kv_get("fix_cegc_clean_plan2"), "cegc_clean_done": store.kv_get("fix_cegc_clean_v1"), "cegc_clean_progress": store.kv_get("fix_cegc_clean_plan2:progress"),
                   "jobs": __import__("tracker.scanfix", fromlist=["x"]).jobs_status()},
         "lifetime_videos": __import__("tracker.deep", fromlist=["x"]).LIFE,
         "platform_probe": store.kv_get("plat_probe"),
