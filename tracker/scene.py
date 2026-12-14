@@ -4388,6 +4388,8 @@ def tours_overview(region: str = "global") -> dict:
         e["done"] = bool(e.get("ended"))
         e.pop("summary", None)
     rows = trk + rows
+    for e in rows:
+        tour_fix(e.get("name"), e, region)
     rows.sort(key=lambda x: (-(x["peak"] or 0), -(x["viewers"] or 0)))
     rows.sort(key=lambda x: (-(x["peak"] or 0), -(x["viewers"] or 0)))
     have = {x["name"] for x in rows} | {x.get("tour") for x in rows if x.get("tour")}
@@ -4421,6 +4423,32 @@ def tour_name(sl: str):
             if slug(n) == sl:
                 return n
     return None
+
+
+# Worldwide final numbers for tournaments this site only scans (no tracker of its own), as published after the event
+# (owner, 14 Dec: PGL Major Singapore 2026 as Esports Charts reported it; no source label on the site). peak / hw
+# replace the scan's when higher; days raise each day's peak to the best match that day.
+TOUR_FIX = {
+    "PGL Major Singapore 2026": {"peak": 2324958, "hw": 65730675,
+                                 "days": {"2026-12-06": 926811, "2026-12-10": 960215, "2026-12-11": 1678897,
+                                          "2026-12-12": 1501448, "2026-12-13": 2324958}},
+}
+
+
+def tour_fix(name: str, out: dict, region: str = "global") -> dict:
+    fx = TOUR_FIX.get(name)
+    if not fx or region != "global" or not isinstance(out, dict):
+        return out
+    if fx.get("peak", 0) > (out.get("peak") or 0):
+        out["peak"] = fx["peak"]
+    if fx.get("hw", 0) > (out.get("hw") or 0):
+        out["hw"] = fx["hw"]
+    if isinstance(out.get("days"), list) and fx.get("days"):
+        for d in out["days"]:
+            v = fx["days"].get(d.get("day"))
+            if v and v > (d.get("peak") or 0):
+                d["peak"] = v
+    return out
 
 
 def tour_data(name: str, region: str = "global") -> dict:
@@ -4486,7 +4514,7 @@ def tour_data(name: str, region: str = "global") -> dict:
                 days = [(d, v, 0) for d, v in sorted(dd.items())]
             if tser and covers:
                 today, step = tser, max(1, len(tser) // 600)
-    return {"name": name, "slug": slug(name), "region": region, "game": g, "art": cat_art(g) if g else "",
+    return tour_fix(name, {"name": name, "slug": slug(name), "region": region, "game": g, "art": cat_art(g) if g else "",
             "liquipedia": info.get("url"), "start": info.get("start"), "end": info.get("end"), "status": info.get("status"),
             "now": nowv, "live_count": len(live), "peak": pk, "peak_at": tot[1] if tot else None,
             "peak_today": max([v for _, v in today] + [nowv]) if today or nowv else 0,
@@ -4501,7 +4529,7 @@ def tour_data(name: str, region: str = "global") -> dict:
                           "live": any(x["sid"] == r[0] for x in live)}
                          for r in ch],
             "languages": sorted(({"lang": k, "hw": round(v)} for k, v in langs.items() if v), key=lambda x: -x["hw"])[:12],
-            "tracker": trk, "updated": time.time()}
+            "tracker": trk, "updated": time.time()}, region)
 
 
 def _tour_list(tours: dict, region: str) -> list:
