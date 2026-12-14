@@ -267,7 +267,10 @@ def api_search_once() -> int:
         return 0
     found, units = {}, 0
     qs = _queries()
+    stop = False
     for q, extra, pages in qs:
+        if stop:
+            break
         tok = None
         for _ in range(pages):
             p = {"part": "snippet", "eventType": "live", "type": "video", "maxResults": 50, "order": "viewCount", "key": key, **extra}
@@ -282,7 +285,15 @@ def api_search_once() -> int:
                 break
             units += 100
             if r.status_code != 200:
-                _ST["err"] = f"search HTTP {r.status_code} {r.text[:80]}"
+                try:
+                    msg = (r.json().get("error") or {}).get("message") or r.text
+                except Exception:
+                    msg = r.text
+                _ST["err"] = f"search HTTP {r.status_code}: {re.sub(r'<[^>]+>', '', msg)[:300]}"
+                if r.status_code in (403, 429):        # quota: stop this sweep, wait (a minute limit: 5 min; else 1 h)
+                    _ST["blocked_until"] = time.time() + (300 if "minute" in msg.lower() else 3600)
+                    _ST["blocks"] = _ST.get("blocks", 0) + 1
+                    stop = True
                 break
             j = r.json()
             for it in j.get("items") or []:
@@ -306,7 +317,7 @@ def api_search_once() -> int:
             for v in [v for v, x in _API.items() if now - x["ts"] > 2400]:
                 _API.pop(v, None)
     _ST.update(search_n=len(found), search_units=_ST["search_units"] + units, search_live=len(_API))
-    _ST["next_at"] = time.time() + _next_wait(max(units, 100))
+    _ST["next_at"] = max(time.time() + _next_wait(max(units, 100)), _ST.get("blocked_until", 0))
     return len(found)
 
 
@@ -470,7 +481,7 @@ def health() -> dict:
     now = time.time()
     ago = lambda t: round((now - t) / 60, 1) if t else None
     return {"search_min_ago": ago(_ST["search_at"]), "next_search_min": round((_ST.get("next_at", now) - now) / 60, 1),
-            "search_found": _ST["search_n"], "search_units": _ST["search_units"], "rotation": f'{_ST.get("rot", 0)}/{len(ROT)}',
+            "search_found": _ST["search_n"], "search_units": _ST["search_units"], "rotation": f'{_ST.get("rot", 0)}/{len(ROT)}', "quota_blocks": _ST.get("blocks", 0),
             "langs_read": _ST["lang_n"], "api_live": len(_API), "channels_min_ago": ago(_ST.get("channels_at")),
             "channels": {k: len(v) for k, v in _CH["m"].items()}, "error": _ST["err"]}
 
