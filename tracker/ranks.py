@@ -263,7 +263,7 @@ def _rows():
                 for sid, f, gone, bt in _tuples(c, f"SELECT sid, followers, COALESCE(gone,0), {bt_col} FROM ch_profile"):
                     if gone:
                         bad.add(sid)          # Twitch no longer has it: banned or deleted
-                    elif f is not None and _viewbot(f, (pkp.get(sid) or {}).get("30d"), (avp.get(sid) or {}).get("30d")):
+                    elif f is not None and not overrides.real(sid) and _viewbot(f, (pkp.get(sid) or {}).get("30d"), (avp.get(sid) or {}).get("30d")):
                         bad.add(sid)
                     elif bt == "" and sid.startswith("twitch:") and _not_affiliate_bot((avp.get(sid) or {}).get("30d")) \
                             and sid not in overrides.india():
@@ -343,7 +343,7 @@ def _rows():
         top = (pkp.get(sid) or {}).get("all") or 0
         if sid in bad or overrides.blocked(sid):
             continue                          # banned / deleted, viewbots, or blocked by the daily review
-        if ch["platform"] == "youtube" and size and _viewbot(size, (pkp.get(sid) or {}).get("30d"), (avp.get(sid) or {}).get("30d")):
+        if ch["platform"] == "youtube" and size and not overrides.real(sid) and _viewbot(size, (pkp.get(sid) or {}).get("30d"), (avp.get(sid) or {}).get("30d")):
             continue                          # YouTube viewbots: more watching than subscribers can explain (25 Nov)
         if top < 10:                          # never streamed live to 10+ viewers on our records: not ranked. The
                                               # rankings are of streamers only (owner, 23 Nov: Short Malouniya, an
