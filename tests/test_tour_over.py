@@ -13,6 +13,10 @@ assert not scene.tour_over("PGL Major Singapore 2026", T("2026-12-13 23:00"))   
 assert not scene.tour_over("PGL Major Singapore 2026", T("2026-12-14 09:00"))   # a final running into the IST morning
 assert scene.tour_over("PGL Major Singapore 2026", T("2026-12-14 14:05"))       # the next afternoon: over
 assert not scene.tour_over("Running Cup", T("2027-01-01 00:00")) and not scene.tour_over("Unknown", T("2027-01-01 00:00"))
+# re-runs and highlights are never live broadcasts of a tournament
+for t_ in ("RERUN: FURIA CAMPEÃ PGL Major Singapore 2026!", "[UA] RERUN l PGL Major Singapore 2026 : HIGHLIGHTS", "Grand Final replay"):
+    assert scene._T_NOT.search(t_), t_
+assert not scene._T_NOT.search("PGL Major Singapore 2026 Grand Final LIVE") and not scene._T_NOT.search("Runner Gaming live")
 # a stream naming a finished tournament isn't filed under it
 scene._lp_matchers = lambda: []
 scene._LPM["ts"] = 1

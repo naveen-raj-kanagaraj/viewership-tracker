@@ -1238,7 +1238,10 @@ _T_NOT = re.compile(r"\bscrims?\b|\branked\b|\bcustom room|\bpublic match|rank\s
                     # not watching it now (owner, 3 Dec: PGC 'live' with 'PUBG PC Live ... Watchparty Later', 'Tomorrow PUBG
                     # Global Championship', 'PGC Leavel Training', a new-patch stream naming the event's dates)
                     r"\b(tomorrow|tmrw|coming\s*soon|next\s*(week|day))\b|(watch\s*-?\s*party|\bwp|co-?\s*stream)\s*(later|soon)\b|завтра|позже|\byar[ıi]n\b|amanh[ãa]|ma[ñn]ana|"
-                    r"\bbesok\b|\bdemain\b|\bholnap\b|พรุ่งนี้|내일|明日|\btraining\b|\bpatch\b", re.I)
+                    r"\bbesok\b|\bdemain\b|\bholnap\b|พรุ่งนี้|내일|明日|\btraining\b|\bpatch\b|"
+                    # not live: re-runs of earlier matches (owner, 14 Dec: 'RERUN: FURIA CAMPEÃ PGL Major Singapore 2026'
+                    # kept PGL live the day after the final)
+                    r"\bre-?runs?\b|\breplays?\b|\brebroadcast|\breprise\b|\breprisa\b|\bhighlights\b", re.I)
 
 
 TOUR_GAME = {"VCT": "Valorant", "VCT Challengers": "Valorant", "VCT Game Changers": "Valorant",
@@ -4534,7 +4537,8 @@ def tour_data(name: str, region: str = "global") -> dict:
             if tser and covers:
                 today, step = tser, max(1, len(tser) // 600)
     return tour_fix(name, {"name": name, "slug": slug(name), "region": region, "game": g, "art": cat_art(g) if g else "",
-            "liquipedia": info.get("url"), "start": info.get("start"), "end": info.get("end"), "status": info.get("status"),
+            "liquipedia": info.get("url"), "start": info.get("start"), "end": info.get("end"),
+            "status": "completed" if info.get("status") == "ongoing" and tour_over(name) else info.get("status"),
             "now": nowv, "live_count": len(live), "peak": pk, "peak_at": tot[1] if tot else None,
             "peak_today": max([v for _, v in today] + [nowv]) if today or nowv else 0,
             "hw": round(tot[4] or 0) if tot else 0, "first_ts": tot[2] if tot else None, "last_ts": tot[3] if tot else None,
