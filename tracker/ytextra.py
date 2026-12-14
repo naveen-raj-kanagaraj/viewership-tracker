@@ -36,7 +36,9 @@ SUPERCHAT_MAX = int(os.getenv("SUPERCHAT_MAX", "400"))                  # stream
 SUPERCHAT_ON = os.getenv("SUPERCHAT", "true").lower() == "true"
 STATS_ON = os.getenv("CHANNEL_STATS", "true").lower() == "true"
 # channels snapshotted per day, most watched first: 50 per API unit, so 300,000 channels = 6,000 units
-STATS_MAX = int(os.getenv("CHANNEL_STATS_MAX", "300000" if os.getenv("YOUTUBE_API_KEY") else "3000"))
+STATS_MAX = int(os.getenv("CHANNEL_STATS_MAX", "1200000" if os.getenv("YOUTUBE_API_KEY") else "3000"))   # 14 Dec: every
+# known YouTube channel (~1.07M) gets its daily numbers (owner: "i want to check everything and every channel data");
+# 24,000 API units a day of the 600,000
 _pool = ThreadPoolExecutor(16)
 INTRA_DAYS = int(os.getenv("INTRA_DAYS", "35"))      # readings through the day (every 1-3 h for ranked channels) kept this long
 
@@ -565,7 +567,7 @@ def run_rss():
     while True:
         try:
             rss_once(800)
-            video_stats_once(max(30, events.YT_QUOTA // 4000))   # views, likes, comments: 1 API unit per 50 videos
+            video_stats_once(max(30, events.YT_QUOTA // 2000))   # views, likes, comments: 1 API unit per 50 videos
         except Exception as e:
             print(f"Channel feeds: {str(e)[:150]}")
         time.sleep(300)
@@ -579,7 +581,7 @@ def run_stats():
     while True:
         try:
             key = os.getenv("YOUTUBE_API_KEY")
-            stats_once(5000 if key and events.yt_quota_left(.85) else 120)
+            stats_once(12500 if key and events.yt_quota_left(.85) else 120)    # 96 runs a day: every channel
             discover_once(DISCOVER_PER_RUN)
             try:
                 from tracker import catfill

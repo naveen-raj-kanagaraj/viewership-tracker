@@ -245,6 +245,15 @@ def _queries() -> list:
     return qs
 
 
+SEARCH_PER_DAY = int(os.getenv("YT_SEARCH_PER_DAY", "0"))   # Google's 'Search Queries per day' limit, when known
+
+
+def _pt_midnight_s() -> float:
+    from zoneinfo import ZoneInfo
+    now = datetime.now(ZoneInfo("America/Los_Angeles"))
+    return (now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1) - now).total_seconds()
+
+
 def _next_wait(cost: int) -> float:
     """Seconds to the next sweep so the searches spread their share of the quota over what is left of the YouTube
     day (it resets at midnight Pacific)."""
@@ -290,8 +299,9 @@ def api_search_once() -> int:
                 except Exception:
                     msg = r.text
                 _ST["err"] = f"search HTTP {r.status_code}: {re.sub(r'<[^>]+>', '', msg)[:300]}"
-                if r.status_code in (403, 429):        # quota: stop this sweep, wait (a minute limit: 5 min; else 1 h)
-                    _ST["blocked_until"] = time.time() + (300 if "minute" in msg.lower() else 3600)
+                if r.status_code in (403, 429):        # quota: stop this sweep and wait (a minute limit: 5 min; the
+                    _ST["blocked_until"] = time.time() + (300 if "minute" in msg.lower() else   # daily search limit:
+                                                          _pt_midnight_s() + 120 if "per day" in msg.lower() else 3600)   # the new day
                     _ST["blocks"] = _ST.get("blocks", 0) + 1
                     stop = True
                 break
