@@ -19,7 +19,73 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _git(*args, timeout=60) -> str:
-    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, timeout=timeout, check=True).stdout.strip()
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, timeout=timeout, check=True,
+                          env=_ssh_env()).stdout.strip()
+
+
+# ---------- the code repo can be private (owner, 14 Dec: "i dont want anyone to copy this") ----------
+# This server makes its own read-only deploy key (data/.code_key; the public half is on /api/health "autoupdate"
+# code_key). Once the owner adds it to the repo (Settings > Deploy keys, read only), updates switch to SSH by
+# themselves, and the repo can be made private without stopping updates. GitHub's host key is pinned.
+CODE_KEY = os.path.join(ROOT, "data", ".code_key")
+CODE_KNOWN = os.path.join(ROOT, "data", ".code_known_hosts")
+SSH_URL = os.getenv("CODE_REPO_SSH", "git@github.com:naveen-raj-kanagaraj/viewership-tracker.git")
+GH_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+_SSH_TRY = [0.0]
+
+
+def _ssh_env() -> dict:
+    e = dict(os.environ)
+    if os.path.exists(CODE_KEY):
+        e["GIT_SSH_COMMAND"] = (f"ssh -i {CODE_KEY} -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile={CODE_KNOWN} "
+                                "-o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o ConnectTimeout=20")
+    e["GIT_TERMINAL_PROMPT"] = "0"
+    return e
+
+
+def code_key() -> str:
+    """The public half of this server's code-repo key (made once), '' when ssh-keygen is missing."""
+    try:
+        os.makedirs(os.path.dirname(CODE_KEY), exist_ok=True)
+        if not os.path.exists(CODE_KEY):
+            import shutil
+            if not shutil.which("ssh-keygen"):
+                return ""
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "viewership-tracker code pull (read only)",
+                            "-f", CODE_KEY], check=True, capture_output=True, timeout=60)
+            os.chmod(CODE_KEY, 0o600)
+        kh = f"github.com {GH_KEY}\n"
+        if not os.path.exists(CODE_KNOWN) or open(CODE_KNOWN).read() != kh:
+            with open(CODE_KNOWN, "w") as f:
+                f.write(kh)
+        return open(CODE_KEY + ".pub").read().strip()
+    except Exception as e:
+        print(f"Code key: {str(e)[:150]}")
+        return ""
+
+
+def _to_ssh(now: float = None):
+    """While the origin is still the public https address: every 10 minutes, try the deploy key; when GitHub accepts
+    it, the origin becomes the SSH address (works the same once the repo is private)."""
+    now = now or time.time()
+    pub = code_key()
+    LAST.update(code_key=pub)
+    try:
+        url = _git("remote", "get-url", "origin")
+    except Exception:
+        return
+    LAST.update(remote="ssh" if url.startswith(("git@", "ssh:")) else "https")
+    if url.startswith(("git@", "ssh:")) or not pub or now - _SSH_TRY[0] < 600:
+        return
+    _SSH_TRY[0] = now
+    try:
+        _git("ls-remote", SSH_URL, "main", timeout=60)
+    except Exception:
+        LAST.update(ssh="deploy key not added yet")
+        return
+    _git("remote", "set-url", "origin", SSH_URL)
+    LAST.update(remote="ssh", ssh="ok")
+    print("Auto-update: deploy key works, updates now come over SSH (the repo can be private)", flush=True)
 
 
 _BOOT = time.time()
@@ -56,6 +122,10 @@ def _compiles() -> bool:
 
 def check_once() -> str:
     """One check. Returns what happened (for the log); restarts the process when it updated."""
+    try:
+        _to_ssh()
+    except Exception as e:
+        print(f"Auto-update SSH: {str(e)[:150]}")
     _git("fetch", "-q", "origin", "main")
     head, remote = _git("rev-parse", "HEAD"), _git("rev-parse", "origin/main")
     if head == remote:

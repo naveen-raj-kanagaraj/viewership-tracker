@@ -76,6 +76,38 @@ CACHE = {"/global": 5, "/china": 300, "/api/china": 60, "/api/cats": 60, "/api/c
 
 
 
+_RL = {}            # ip -> [window start, requests]
+RL_MAX = int(os.getenv("API_RATE_MAX", "300"))     # API requests per IP per minute that reach this server
+
+
+@app.before_request
+def _rate_limit():
+    """Owner, 14 Dec: "i dont want anyone to copy this". Bulk copying means thousands of API calls (every channel,
+    every day); a person's tabs make a few dozen a minute, and most are answered by Cloudflare's cache before they
+    get here. Past RL_MAX in a minute from one address: 429. The owner and /api/health are never limited."""
+    p = request.path
+    if not p.startswith("/api/") or p == "/api/health":
+        return None
+    ip = request.headers.get("CF-Connecting-IP") or request.remote_addr or ""
+    now = time.time()
+    w = _RL.get(ip)
+    if not w or now - w[0] >= 60:
+        if len(_RL) > 20000:
+            _RL.clear()
+        _RL[ip] = [now, 1]
+        return None
+    w[1] += 1
+    if w[1] > RL_MAX:
+        try:
+            if _owner():
+                return None
+        except Exception:
+            pass
+        return Response(json.dumps({"error": "Too many requests. Try again in a minute."}), status=429,
+                        mimetype="application/json", headers={"Retry-After": "60", "Cache-Control": "no-store"})
+    return None
+
+
 @app.before_request
 def _predict_closed():
     # Predict & Win is off the public site unless PREDICT_OPEN=1. Players' data stays in the database and the
