@@ -208,8 +208,11 @@ def peak_fix(key: str, out: dict) -> dict:
         sm.pop("totals_src", None)
     if tf_ and sm and not sm.get("_tfix"):
         # their total as of their reading, plus what the tracker added since (the event keeps going)
-        h = int(tf_["hours"]) + max(0, (sm.get("hours") or 0) - int(tf_.get("base_hours") or 0))
-        a = float(tf_["airtime_h"]) + max(0.0, (sm.get("airtime_h") or 0) - float(tf_.get("base_airtime_h") or 0))
+        if tf_.get("abs"):                       # set in /admin/tools/numbers: the final totals as given
+            h, a = int(tf_["hours"]), float(tf_.get("airtime_h") or sm.get("airtime_h") or 0)
+        else:
+            h = int(tf_["hours"]) + max(0, (sm.get("hours") or 0) - int(tf_.get("base_hours") or 0))
+            a = float(tf_["airtime_h"]) + max(0.0, (sm.get("airtime_h") or 0) - float(tf_.get("base_airtime_h") or 0))
         if h > (sm.get("hours") or 0):
             sm.update(hours=h, airtime_h=round(a, 1), avg=round(h / max(a, 0.1)), _tfix=1)
     _stream_fix(out)

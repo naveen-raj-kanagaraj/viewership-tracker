@@ -16,7 +16,8 @@ import sys
 import threading
 import time
 import queue
-from urllib.parse import quote
+import re
+from urllib.parse import quote, urlparse
 
 from flask import Flask, Response, redirect, request
 
@@ -1203,9 +1204,9 @@ def _dropped_counts():
 
 @app.route("/api/dropped")
 def ranks_dropped():
-    """Channels the follower viewbot test leaves out of the rankings, biggest 30-day peak first. Full access only (not
-    public: the site never calls a channel fake). Real ones go in overrides.json "real". ?india=1 for India only."""
-    if not _auth.full():
+    """Channels the follower viewbot test leaves out of the rankings, biggest 30-day peak first. Owner only (not
+    public: the site never calls a channel fake). Real ones: Mark real in /admin/tools/channel. ?india=1 for India only."""
+    if not _owner():
         return Response('{"error":"locked"}', status=403, mimetype="application/json")
     from tracker import ranks
     L = ranks._R.get("dropped") or []
@@ -2373,6 +2374,88 @@ def admin_pmgc_act(gk):
     _swr_drop(f"admin:{gk}:")
     key = "" if _auth.is_admin() else f.get("key", "")
     return redirect(f"/admin/{gk}?" + "&".join(x for x in (f"key={quote(key)}" if key else "", "msg=" + quote(msg)) if x))
+
+
+def _tools_out(body: str, title: str):
+    from tracker import adminpage
+    me = _auth.user() if _auth.ENABLED else None
+    return _admin_page(Response(adminpage.page("tools", title, body, me, "" if _auth.is_admin() else request.args.get("key", "")),
+                                mimetype="text/html"))
+
+
+@app.route("/admin/tools")
+@app.route("/admin/tools/<any(cards, reports, numbers, channel, events):pg>")
+def admin_tools(pg="home"):
+    """Owner tools (tracker/tools.py): status, share cards, reports, final numbers, channel check, events. Admin only."""
+    if not _owner():
+        return Response("Not found", status=404, mimetype="text/plain")
+    from tracker import tools
+    k = "" if _auth.is_admin() else request.args.get("key", "")
+    msg = request.args.get("msg", "")[:300]
+    if pg == "home":
+        body = tools.home_page(_swr("health", 15, _health), k)
+    elif pg == "cards":
+        body = tools.cards_page(k)
+    elif pg == "reports":
+        body = tools.reports_page(k)
+    elif pg == "numbers":
+        body = tools.numbers_page(k, msg)
+    elif pg == "channel":
+        body = tools.channel_page(k, request.args.get("q", "")[:300], msg)
+    else:
+        body = tools.events_page(k, msg)
+    return _tools_out(body, "Tools")
+
+
+@app.route("/admin/tools/api")
+def admin_tools_api():
+    if not _owner():
+        return Response("Not found", status=404, mimetype="text/plain")
+    from tracker import tools
+    return _admin_page(Response(json.dumps(tools.api(request.args), default=str), mimetype="application/json"))
+
+
+@app.route("/admin/tools/report")
+def admin_tools_report():
+    if not _owner():
+        return Response("Not found", status=404, mimetype="text/plain")
+    from tracker import tools
+    return _admin_page(Response(tools.report_html(tools.stats_for(request.args)), mimetype="text/html"))
+
+
+@app.route("/admin/tools/data.xlsx")
+def admin_tools_xlsx():
+    if not _owner():
+        return Response("Not found", status=404, mimetype="text/plain")
+    from tracker import tools
+    d = tools.stats_for(request.args)
+    if not d:
+        return Response("Not found", status=404, mimetype="text/plain")
+    r = Response(tools.xlsx_bytes(d), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    fn = re.sub(r"[^A-Za-z0-9]+", "_", d.get("name") or "report").strip("_") + "_viewership.xlsx"
+    r.headers["Content-Disposition"] = f"attachment; filename={fn}"
+    return _admin_page(r)
+
+
+@app.route("/admin/tools/act", methods=["POST"])
+def admin_tools_act():
+    if not _owner():
+        return Response("Not found", status=404, mimetype="text/plain")
+    o = request.headers.get("Origin") or request.headers.get("Referer") or ""
+    if o and urlparse(o).netloc not in (request.host, ""):
+        return Response("Bad origin", status=403, mimetype="text/plain")   # another site posting with the owner's cookie
+    from tracker import tools
+    try:
+        back, msg = tools.act(request.form)
+    except Exception as e:
+        back, msg = "", f"Failed: {str(e)[:200]}"
+    if back.startswith("numbers") or back.startswith("events"):
+        for kk in list(_EVD):
+            _EVD.pop(kk, None)
+    key = "" if _auth.is_admin() else request.form.get("key", "")
+    base, _, q = back.partition("?")
+    parts = (["q=" + quote(q[2:])] if q.startswith("q=") else []) + ([f"key={quote(key)}"] if key else []) + ["msg=" + quote(msg)]
+    return redirect("/admin/tools" + ("/" + base if base else "") + "?" + "&".join(parts))
 
 
 @app.route("/admin/visitors")

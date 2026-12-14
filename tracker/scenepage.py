@@ -809,6 +809,28 @@ setInterval(()=>{if(!D)return;updLabel();
 </script>__SK__</body></html>"""
 
 
+def hub_strap() -> str:
+    """The owner's strap on the India and worldwide hubs, set in /admin/tools/events (kv hub_strap: on, kicker,
+    title, text, link). Off unless switched on."""
+    try:
+        s = events.store.kv_get("hub_strap") or {}
+    except Exception:
+        return ""
+    if not s.get("on") or not s.get("title"):
+        return ""
+    e = html.escape
+    link = s.get("link") or "#"
+    if not (link.startswith("/") or link.startswith("https://")):
+        link = "#"
+    return (f'<a class="hstr" href="{e(link)}"><span class="hk">{e(s.get("kicker") or "")}</span><b>{e(s["title"])}</b>'
+            f'<span class="ht">{e(s.get("text") or "")}</span><i>&rarr;</i></a>'
+            '<style>.hstr{display:grid;grid-template-columns:1fr auto;gap:2px 12px;margin-top:14px;padding:14px 16px;border:1px solid #3d5a12;'
+            'background:linear-gradient(135deg,rgba(182,242,58,.14),rgba(124,92,255,.08));color:#fff;text-decoration:none}'
+            '.hstr .hk{grid-column:1;font:600 12px "Barlow Condensed",sans-serif;letter-spacing:.1em;color:#b6f23a;text-transform:uppercase}'
+            '.hstr b{grid-column:1;font:700 24px "Barlow Condensed",sans-serif;letter-spacing:.03em;text-transform:uppercase}'
+            '.hstr .ht{grid-column:1;color:#d8d8e2;font-size:14px}.hstr i{grid-column:2;grid-row:1/4;align-self:center;font-style:normal;font-size:26px;color:#b6f23a}</style>')
+
+
 def pmgc_banner() -> str:
     """PMGC 2026 Grand Finals on the India and worldwide hubs (owner, 11 Dec), while the event runs: watching now and
     peak (from /e/pmgc/now every 10 s), the 16 teams with flags, and Predict & Win until its picks lock (it removes
@@ -873,7 +895,7 @@ def build_html(cat: str = "", cat_name: str = "", region: str = "in", sec: str =
                   '.evt b{font:700 24px "Barlow Condensed",sans-serif;letter-spacing:.04em}.evt span{font-size:14px;color:#e6e6ee}'
                   '@media(max-width:640px){.evb{aspect-ratio:16/9}}</style>')
     if not cat and not sec:
-        banner += pmgc_banner()
+        banner += pmgc_banner() + hub_strap()
     from tracker import askbox                 # the Ask box: worldwide and India hubs only (hidden until it's on)
     from tracker import ask as _ask       # owner, 5 Dec: not on the site until it is switched on for everyone;
     ask_html = askbox.html(region) if not cat and not sec and _ask.enabled() else ""   # tested on /admin/ask

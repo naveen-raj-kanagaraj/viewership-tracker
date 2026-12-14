@@ -42,9 +42,60 @@ def _read(path: str):
         return None
 
 
+ADMIN_KV = "overrides_admin"
+
+
+def _admin(d: dict) -> dict:
+    """The owner's decisions from /admin/tools/channel (kv overrides_admin: {sid: {"real": bool, "block": bool,
+    "india": "yes"|"no", "category": str}}) on top of overrides.json: no commit, no deploy, in effect within a minute."""
+    try:
+        a = store.kv_get(ADMIN_KV) or {}
+    except Exception:
+        a = {}
+    if not a:
+        return d
+    d = {k: (set(v) if isinstance(v, set) else dict(v) if isinstance(v, dict) else v) for k, v in d.items()}
+    d.setdefault("real", set())
+    for sid, x in a.items():
+        sid = sid if sid.startswith("yt:") else sid.lower()
+        for f in ("block", "real"):
+            if x.get(f) is True:
+                d[f].add(sid)
+            elif x.get(f) is False:
+                d[f].discard(sid)
+        if x.get("india") == "yes":
+            d["india"].add(sid)
+            d["not_india"].discard(sid)
+        elif x.get("india") == "no":
+            d["not_india"].add(sid)
+            d["india"].discard(sid)
+        if x.get("category"):
+            d["category"][sid] = x["category"]
+    return d
+
+
+def admin_set(sid: str, **kw) -> dict:
+    """Save one owner decision (None clears that field)."""
+    a = store.kv_get(ADMIN_KV) or {}
+    x = a.get(sid) or {}
+    for k, v in kw.items():
+        if v is None or v == "":
+            x.pop(k, None)
+        else:
+            x[k] = v
+    if x:
+        x["at"] = int(time.time())
+        a[sid] = x
+    else:
+        a.pop(sid, None)
+    store.kv_set(ADMIN_KV, a)
+    _O["at"] = 0
+    return x
+
+
 def get() -> dict:
     if _O["d"] is None or time.time() - _O["at"] > 60:
-        _O["d"] = _read(LOCAL) or _read(os.path.join(ROOT, "overrides.json")) or _norm({})
+        _O["d"] = _admin(_read(LOCAL) or _read(os.path.join(ROOT, "overrides.json")) or _norm({}))
         _O["at"] = time.time()
     return _O["d"]
 

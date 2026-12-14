@@ -621,6 +621,14 @@ def _next_wait(now: float) -> float:
     return max(1.0, min(EVERY, at.timestamp() - now))
 
 
+_WAKE = threading.Event()
+
+
+def request_now():
+    """Recompute the rankings now (owner tools: after marking a channel real / blocked)."""
+    _WAKE.set()
+
+
 def run_forever():
     load_cache()
     time.sleep(5 if _R["at"] else 20)
@@ -629,7 +637,8 @@ def run_forever():
             compute()
         except Exception as e:
             print(f"Ranks: {str(e)[:150]}")
-        time.sleep(_next_wait(time.time()))
+        _WAKE.wait(_next_wait(time.time()))
+        _WAKE.clear()
 
 
 def start():
