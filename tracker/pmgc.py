@@ -456,7 +456,8 @@ def tracker_peak():
         from tracker import events
         with store.reading():
             r = events._db().execute("SELECT MAX(total) FROM ev_ticks WHERE event='pmgc' AND ts>=? AND ts<?", (a, b)).fetchone()
-        return int(r[0]) if r and r[0] else None
+        # the corrected peak the event page shows (13 Dec: the raw 836.5K pointed the owner at the wrong answer)
+        return events.peak_floor("pmgc", int(r[0])) if r and r[0] else None
     except Exception:
         return None
 
