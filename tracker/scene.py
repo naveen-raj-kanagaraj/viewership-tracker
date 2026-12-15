@@ -4232,8 +4232,8 @@ def _tracked_events(region: str) -> list:
         out = []
         try:
             for key, pr in list(events.PRESETS.items()):
-                if not events.get(key):
-                    continue
+                if not events.get(key) or pr.get("dup_of_hand"):
+                    continue                     # a Liquipedia duplicate of a hand-made tracker (GPA, 15 Dec)
                 with store.reading():
                     c = events._db()
                     pk = c.execute("SELECT ts, total, official, watch FROM ev_ticks WHERE event=? ORDER BY total DESC LIMIT 1", (key,)).fetchone()
