@@ -262,6 +262,7 @@ PRESETS = {
     # games go to BGMI (watch parties write "GOOGLE PLAY ARENA WATCHPARTY ft OG, TAG, S8UL").
     "gpa": {
         "name": "Google Play Arena BGMI",
+        "lp_name": "GPA BGMI 2026",             # Liquipedia's page (14-20 Dec): its automatic tracker is closed
         "last_day": "2026-12-20",
         "game": "BGMI",
         "auto": True,

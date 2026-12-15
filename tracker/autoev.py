@@ -88,6 +88,10 @@ def load() -> dict:
             p["official_rx"] = OFFICIAL_RX["BGMI"]   # India's categories on Kick and Twitch too
             p["kick"] = dict(p.get("kick") or {}, category=CATS["BGMI"][0])
             p["twitch"] = dict(p.get("twitch") or {}, category=CATS["BGMI"][1])
+    hand = {(v.get("lp_name") or "").lower() for v in BASE.values() if v.get("lp_name")}
+    for p in auto.values():                     # a hand-made tracker follows this Liquipedia page (owner, 15 Dec: "why
+        if (p.get("name") or "").lower() in hand and not p.get("hidden"):   # two?" GPA BGMI 2026 next to gpa)
+            p.update(ended=True, hidden=True, dup_of_hand=True)
     events.PRESETS = {**auto, **BASE}
     return auto
 
