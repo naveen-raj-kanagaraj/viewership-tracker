@@ -187,7 +187,9 @@ def peak_fix(key: str, out: dict) -> dict:
                     _scale_split(d.get("split"), v, out)
         lb = out.get("last_broadcast")
         if lb and lb.get("start") and datetime.fromtimestamp(lb["start"], events.REPORT_TZ).strftime("%Y-%m-%d") == fx["date"] \
-                and v >= (lb.get("peak") or 0):
+                and v >= (lb.get("peak") or 0) and (lb.get("peak") or 0) >= .2 * v:
+            # only the broadcast the fix is about: 14 Dec, a stray late-night session (peak 891, from 11:51 PM on the
+            # 13th) was shown as "16,44,359 across 26 streams, official 7.3K (0%)"
             lb["peak"], lb["peak_when"] = v, dlabel
             _scale_split(lb.get("split"), v, lb)
         sm = out.get("summary")

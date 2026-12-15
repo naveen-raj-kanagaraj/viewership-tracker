@@ -292,7 +292,7 @@ def api_search_once() -> int:
             except Exception as e:
                 _ST["err"] = f"search: {str(e)[:80]}"
                 break
-            units += 100
+            units += 1
             if r.status_code != 200:
                 try:
                     msg = (r.json().get("error") or {}).get("message") or r.text
