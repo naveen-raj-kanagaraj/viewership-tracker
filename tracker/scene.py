@@ -4247,7 +4247,7 @@ def _tracked_events(region: str) -> list:
                             "hw_trk": (sm or {}).get("hours") or 0, "summary": sm,
                             "key": key, "world": bool(pr.get("scene_world")),
                             "tracked": True, "viewers": nw[1] if live else 0, "live": live, "lp": bool(pr.get("lp")),
-                            "tour": pr.get("tour"), "start": pr.get("start"), "end": pr.get("end"),
+                            "tour": pr.get("tour") or pr.get("lp_name"), "start": pr.get("start"), "end": pr.get("end"),
                             "peak": pk[1] if pk else 0, "peak_at": pk[0] if pk else None, "art": tour_art(pr.get("game") or "")})
         except Exception as e:
             print(f"Tracked events: {str(e)[:100]}")
