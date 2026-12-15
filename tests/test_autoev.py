@@ -21,11 +21,12 @@ assert [t["name"] for t in c] == ["PGL Major Singapore 2026", "FFWS Global Final
 # 1 Dec: India's own events first, world events next; another country's league only if India watched it
 t2 = [T("PMCB PK 2026", "PUBG Mobile", "ongoing", "2026-11-25", "2026-11-25", "pubgmobile"),
       T("PGC 2026", "PUBG: Battlegrounds", "ongoing", "2026-11-25", "2026-12-13", "pubg"),
-      T("GPA BGMI 2026", "BGMI", "upcoming", "2026-11-26", "2026-11-30", "pubgmobile"),
+      T("BGIS 2027 Qualifiers", "BGMI", "upcoming", "2026-11-26", "2026-11-30", "pubgmobile"),
+      T("GPA 2026", "Free Fire", "upcoming", "2026-11-26", "2026-11-30"),   # hand-made gpaff (lp_name): no second tracker
       T("LAFF 2026 Split 2", "Free Fire", "ongoing", "2026-11-24", "2026-12-20"),
       T("FFWS SEA 2026", "Free Fire", "ongoing", "2026-11-24", "2026-12-20")]
 c2 = [t["name"] for t in autoev.candidates(t2, today, {"FFWS SEA 2026": 6000})]
-assert c2 == ["GPA BGMI 2026", "FFWS SEA 2026", "PGC 2026"], c2
+assert c2 == ["BGIS 2027 Qualifiers", "FFWS SEA 2026", "PGC 2026"], c2
 
 page = """{{Infobox league
 |name=FFWS Global Finals 2026
