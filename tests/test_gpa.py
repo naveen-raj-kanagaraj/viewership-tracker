@@ -19,4 +19,11 @@ assert B["official_channels"] == ["UCbgq4Y6WypFnBBzrBDgR0zA"] and B["official_ti
 assert re.search(B["scene_match"], "GOOGLE PLAY ARENA WATCH PARTY", re.I) and not re.search(B["scene_match"], "Home play arena", re.I)
 ev = events.create("gpa")
 assert ev["key"] == "gpa" and events.get("gpa")
+# the automatic tracker of the same Liquipedia page is closed and hidden (owner, 15 Dec: "why two?")
+from tracker import store
+store.kv_set("auto_presets", {"lp-gpa-bgmi-202-791d": {"name": "GPA BGMI 2026", "game": "BGMI", "lp": "x"},
+                              "lp-other": {"name": "Other Cup", "game": "BGMI", "lp": "y"}})
+autoev.load()
+assert events.PRESETS["lp-gpa-bgmi-202-791d"]["ended"] and events.PRESETS["lp-gpa-bgmi-202-791d"]["hidden"]
+assert not events.PRESETS["lp-other"].get("ended") and "gpa" in events.PRESETS
 print("GPA OK")
