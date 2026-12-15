@@ -254,6 +254,57 @@ PRESETS = {
         "queries": [],                          # no YouTube search (a Portuguese channel is also called CEGC)
         "official": ["sky esports"],
     },
+    # Google Play Arena 2026 (owner, 15 Dec: "google play arena is starting from today be accurate and track
+    # perfectly its likely on nodwin gaming"). Google Play x NODWIN Gaming, six games (BGMI, Free Fire MAX, MOBA
+    # Legends 5v5, Real Cricket, Chess, EA SPORTS FC Mobile). BGMI: online finals 14-15 Dec, LAN 19-20 Dec Mumbai
+    # (Rs 28 lakh, 16 teams, sportsdigest.in). Free Fire: India Finals online (Day 2 on 15 Dec), LAN 19-20 Dec (Liquipedia
+    # "GPA 2026"). One tracker per game: a stream counts for the game its title names; titles naming none of the other
+    # games go to BGMI (watch parties write "GOOGLE PLAY ARENA WATCHPARTY ft OG, TAG, S8UL").
+    "gpa": {
+        "name": "Google Play Arena BGMI",
+        "last_day": "2026-12-20",
+        "game": "BGMI",
+        "auto": True,
+        "official_channels": ["UCbgq4Y6WypFnBBzrBDgR0zA"],            # NODWIN Gaming (YouTube)
+        "kick": {"official": ["nodwingaming", "nodwingaming2", "nodwingaming3"]},
+        "official": ["nodwin gaming"],
+        "official_title": True,                 # NODWIN runs other events: only Google Play Arena titles count
+        "title_required": True,
+        "match_only": True,
+        "match": [],                            # by title_rx only (the game decides which tracker)
+        "title_rx": r"^(?=.*google\s*play\s*arena|.*googleplay\s*arena|.*\bgpa\s*(2026|bgmi)\b)(?!.*(free\s*fire|\bff\b|\bffm\b|mlbb|\bmoba\b|mobile\s*legends|real\s*cricket|\bchess\b|fc\s*mobile|ea\s*sports\s*fc))",
+        "scene_match": r"google\s*play\s*arena|googleplay\s*arena",
+        "all_watch": True,
+        "verify": True,
+        "chat_check": False,
+        "allowed": [],
+        "ended": False,
+        "next_start": None,
+        "queries": ["Google Play Arena BGMI", "Google Play Arena watch party", "Google Play Arena"],
+    },
+    "gpaff": {
+        "name": "Google Play Arena Free Fire",
+        "lp_name": "GPA 2026",                  # Liquipedia's Free Fire page (19-20 Dec): no second automatic tracker
+        "last_day": "2026-12-20",
+        "game": "Free Fire",
+        "auto": True,
+        "official_channels": ["UCbgq4Y6WypFnBBzrBDgR0zA"],
+        "kick": {"official": ["nodwingaming", "nodwingaming2", "nodwingaming3"]},
+        "official": ["nodwin gaming"],
+        "official_title": True,
+        "title_required": True,
+        "match_only": True,
+        "match": [],
+        "title_rx": r"^(?=.*(google\s*play\s*arena|googleplay\s*arena|\bgpa\b))(?=.*(free\s*fire|\bff\b|\bffm\b))",
+        "scene_match": r"google\s*play\s*arena|googleplay\s*arena",
+        "all_watch": True,
+        "verify": True,
+        "chat_check": False,
+        "allowed": [],
+        "ended": False,
+        "next_start": None,
+        "queries": ["Google Play Arena Free Fire", "Free Fire India Finals Google Play Arena"],
+    },
     "pmgc": {
         "last_day": "2026-12-13",               # Liquipedia: 26 Nov - 13 Dec
         "peak_fix": [{"peak": 752000, "date": "2026-11-27", "src": "Esports Charts"},     # owner, 11 Dec (tracker: 594K)

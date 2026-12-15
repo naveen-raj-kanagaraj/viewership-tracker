@@ -178,7 +178,8 @@ INDIA_RX = re.compile(r"\b(India|Indian|IN|BGMI|BGIS|BMPS|BMIC|BMSD|Skyesports|U
 def candidates(tours: list, today: date, peaks: dict) -> list:
     """Tournaments that should have a tracker now: India's own first, then world events, then the rest by India peak."""
     from tracker import scene
-    taken = {scene.tour_tag(p.get("name") or k) for k, p in BASE.items()}
+    taken = {scene.tour_tag(p.get("name") or k) for k, p in BASE.items()} | \
+        {scene.tour_tag(p["lp_name"]) for p in BASE.values() if p.get("lp_name")}   # hand-made tracker of a Liquipedia page
     out = []
     for t in tours:
         if t.get("status") not in ("ongoing", "upcoming"):
