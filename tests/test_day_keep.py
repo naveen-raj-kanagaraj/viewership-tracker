@@ -49,3 +49,15 @@ for k in ("cegc", "bmic", "pmgc"):
     for o in ({}, {"summary": None}, {"summary": {"peak": 5}}, {"last_broadcast": None, "wp": []}):
         eventpage.peak_fix(k, o)
 print("DAY KEEP OK")
+
+# a stray late session on the fixed day keeps its own numbers (14 Dec: 891 shown as 16,44,359)
+from tracker import eventpage as _ep, events as _ev
+_ev.PRESETS.setdefault("zz", {})["peak_fix"] = [{"peak": 1644359, "date": "2026-12-13"}]
+_o = {"peak": 900000, "days": [], "last_broadcast": {"start": 1797184860, "peak": 891, "split": {"official": 4, "watch": 887}}}
+_ep.peak_fix("zz", _o)
+assert _o["last_broadcast"]["peak"] == 891 and _o["peak"] == 1644359, _o
+_o = {"peak": 900000, "days": [], "last_broadcast": {"start": 1797150000, "peak": 774130, "split": {"official": 300000, "watch": 474130}}}
+_ep.peak_fix("zz", _o)
+assert _o["last_broadcast"]["peak"] == 1644359
+print("STRAY SESSION OK")
+
