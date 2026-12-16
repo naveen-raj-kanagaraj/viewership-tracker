@@ -11,7 +11,7 @@ import os
 import sqlite3
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 from tracker import store
 
@@ -181,6 +181,34 @@ def start_guard():
     threading.Thread(target=loop, daemon=True, name="disk-guard").start()
 
 
+def github_has_it(now: float = None) -> bool:
+    """The data is safe in the private GitHub data repo (tracker/datarepo.py): its pushes work, it has caught up with
+    the history and it pushed a day's export within the last two days. Then the nightly full copies on the server stop
+    and the old ones go (owner, 16 Dec: "move the daily backup to github bro automatically, why on oracle? i dont think
+    so enough space there"): each copy is the whole database (~11 GB), and two of them filled the 48 GB disk on 13 Dec."""
+    from tracker import datarepo
+    st = datarepo.status()
+    d = st.get("daily_done")
+    if st.get("state") != "ok" or st.get("catching_up") or not d:
+        return False
+    try:
+        age = (now or time.time()) - datetime.strptime(d, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp()
+    except ValueError:
+        return False
+    return age < 3 * 86400
+
+
+def drop_all() -> list:
+    gone = []
+    for old in glob.glob(os.path.join(folder(), "tracker-*.db")):
+        try:
+            os.remove(old)
+            gone.append(os.path.basename(old))
+        except OSError:
+            pass
+    return gone
+
+
 def start():
     """Nightly backup thread for the running tracker."""
     if os.getenv("BACKUP_NIGHTLY", "true").lower() != "true":
@@ -196,7 +224,11 @@ def start():
                 from tracker import events
                 now = datetime.now(events.REPORT_TZ)
                 done = store.kv_get("backup_last_day")
-                if now.hour == 3 and now.strftime("%Y-%m-%d") != done:
+                if now.hour == 3 and now.strftime("%Y-%m-%d") != done and github_has_it():
+                    gone = drop_all()
+                    store.kv_set("backup_last_day", now.strftime("%Y-%m-%d"))
+                    print(f"Backup: the data is in GitHub, no copy on the server{' (removed ' + ', '.join(gone) + ')' if gone else ''}", flush=True)
+                elif now.hour == 3 and now.strftime("%Y-%m-%d") != done:
                     path = make()
                     store.kv_set("backup_last_day", now.strftime("%Y-%m-%d"))
                     print(f"Backup saved: {path} ({os.path.getsize(path) / 1e6:.0f} MB)", flush=True)

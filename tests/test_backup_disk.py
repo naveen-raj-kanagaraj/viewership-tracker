@@ -59,3 +59,20 @@ backup.prune()
 left = sorted(f for f in os.listdir(backup.folder()) if f.startswith("tracker-") and f.endswith(".db"))
 assert len(left) == 2 and left[-1] > "tracker-2026-11-27", left
 print("BACKUP DISK OK")
+
+# once the GitHub data repo has the data, no more full copies on the server (owner, 16 Dec)
+import time as _t
+from datetime import datetime as _d
+from tracker import backup as _b, store as _s
+_s.kv_set("datarepo_last", {"result": "failed: Permission denied (publickey)", "ts": int(_t.time())})
+assert not _b.github_has_it()
+_s.kv_set("datarepo_last", {"result": "ok", "ts": int(_t.time())})
+_s.kv_set("datarepo_daily", _d.utcnow().strftime("%Y-%m-%d"))
+_s.kv_set("datarepo_behind", {})
+assert _b.github_has_it()
+_s.kv_set("datarepo_behind", {"sc_samples": 5})
+assert not _b.github_has_it()                          # history not all in GitHub yet: keep the server copy
+_s.kv_set("datarepo_behind", {})
+_s.kv_set("datarepo_daily", "2026-01-01")
+assert not _b.github_has_it()                          # GitHub stopped getting data: copies again
+print("GITHUB BACKUP OK")
