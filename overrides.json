@@ -229,16 +229,17 @@
   "yt:UCpamG_kz2TsxKYtSlEeKkmw",
   "yt:UCF7cUN7_qGVRZKq6AdlYiFQ",
   "yt:UCXT_DX_jCrD1Tbv0k5pyUfA",
-  "kick:robinsaa",
   "yt:UCacUsz88zPdhljQ_zBhH23g",
   "yt:UC_Kqa3p6tcJwZ-U_IomsmjQ",
   "yt:UCCgPaAdKngEyHI8Bwmj9Dxw",
   "yt:UCYT_lvr9uNRMMsIgL48pTPA",
   "yt:UCb5mDeABEZKjYXTXZDbU1YA",
-  "yt:UCRS5UgierGYOuvFwpexFTKQ"
+  "yt:UCRS5UgierGYOuvFwpexFTKQ",
+  "yt:UCAov2BBv1ZJav0c_yHEciAw"
  ],
  "real": [
-  "yt:UCXMgo8Drsmt_Y-AmDvHFHLw"
+  "yt:UCXMgo8Drsmt_Y-AmDvHFHLw",
+  "kick:robinsaa"
  ],
  "category": {
   "yt:UCIsEhwBMPkRHsEgqYAPQHsA": "Sports",
@@ -282,7 +283,6 @@
   "yt:UCmDdy7V4im1jbNb0QQ2VkkA": "Sports",
   "kick:progrindscrims": "Esports",
   "kick:gyangaming": "Gaming",
-  "yt:UCAov2BBv1ZJav0c_yHEciAw": "Entertainment",
   "yt:UCTb1AVSh4VwFnsGQ8-dlADw": "Gaming"
  },
  "reviewed": {
@@ -1087,7 +1087,7 @@
   "yt:UC7X6CRu3IRPaETfHvmTAVIA": "2026-12-16",
   "yt:UCG46qEixgMEnwGKZ6jA7MMQ": "2026-12-16",
   "yt:UCfQ4-ImrJx8W6CX3z79v_zw": "2026-12-16",
-  "kick:robinsaa": "2026-12-16",
+  "kick:robinsaa": "2026-12-18",
   "yt:UCacUsz88zPdhljQ_zBhH23g": "2026-12-16",
   "yt:UC_Kqa3p6tcJwZ-U_IomsmjQ": "2026-12-16",
   "kick:rohedkhanlive": "2026-12-16",
@@ -1097,7 +1097,7 @@
   "yt:UCizTpN7lxQeuFr72GNK5ypA": "2026-12-16",
   "yt:UCxhpaXReXopS4nAYQci4hmA": "2026-12-16",
   "yt:UCNn6AaHharXIbkRleXGboiQ": "2026-12-16",
-  "yt:UCAov2BBv1ZJav0c_yHEciAw": "2026-12-16",
+  "yt:UCAov2BBv1ZJav0c_yHEciAw": "2026-12-18",
   "yt:UCCgPaAdKngEyHI8Bwmj9Dxw": "2026-12-18",
   "yt:UCYT_lvr9uNRMMsIgL48pTPA": "2026-12-18",
   "yt:UCb5mDeABEZKjYXTXZDbU1YA": "2026-12-18",
@@ -1923,10 +1923,10 @@
   "yt:UC7X6CRu3IRPaETfHvmTAVIA": "checked 16 Dec from site data: ok",
   "yt:UCG46qEixgMEnwGKZ6jA7MMQ": "checked 16 Dec from site data: ok",
   "yt:UCfQ4-ImrJx8W6CX3z79v_zw": "checked 16 Dec from site data: ok",
-  "kick:robinsaa": "RobinSAA: first Kick stream (BGMI watch party), 3,773 followers, peak 4,767, avg 2,766 (73% of followers), no bio: viewbots. Blocked 16 Dec (move to real if the owner knows the audience is his own)",
+  "kick:robinsaa": "RobinSAA: BGMI player, audience is his own (owner, 18 Dec). In real: skips the follower test",
   "yt:UCacUsz88zPdhljQ_zBhH23g": "Jebin Joe: 'BYU vs Weber State LIVE | NCAA Men's Basketball LIVE' on an Indian 1.66M-sub channel, one 4.2 h stream, 0 views gained in 7d: hijacked US college sports fake. Blocked 16 Dec",
   "yt:UC_Kqa3p6tcJwZ-U_IomsmjQ": "S2 RETURN: 'INDIA BIKES DRIVING 3D LIVE #shorts', 0.1 h live in 30d, 3.2M views in 7d on 23K subs (140x): looped Shorts-feed live. Blocked 16 Dec",
-  "yt:UCAov2BBv1ZJav0c_yHEciAw": "Samay Raina: YouTube label Gaming but content is India's Got Latent (comedy show); no live in 30d, only 'live' was a 0.7 h premiere (peak 292,031, Nov). Set Entertainment; block as upload-only left for owner like ProBoiz 95",
+  "yt:UCAov2BBv1ZJav0c_yHEciAw": "Samay Raina: upload-only (India's Got Latent uploads and premieres, no live streams). Blocked by owner 18 Dec",
   "kick:rohedkhanlive": "Rohed Khan: actor, Bigg Boss talk (Just Chatting), 1,408 followers, peak 663, avg 327 (23%): passes, recheck",
   "yt:UCrg4TqAfvrDM4ces2tfmqww": "Mera Pind Punjab: kabaddi cup broadcasts, 108K subs, avg 820: ok, Sports",
   "yt:UCHOrSFKttbAKpcyjnBfVqkw": "Prabhat Gamer: Free Fire, 4.17M subs, one 0.5 h shorts live: ok",
