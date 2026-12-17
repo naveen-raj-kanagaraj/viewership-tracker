@@ -384,6 +384,11 @@ def me():
         adm = bool(u["email"] and u["email"].lower() in admins())
         body.update(name=u["name"], email=u["email"], picture=u["picture"], weekly=bool(u["weekly"]),
                     admin=adm)                # share cards / media kits: admins only
+        try:
+            from tracker import access
+            body["ev_access"] = ["*"] if adm else access.me_keys(u)   # tracked events this person sees in full
+        except Exception as e:
+            print(f"Access keys: {str(e)[:100]}")
         if adm:
             try:
                 trust_here()                  # the owner's network: the nightly review's browser gets full data
