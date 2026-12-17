@@ -80,7 +80,7 @@ def allowed(key: str) -> bool:
     """May this request see event `key` in full? The owner, or a signed-in person on the access list for it."""
     from tracker import auth
     try:
-        if auth.is_admin():
+        if auth.is_admin() or auth.trusted():     # the owner: signed in, their device, or their network
             return True
         u = auth.user() if auth.ENABLED else None
     except Exception:

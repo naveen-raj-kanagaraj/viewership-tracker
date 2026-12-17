@@ -901,6 +901,12 @@ def access_page(key: str, msg: str = "", mail: str = "") -> str:
     just = next((r for r in access.entries() if r.get("email") == mail), None) if mail else None
     jl = (f'<div class="msg">Access saved. <a class="btn l" href="{E(access.compose_link(just))}" target="_blank" rel="noopener">Open the email in Gmail</a></div>'
           if just and not ready else "")
+    from tracker import auth
+    nets = {n: t for n, t in (auth._trusted_nets() or {}).items() if t > time.time()}
+    own = (f'''<div class="card"><h2>Your devices and network</h2><p class="mut">This browser is {"<b style=color:#b6f23a>remembered as yours</b>" if auth.owner_device() else "not remembered yet (it will be after this page loads)"}: it never asks you to sign in and always sees everything, admin included.
+Your network{"s" if len(nets) != 1 else ""} ({len(nets)}) see{"" if len(nets) != 1 else "s"} every locked number without signing in; each visit from your device renews it for {auth.TRUST_DAYS} days. A shared network (college, office, cafe) is trusted too while you use it.</p>
+<form method="post" action="/admin/tools/act" style="display:inline">{hk}<input type="hidden" name="action" value="owner_forget"><button class="btn">Forget all my devices</button></form>
+<form method="post" action="/admin/tools/act" style="display:inline">{hk}<input type="hidden" name="action" value="nets_forget"><button class="btn">Forget my networks</button></form></div>''')
     return (_sub_nav("access", key) + '<h1>Access</h1><p class="sub">Tracked event pages show everyone the top numbers only '
             '(watching now or the last peak, the split, and the peak cards). The rest (every stream and watch party, charts, day by day, '
             'tournament stats) needs access: you, or the people below, signed in with Google under that email. Visitors see buttons to '
@@ -912,7 +918,7 @@ def access_page(key: str, msg: str = "", mail: str = "") -> str:
 <div style="margin:12px 0">{pick}</div>
 <p style="margin:10px 0"><label><input type="checkbox" name="send" value="1" checked> Email them now</label></p>
 <button class="btn l">Give access</button></form></div>'''
-            + f'<div class="card"><h2>People with access ({len(access.entries())})</h2><table><tr><th>Email</th><th>Events</th><th>Until</th><th>Email sent</th><th></th></tr>{rows or "<tr><td colspan=5 class=mut>Nobody yet.</td></tr>"}</table></div>')
+            + f'<div class="card"><h2>People with access ({len(access.entries())})</h2><table><tr><th>Email</th><th>Events</th><th>Until</th><th>Email sent</th><th></th></tr>{rows or "<tr><td colspan=5 class=mut>Nobody yet.</td></tr>"}</table></div>' + own)
 
 
 def act_access(f) -> tuple:
@@ -954,6 +960,13 @@ def act_access(f) -> tuple:
 def act(f) -> tuple:
     """(page to go back to, message)."""
     a = f.get("action")
+    if a in ("owner_forget", "nets_forget"):
+        from tracker import auth
+        if a == "owner_forget":
+            auth.forget_owner_devices()
+            return "access", "Every remembered device is forgotten. This browser is remembered again only if you are signed in with Google or used the admin key."
+        auth.forget_networks()
+        return "access", "Your networks are forgotten. Your device trusts the one it is on again on its next visit."
     if a in ("access_add", "access_mail", "access_del"):
         try:
             return act_access(f)

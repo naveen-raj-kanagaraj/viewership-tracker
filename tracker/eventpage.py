@@ -1848,7 +1848,7 @@ async function tick(){
 }
 async function boot(){
  // full numbers only for people with access (tracker/access.py); everyone else gets the top of the page (owner, 17 Dec)
- try{if(!DEMO&&LIVE&&window.LGE_AUTH&&LGE_AUTH.in&&window.LGE_ME){const j=await Promise.race([LGE_ME,new Promise(r=>setTimeout(()=>r({}),3000))]);ME=j||{};
+ try{if(!DEMO&&LIVE&&window.LGE_ME){const j=await Promise.race([LGE_ME,new Promise(r=>setTimeout(()=>r({}),3000))]);ME=j||{};
   const a=ME.ev_access||[],k=location.pathname.split('/')[2]||'';if(a.includes('*')||a.includes(k))AQ='auth=1&'}}catch(e){}
  if(DEMO){D=demoData();demoBar()}
  else if(LIVE){document.getElementById('app').innerHTML='<div class="card" style="margin-top:12px;text-align:center;padding:40px" class="mono">LOADING LIVE NUMBERS...</div>';

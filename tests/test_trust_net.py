@@ -23,6 +23,7 @@ assert cl.get(U, headers=HOME).json.get("locked")                         # nobo
 auth.user = lambda: {"email": "owner@x.com", "name": "O", "picture": "", "weekly": 0}
 auth.admins = lambda: {"owner@x.com"}
 assert cl.get("/auth/me", headers=HOME).json["admin"] is True
+cl.delete_cookie("lge_own")        # (that browser is now remembered as the owner's; these checks are another device)
 auth.user = lambda: None
 j = cl.get(U, headers=HOME).json
 assert not j.get("locked") and len(j["rows"]) == 30, j.get("locked")     # the review's browser at home: everything
@@ -32,7 +33,7 @@ assert cl.get(U, headers=CAFE).json.get("locked")                          # ano
 assert cl.get(U.replace("&auth=1", ""), headers=HOME).json.get("locked")   # without auth=1: the cached visitor view
 # IPv6: the /64 counts, the device part changes
 auth.user = lambda: {"email": "owner@x.com", "name": "O", "picture": "", "weekly": 0}
-cl.get("/auth/me", headers={"CF-Connecting-IP": "2a01:4f8:1:2:aaaa::1"})
+cl.get("/auth/me", headers={"CF-Connecting-IP": "2a01:4f8:1:2:aaaa::1"}); cl.delete_cookie("lge_own")
 auth.user = lambda: None
 assert not cl.get(U, headers={"CF-Connecting-IP": "2a01:4f8:1:2:bbbb::9"}).json.get("locked")
 assert cl.get(U, headers={"CF-Connecting-IP": "2a01:4f8:1:3::9"}).json.get("locked")
@@ -46,7 +47,7 @@ assert cl.get(U, headers=HOME).json.get("locked")
 print("TRUST NET OK")
 # the server itself and local networks are never trusted (internal requests have no Cloudflare header)
 auth.user = lambda: {"email": "owner@x.com", "name": "O", "picture": "", "weekly": 0}
-cl.get("/auth/me"); cl.get("/auth/me", headers={"CF-Connecting-IP": "192.168.1.5"})
+cl.get("/auth/me"); cl.get("/auth/me", headers={"CF-Connecting-IP": "192.168.1.5"}); cl.delete_cookie("lge_own")
 auth.user = lambda: None
 assert cl.get(U).json.get("locked") and cl.get(U, headers={"CF-Connecting-IP": "192.168.1.5"}).json.get("locked")
 print("TRUST NET LOCAL OK")

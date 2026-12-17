@@ -142,6 +142,12 @@ def _predict_closed():
 @app.after_request
 def _headers(resp):
     path = request.path
+    if path.startswith("/admin") and _auth.ENABLED:  # the owner on an admin page: remember this browser for good
+        try:
+            if not _auth.owner_device() and (_key_ok() or _auth.admin_google()):
+                _auth.remember_owner(resp)
+        except Exception as e:
+            print(f"Owner device: {str(e)[:100]}")
     if path.startswith("/e/"):                       # /e/<key>/data caches like /data
         parts = path.split("/", 3)                   # ['', 'e', key, rest]
         path = "/" + (parts[3] if len(parts) > 3 else "")

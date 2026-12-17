@@ -129,7 +129,7 @@ def full() -> bool:
     asking with auth=1 from the owner's own network (trusted())."""
     if not ENABLED:
         return True
-    return request.args.get("auth") == "1" and (user() is not None or trusted())
+    return request.args.get("auth") == "1" and (user() is not None or trusted() or owner_device())
 
 
 # ---- the owner's network (owner, 29 Nov: the nightly review runs in a browser that isn't signed in: "let it work here
@@ -138,8 +138,8 @@ def full() -> bool:
 # from it that ask with auth=1 get the full data, signed in or not. Nothing else (no admin pages, no share studio).
 # An IPv4 address counts as is; an IPv6 one by its /64 (home routers hand each device a changing address in it).
 # auth=1 answers are never cached by Cloudflare, so nothing full reaches anyone else.
-TRUST_DAYS = 7
-TRUST_MAX = 5
+TRUST_DAYS = 30                               # renewed on every visit from the owner's device (owner, 17 Dec)
+TRUST_MAX = 8
 _TR = {"at": 0, "v": {}}
 
 
@@ -183,6 +183,68 @@ def trust_here():
     v = dict(sorted(v.items(), key=lambda kv: -kv[1])[:TRUST_MAX])
     store.kv_set("trusted_nets", v)
     _TR.update(at=now, v=v)
+
+
+# ---- the owner's devices (owner, 17 Dec: "it should never ask me to sign in etc. my ip and device should always be
+# permitted") -----------------------------------------------------------------------------------------------------
+# Once the owner is recognised on a device (an admin Google sign-in, or the ADMIN_KEY on an admin page), that browser
+# keeps a signed lge_own cookie for OWN_YEARS: it is the owner from then on (admin pages, full data, share studio),
+# signed in or not, and every visit from it renews trust in the network it is on (trusted(): full data, not admin).
+# lge_o=1 is only a hint for the page's script (ask for the full data at once); the server checks lge_own / the network.
+# /admin/tools/access "Forget all my devices" bumps owner_dev_gen, which voids every lge_own.
+OWN_COOKIE, HINT_COOKIE, OWN_YEARS = "lge_own", "lge_o", 10
+_OG = {"at": 0, "v": 1}
+
+
+def _own_gen() -> int:
+    from tracker import store
+    if time.time() - _OG["at"] > 30:
+        try:
+            _OG.update(at=time.time(), v=int(store.kv_get("owner_dev_gen") or 1))
+        except Exception:
+            _OG["at"] = time.time()
+    return _OG["v"]
+
+
+def _own_sig(gen: int) -> str:
+    return hmac.new(secret_key(), f"owner-device:{gen}".encode(), hashlib.sha256).hexdigest()
+
+
+def owner_device() -> bool:
+    if not ENABLED:
+        return False
+    v = request.cookies.get(OWN_COOKIE, "")
+    return bool(v) and hmac.compare_digest(v, _own_sig(_own_gen()))
+
+
+def remember_owner(resp):
+    """This browser is the owner's from now on."""
+    age = OWN_YEARS * 365 * 86400
+    sec = SITE.startswith("https")
+    resp.set_cookie(OWN_COOKIE, _own_sig(_own_gen()), max_age=age, secure=sec, httponly=True, samesite="Lax")
+    resp.set_cookie(HINT_COOKIE, "1", max_age=age, secure=sec, samesite="Lax")
+    return resp
+
+
+def forget_owner_devices():
+    from tracker import store
+    g = _own_gen() + 1
+    store.kv_set("owner_dev_gen", g)
+    _OG.update(at=time.time(), v=g)
+
+
+def forget_networks():
+    from tracker import store
+    store.kv_set("trusted_nets", {})
+    _TR.update(at=time.time(), v={})
+
+
+def admin_google() -> bool:
+    """Signed in with an admin Google account (not just the owner's device)."""
+    if not ENABLED:
+        return False
+    u = user()
+    return bool(u and u["email"] and u["email"].lower() in admins())
 
 
 def lock_info(what: str, shown=None, total=None) -> dict:
@@ -380,21 +442,33 @@ def signout():
 def me():
     u = user() if ENABLED else None
     body = {"enabled": ENABLED, "signed_in": bool(u)}
+    dev = owner_device()
+    adm = dev or bool(u and u["email"] and u["email"].lower() in admins())
+    tr = (not adm) and trusted()
     if u:
-        adm = bool(u["email"] and u["email"].lower() in admins())
-        body.update(name=u["name"], email=u["email"], picture=u["picture"], weekly=bool(u["weekly"]),
-                    admin=adm)                # share cards / media kits: admins only
+        body.update(name=u["name"], email=u["email"], picture=u["picture"], weekly=bool(u["weekly"]))
         try:
             from tracker import access
-            body["ev_access"] = ["*"] if adm else access.me_keys(u)   # tracked events this person sees in full
+            body["ev_access"] = access.me_keys(u)        # tracked events this person sees in full
         except Exception as e:
             print(f"Access keys: {str(e)[:100]}")
-        if adm:
-            try:
-                trust_here()                  # the owner's network: the nightly review's browser gets full data
-            except Exception as e:
-                print(f"Trust network: {str(e)[:100]}")
+    body["admin"] = adm                                  # share cards / media kits: admins only
+    body["owner"] = adm or tr                            # the owner's device or network: never asked to sign in
+    if adm or tr:
+        body["ev_access"] = ["*"]
+    if adm:
+        try:
+            trust_here()                  # the owner's network: their other devices there get full data too
+        except Exception as e:
+            print(f"Trust network: {str(e)[:100]}")
     resp = Response(json.dumps(body), mimetype="application/json")
+    resp.headers["Cache-Control"] = "no-store"
+    if adm and not dev:
+        remember_owner(resp)
+    elif tr and not request.cookies.get(HINT_COOKIE):
+        resp.set_cookie(HINT_COOKIE, "1", max_age=TRUST_DAYS * 86400, secure=SITE.startswith("https"), samesite="Lax")
+    elif not (adm or tr) and request.cookies.get(HINT_COOKIE):
+        resp.delete_cookie(HINT_COOKIE)
     if ENABLED and not u and request.cookies.get("lge_in"):
         resp.delete_cookie("lge_in")          # signed out elsewhere or deleted: stop asking for full data
     return resp
@@ -488,6 +562,8 @@ def make_admin(email: str):
 def is_admin() -> bool:
     if not ENABLED:
         return False
+    if owner_device():
+        return True                               # the owner's own browser: never asked to sign in (owner, 17 Dec)
     u = user()
     return bool(u and u["email"] and u["email"].lower() in admins())
 
@@ -535,34 +611,40 @@ def page_js() -> str:
     and a sign-in bar when an answer says part of it is locked."""
     if not ENABLED:
         return "<script>window.LGE_AUTH={on:false,in:false}</script>"
-    return """<script>(function(){var IN=/(?:^|; )lge_in=1/.test(document.cookie);window.LGE_AUTH={on:true,in:IN};
+    return """<script>(function(){var IN=/(?:^|; )lge_in=1/.test(document.cookie),OWN=/(?:^|; )lge_o=1/.test(document.cookie);window.LGE_AUTH={on:true,in:IN,own:OWN};
 // who this is, once per page: the account button and the share studio (share cards are for admins: owner, 29 Nov)
-window.LGE_ME=IN?fetch('/auth/me').then(function(r){return r.json()}).then(function(j){window.LGE_AUTH.admin=!!j.admin;window.LGE_AUTH.email=j.email||'';return j}).catch(function(){return {}}):Promise.resolve({signed_in:false});
+// the owner's device or network (owner, 17 Dec: "my ip and device should always be permitted"): asked every 6 h for
+// everyone else, so a new device on the owner's network is recognised without signing in
+var CHK=function(){try{return Date.now()-(+localStorage.getItem('lgeMeChk')||0)<216e5}catch(e){return false}};
+window.LGE_ME=(IN||OWN||!CHK())?fetch('/auth/me',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){window.LGE_AUTH.admin=!!j.admin;window.LGE_AUTH.email=j.email||'';
+ OWN=!!j.owner;window.LGE_AUTH.own=OWN;if(!OWN){if(/(?:^|; )lge_o=1/.test(document.cookie))document.cookie='lge_o=; Max-Age=0; path=/';try{localStorage.setItem('lgeMeChk',String(Date.now()))}catch(e){}}return j}).catch(function(){return {}}):Promise.resolve({signed_in:false});
 var L=%s;function gated(u){try{var x=new URL(u,location.href);return x.origin===location.origin&&L.some(function(p){return x.pathname===p})}catch(e){return false}}
 var F=window.fetch;window.fetch=function(u,o){var s=typeof u==='string'?u:(u&&u.url)||'';if(!gated(s))return F.apply(this,arguments);
- if(IN){var x=new URL(s,location.href);x.searchParams.set('auth','1');s=x.pathname+x.search}
+ if(IN||OWN){var x=new URL(s,location.href);x.searchParams.set('auth','1');s=x.pathname+x.search}
  return F.call(this,s,o).then(function(r){try{r.clone().json().then(function(j){if(j&&j.locked)lgeLocked(j.locked)}).catch(function(){})}catch(e){}return r})};
 var nx=function(){return encodeURIComponent(location.pathname+location.search)};
 var LS={g:function(k){try{return localStorage.getItem(k)}catch(e){return null}},s:function(k,v){try{localStorage.setItem(k,v)}catch(e){}}},DAY=new Date().toDateString();
-window.lgeLocked=function(k){if(IN||document.getElementById('lgelock')||k.what==='compare'||LS.g('lgeBarX')===DAY)return;var t={rows:'You are seeing the top '+(k.shown||10)+(k.total?' of '+k.total:'')+'.',filters:'Filters and other rankings need a free account.',history:'You are seeing the last 7 days and 3 streams.',compare:'Comparing channels needs a free account.'}[k.what]||'Part of this page needs a free account.';
+window.lgeLocked=function(k){if(IN||OWN||document.getElementById('lgelock')||k.what==='compare'||LS.g('lgeBarX')===DAY)return;var t={rows:'You are seeing the top '+(k.shown||10)+(k.total?' of '+k.total:'')+'.',filters:'Filters and other rankings need a free account.',history:'You are seeing the last 7 days and 3 streams.',compare:'Comparing channels needs a free account.'}[k.what]||'Part of this page needs a free account.';
  var d=document.createElement('div');d.id='lgelock';d.innerHTML='<span>'+t+' <b>Sign in free</b> to see everything.</span><a href="/signin?next='+nx()+'">Sign in</a><button aria-label="Close">&times;</button>';
  d.querySelector('button').onclick=function(){d.remove();LS.s('lgeBarX',DAY)};document.body.appendChild(d)};
 function btn(){var top=document.querySelector('.top .in')||document.querySelector('.top');if(!top||document.getElementById('lgeacct'))return;var a=document.createElement('a');a.id='lgeacct';
  if(top.querySelector('.sbtn,.upd'))a.className='nx';
  if(IN){a.href='/account';a.title='Your account';a.textContent='Account';(window.LGE_ME||Promise.resolve({})).then(function(j){if(!j.signed_in){document.cookie='lge_in=; Max-Age=0; path=/';a.href='/signin?next='+nx();a.textContent='Sign in';return}
   if(j.picture){a.textContent='';var i=document.createElement('img');i.src=j.picture;i.alt='';i.referrerPolicy='no-referrer';a.appendChild(i)}}).catch(function(){})}
- else{a.href='/signin?next='+nx();a.setAttribute('aria-label','Sign in');a.innerHTML='<span class="t">Sign in</span><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>'}top.appendChild(a)}
+ else if(OWN){a.href='/admin';a.textContent='Admin'}
+ else{(window.LGE_ME||Promise.resolve({})).then(function(j){if(j.owner){if(j.admin){a.href='/admin';a.textContent='Admin';a.removeAttribute('aria-label')}else a.remove()}}).catch(function(){});
+ a.href='/signin?next='+nx();a.setAttribute('aria-label','Sign in');a.innerHTML='<span class="t">Sign in</span><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>'}top.appendChild(a)}
 // The sign-in popup, without wearing people out (owner, 26 Nov): never on the page someone lands on (they see the
 // numbers first; Google also demotes pages that cover what a search result promised), on their second page of a
 // visit or after 30 s on the first, at most once a day; never for bots and link previews.
-function pop(){if(IN)return;var now=Date.now(),v={};try{v=JSON.parse(LS.g('lgeVisit')||'{}')||{}}catch(e){}
+function pop(){if(IN||OWN)return;var now=Date.now(),v={};try{v=JSON.parse(LS.g('lgeVisit')||'{}')||{}}catch(e){}
  if(!v.t||now-v.t>18e5)v={n:0};v.n=(v.n||0)+1;v.t=now;LS.s('lgeVisit',JSON.stringify(v));   // a visit: pages less than 30 min apart
  var p=location.pathname.replace(/^\\/(global|india)(?=\\/|$)/,'')||'/';
  if(/^\\/(signin|account|admin|auth|privacy|terms|embed|badge|predict|e\\/|t\\/)/.test(p))return;   // tournament pages: open to everyone (owner, PMGC)
  if(/bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|lighthouse|headless/i.test(navigator.userAgent)||navigator.webdriver)return;
  var due=function(){return Date.now()-(+LS.g('lgePopAt')||0)>864e5};if(!due())return;
  var w=function(){if(document.hidden){setTimeout(w,4000);return}if(due())show()};setTimeout(w,v.n>=2?1500:30000)}
-function show(){if(IN||document.getElementById('lgepop'))return;LS.s('lgePopAt',String(Date.now()));
+function show(){if(IN||OWN||(window.LGE_AUTH&&LGE_AUTH.own)||document.getElementById('lgepop'))return;LS.s('lgePopAt',String(Date.now()));
  var n=nx(),m=document.createElement('div');m.id='lgepop';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-label','Sign in');
  m.innerHTML='<div class="bx"><button class="x" aria-label="Close">&times;</button><div class="h">Sign in to see the full stats</div>'
  +'<ul><li>Full rankings: top 100 and beyond, every platform and game</li><li>30-day and all-time stats for every channel, with every past stream</li><li>Compare channels side by side</li><li>The week\\'s top stats in your inbox</li></ul>'
