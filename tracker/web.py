@@ -25,6 +25,7 @@ from tracker import eventpage, predict, predictpage, store, visitors
 
 PORT = int(os.getenv("EVENT_WEB_PORT", "8092"))
 app = Flask(__name__)
+from tracker import access as _access     # who sees tracked events in full (owner, 17 Dec): tracker/access.py
 from tracker import auth as _auth          # Sign in with Google (off until its keys are in .env): tracker/auth.py
 _auth.setup(app)
 
@@ -487,7 +488,20 @@ def global_home():
 
 @app.route("/data")
 def data():
-    return _memo("/data", 1, _jdump(eventpage.live_data), "application/json")
+    r = _memo("/data", 1, _jdump(eventpage.live_data), "application/json")
+    if _ev_open(_home_key()):
+        return r
+    try:                                         # the default event: visitors get the top only (tracker/access.py)
+        return Response(json.dumps(_access.lock(json.loads(_MEMO["/data"][1])), separators=(",", ":"), default=str), mimetype="application/json")
+    except Exception as e:
+        print(f"Data lock: {str(e)[:120]}")
+        return Response('{"locked":true}', mimetype="application/json")
+
+
+def _home_key() -> str:
+    from tracker import events
+    ev = events.get(None)
+    return ev["key"] if ev else ""
 
 
 @app.route("/daystreams/<date>")
@@ -496,6 +510,8 @@ def daystreams(date):
     from tracker import events
     if not _re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
         return Response(status=404)
+    if not _ev_open(_home_key()):
+        return Response('{"locked":true}', mimetype="application/json")
     ev = events.get(None)
     if not ev:
         return _json({})
@@ -506,6 +522,8 @@ def daystreams(date):
 
 @app.route("/series")
 def series():
+    if not _ev_open(_home_key()):
+        return Response('{"locked":true}', mimetype="application/json")
     return _memo("/series", 20, _jdump(eventpage.series_data), "application/json")
 
 
@@ -541,6 +559,42 @@ def ev_data(key):
     made at most every 1.5 s, once, and every other request gets those bytes as they are."""
     if not _ev(key):
         return Response(status=404)
+    hit = _ev_full(key)
+    if _ev_open(key):
+        return Response(hit[1], mimetype="application/json")
+    return Response(_ev_locked(key, hit), mimetype="application/json")   # visitors: the page's top only (access.lock)
+
+
+_EVLK = {}
+
+
+def _ev_open(key) -> bool:
+    """Full numbers for this event? Asked with auth=1 (never cached at Cloudflare) by the owner or someone on the
+    access list (tracker/access.py)."""
+    if request.args.get("auth") != "1":
+        return False
+    try:
+        return _owner() or _access.allowed(key)
+    except Exception as e:
+        print(f"Access check {key}: {str(e)[:100]}")
+        return False
+
+
+def _ev_locked(key, hit):
+    lk = _EVLK.get(key)
+    if lk and lk[0] == hit[0] and lk[1] == id(hit):
+        return lk[2]
+    try:
+        body = json.dumps(_access.lock(json.loads(hit[1])), separators=(",", ":"), default=str)
+    except Exception as e:
+        print(f"Event data lock {key}: {str(e)[:150]}")
+        body = json.dumps({"locked": True})
+    _EVLK[key] = (hit[0], id(hit), body)
+    return body
+
+
+def _ev_full(key):
+    """(made at, the full /data answer as JSON) for an event."""
     hit = _EVD.get(key)
     if not hit or time.time() - hit[0] >= 1.5:
         lk = _EVDL.setdefault(key, threading.Lock())
@@ -556,7 +610,7 @@ def ev_data(key):
             hit = _EVD.get(key) or hit or _evd_base(key)   # nothing yet (just restarted): last full stats + memory
             if time.time() - hit[0] > 5:             # the full answer is stuck being made: the live numbers from memory
                 hit = _evd_light(key, hit)
-    return Response(hit[1], mimetype="application/json")
+    return hit
 
 
 _EVLIGHT = {}
@@ -605,6 +659,8 @@ def ev_now(key):
 def ev_series(key):
     if not _ev(key):
         return Response(status=404)
+    if not (_ev_open(key)):
+        return Response('{"locked":true}', mimetype="application/json")
     return _memo(f"/e/{key}/series", 20, _jdump(lambda: eventpage.series_data(key)), "application/json")
 
 
@@ -614,8 +670,10 @@ def ev_daystreams(key, date):
     from tracker import events
     if not _ev(key) or not _re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
         return Response(status=404)
+    if not (_ev_open(key)):
+        return Response('{"locked":true}', mimetype="application/json")
     r = _memo(f"/e/{key}/daystreams/{date}", 30, _jdump(lambda: events.day_streams(key, date)), "application/json")
-    r.headers["Cache-Control"] = "public, max-age=30, s-maxage=30"
+    r.headers["Cache-Control"] = "no-store"
     return r
 
 
@@ -669,6 +727,13 @@ def _tour_page(sl: str, region: str):
     name = scene.tour_name(sl)
     if not name or not scene.named_tour(name):
         return Response("Not found", status=404, mimetype="text/plain")
+    try:
+        ev = scene._tour_tracker(name, region)
+    except Exception:
+        ev = None
+    if ev and ev.get("url"):                        # tracked: its tracker page (locked below the top for visitors)
+        from flask import redirect
+        return redirect(ev["url"], code=302)
     return _memo(f"/t/{region}/{sl}", 15, lambda: tourpage.build_html(name, region), "text/html")
 
 
@@ -692,7 +757,16 @@ def api_tour():
     name = scene.tour_name(sl) if __import__("re").fullmatch(r"[a-z0-9-]{1,80}", sl or "") else None
     if not name:
         return Response("{}", status=404, mimetype="application/json")
-    return _memo(f"/api/tour:{region}:{sl}", 10, _jdump(lambda: scene.tour_data(name, region)), "application/json")
+    r = _memo(f"/api/tour:{region}:{sl}", 10, _jdump(lambda: scene.tour_data(name, region)), "application/json")
+    try:
+        d = json.loads(_MEMO[f"/api/tour:{region}:{sl}"][1])
+        trk = (d.get("tracker") or {}).get("url") or ""
+        tk = trk.strip("/").split("/")[-1] if trk.startswith("/e/") else ""
+        if tk and not (_ev_open(tk)):
+            r = Response(json.dumps(_access.lock_tour(d), default=str), mimetype="application/json")
+    except Exception as e:
+        print(f"Tour lock {sl}: {str(e)[:120]}")
+    return r
 
 
 class _Tee:
@@ -2419,7 +2493,7 @@ def _tools_out(body: str, title: str):
 
 
 @app.route("/admin/tools")
-@app.route("/admin/tools/<any(cards, reports, numbers, channel, events, orgs):pg>")
+@app.route("/admin/tools/<any(cards, reports, numbers, channel, events, orgs, access):pg>")
 def admin_tools(pg="home"):
     """Owner tools (tracker/tools.py): status, share cards, reports, final numbers, channel check, events. Admin only."""
     if not _owner():
@@ -2439,6 +2513,8 @@ def admin_tools(pg="home"):
         body = tools.channel_page(k, request.args.get("q", "")[:300], msg)
     elif pg == "orgs":
         body = tools.orgs_page(k, request.args, msg)
+    elif pg == "access":
+        body = tools.access_page(k, msg, request.args.get("mail", "")[:200])
     else:
         body = tools.events_page(k, msg)
     return _tools_out(body, "Tools")

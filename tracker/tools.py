@@ -9,6 +9,7 @@ account or ADMIN_KEY); nothing here is public.
   /admin/tools/numbers    final numbers from outside sources: event peak by day + totals, tournament peak / hours
   /admin/tools/channel    why a channel is / isn't in the rankings and charts; mark real, block, Indian, category
   /admin/tools/events     event switches (ended, hidden), the hub strap, rankings recompute
+  /admin/tools/access     who sees tracked event pages in full (tracker/access.py); granting emails them
 """
 import html
 import io
@@ -171,7 +172,8 @@ def _sub_nav(on: str, key: str) -> str:
     q = f"?key={E(key)}" if key else ""
     items = [("home", "Status", "/admin/tools"), ("cards", "Share cards", "/admin/tools/cards"), ("reports", "Reports", "/admin/tools/reports"),
              ("numbers", "Final numbers", "/admin/tools/numbers"), ("channel", "Channel check", "/admin/tools/channel"),
-             ("orgs", "Organisers", "/admin/tools/orgs"), ("events", "Events & strap", "/admin/tools/events")]
+             ("orgs", "Organisers", "/admin/tools/orgs"), ("events", "Events & strap", "/admin/tools/events"),
+             ("access", "Access", "/admin/tools/access")]
     return ('<div style="display:flex;gap:6px;flex-wrap:wrap;margin:-6px 0 18px">'
             + "".join(f'<a class="btn{" l" if t == on else ""}" href="{u}{q}">{n}</a>' for t, n, u in items) + '</div>')
 
@@ -869,9 +871,94 @@ def act_events(f) -> str:
     return "Nothing done."
 
 
+def access_page(key: str, msg: str = "", mail: str = "") -> str:
+    from tracker import access
+    hk = _hidden_key(key)
+    evs = ev_list()
+    names = {e["key"]: e["name"] for e in evs}
+    ready = access.mail_ready()
+    rows = ""
+    for r in sorted(access.entries(), key=lambda r: -(r.get("added") or 0)):
+        on = access.active(r)
+        what = "All tracked events" if "*" in (r.get("events") or []) else ", ".join(names.get(k, k) for k in r.get("events") or [])
+        until = datetime.fromtimestamp(r["until"]).strftime("%d %b %Y") if r.get("until") else "No end"
+        m = r.get("mail") or {}
+        ms = (f'<span style="color:{"#b6f23a" if m.get("ok") else "#ff4d5e"}">{E(m.get("msg") or "")}</span> <span class="mut">{_ago_s(m.get("at"))}</span>'
+              if m else '<span class="mut">No email sent</span>')
+        btn = lambda act, label, cls="": (f'<form method="post" action="/admin/tools/act" style="display:inline">{hk}<input type="hidden" name="action" value="{act}">'
+                                          f'<input type="hidden" name="email" value="{E(r["email"])}"><button class="btn{cls}">{label}</button></form>')
+        gm = f' <a class="btn" href="{E(access.compose_link(r))}" target="_blank" rel="noopener">Open in Gmail</a>'
+        rows += (f'<tr><td><b>{E(r["email"])}</b>{"" if on else " <span style=color:#ff4d5e>expired</span>"}<br><span class="mut">{E(r.get("note") or "")}</span></td>'
+                 f'<td>{E(what)}</td><td>{until}</td><td>{ms}</td>'
+                 f'<td style="white-space:nowrap">{btn("access_mail", "Email again") if ready else gm} {btn("access_del", "Remove")}</td></tr>')
+    pick = ('<label style="display:block;margin:4px 0"><input type="checkbox" name="ev" value="*"> <b>All tracked events</b> (now and future)</label>'
+            + "".join(f'<label style="display:inline-block;margin:4px 14px 4px 0"><input type="checkbox" name="ev" value="{E(e["key"])}"> {E(e["name"])}</label>' for e in evs))
+    hint = ('<p class="mut">Emails go out from <b>' + E(access.mail_from()) + '</b>.</p>' if ready else
+            '<div class="msg">Sending from ' + E(access.mail_from()) + ' is not set up yet. Until it is, each person gets an '
+            '<b>Open in Gmail</b> button with the email written for you. To send straight from here: turn on 2-Step Verification on '
+            'that Google account, create an app password at myaccount.google.com/apppasswords, and add it to the server\'s .env as '
+            '<code>GMAIL_APP_PASSWORD=...</code> (no restart needed). Never paste it in a chat.</div>')
+    just = next((r for r in access.entries() if r.get("email") == mail), None) if mail else None
+    jl = (f'<div class="msg">Access saved. <a class="btn l" href="{E(access.compose_link(just))}" target="_blank" rel="noopener">Open the email in Gmail</a></div>'
+          if just and not ready else "")
+    return (_sub_nav("access", key) + '<h1>Access</h1><p class="sub">Tracked event pages show everyone the top numbers only '
+            '(watching now or the last peak, the split, and the peak cards). The rest (every stream and watch party, charts, day by day, '
+            'tournament stats) needs access: you, or the people below, signed in with Google under that email. Visitors see buttons to '
+            'message you on X, Instagram or email.</p>' + _msg(msg) + jl + hint
+            + f'''<div class="card"><h2>Give access</h2><form method="post" action="/admin/tools/act">{hk}<input type="hidden" name="action" value="access_add">
+<div class="grid"><label class="mut">Their Google email<br><input name="email" type="email" required style="{_IN}width:100%" placeholder="name@company.com"></label>
+<label class="mut">For how long<br><select name="days" style="{_IN}width:100%"><option value="0">No end</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option></select></label>
+<label class="mut">Note (only you see it)<br><input name="note" style="{_IN}width:100%" placeholder="NODWIN, sponsor deal"></label></div>
+<div style="margin:12px 0">{pick}</div>
+<p style="margin:10px 0"><label><input type="checkbox" name="send" value="1" checked> Email them now</label></p>
+<button class="btn l">Give access</button></form></div>'''
+            + f'<div class="card"><h2>People with access ({len(access.entries())})</h2><table><tr><th>Email</th><th>Events</th><th>Until</th><th>Email sent</th><th></th></tr>{rows or "<tr><td colspan=5 class=mut>Nobody yet.</td></tr>"}</table></div>')
+
+
+def act_access(f) -> tuple:
+    from tracker import access, auth
+    a = f.get("action")
+    if a == "access_add":
+        try:
+            by = ((auth.user() or {}).get("email") or "") if auth.ENABLED else ""
+        except Exception:
+            by = ""
+        try:
+            days = int(f.get("days") or 0)
+        except ValueError:
+            days = 0
+        evs = [k for k in (f.getlist("ev") if hasattr(f, "getlist") else [f.get("ev")]) if k and (k == "*" or events.get(k))]
+        if not evs:
+            return "access", "Pick at least one event (or All tracked events)."
+        r = access.grant(f.get("email") or "", evs, days, f.get("note") or "", by)
+        if f.get("send") != "1":
+            return "access", f"Access given to {r['email']} (no email)."
+        if not access.mail_ready():
+            return f"access?mail={r['email']}", f"Access given to {r['email']}."
+        ok, m = access.send(r)
+        access.note_mail(r["email"], ok, m)
+        return "access", f"Access given to {r['email']}. {m}"
+    if a == "access_mail":
+        r = next((x for x in access.entries() if x.get("email") == access.clean_email(f.get("email"))), None)
+        if not r:
+            return "access", "Not on the list."
+        ok, m = access.send(r)
+        access.note_mail(r["email"], ok, m)
+        return "access", m
+    if a == "access_del":
+        e = access.clean_email(f.get("email"))
+        return "access", (f"{e} removed: their pages lock within a minute." if access.revoke(e) else "Not on the list.")
+    return "access", "Nothing done."
+
+
 def act(f) -> tuple:
     """(page to go back to, message)."""
     a = f.get("action")
+    if a in ("access_add", "access_mail", "access_del"):
+        try:
+            return act_access(f)
+        except ValueError as e:
+            return "access", str(e)
     if a in ("ev_numbers", "tour_numbers"):
         return "numbers", act_numbers(f)
     if a == "channel":

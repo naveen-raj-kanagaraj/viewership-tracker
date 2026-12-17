@@ -109,7 +109,10 @@ jj = json.loads(j.data); assert jj["platform_names"] == ["Kick", "Twitch"] and j
 print("cache header /e/valo/data:", j.headers["Cache-Control"])
 assert c.get("/e/valo/series").status_code == 200
 day = time.strftime("%Y-%m-%d", time.localtime(t + 5.5 * 3600 - time.localtime().tm_gmtoff))
-ds = json.loads(c.get(f"/e/valo/daystreams/{events.datetime.fromtimestamp(t, events.REPORT_TZ).strftime('%Y-%m-%d')}").data)
+os.environ["ADMIN_KEY"] = "a" * 20      # day streams are for the owner / people with access (tracker/access.py)
+dsu = f"/e/valo/daystreams/{events.datetime.fromtimestamp(t, events.REPORT_TZ).strftime('%Y-%m-%d')}"
+assert json.loads(c.get(dsu).data) == {"locked": True}
+ds = json.loads(c.get(dsu + "?auth=1&key=" + "a" * 20).data)
 print("daystreams:", [(x["channel"], x["platform"]) for x in ds["official"] + ds["watch"]])
 assert c.get("/e/nope/").status_code == 404 and c.get("/e/valo").status_code == 301
 assert c.get("/events").status_code == 200 and b"VCT Pacific" in c.get("/events").data

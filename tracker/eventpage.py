@@ -1102,6 +1102,27 @@ tr.fu td.num{animation:fu 1.2s}tr.fd td.num{animation:fd 1.2s}@keyframes fu{0%{c
 .dayr{cursor:pointer}.dayr:hover td{background:rgba(182,242,58,.05)}.dayr .car{display:inline-block;width:14px;color:var(--lime);transition:transform .2s}.dayr.open .car{transform:rotate(90deg)}.dayr.open td{background:rgba(182,242,58,.07)}
 .dayx>td{padding:0!important;background:var(--bg2)}.dxin{padding:10px 12px;display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:780px){.dxin{grid-template-columns:1fr}}
 .dxt table{width:100%}.dxt .lbl{margin-bottom:4px}.dxs{display:flex;align-items:center;gap:8px;color:var(--ink)}.dxs img{width:22px;height:22px;border-radius:50%}.dxs span{overflow:hidden;max-width:180px;overflow-wrap:anywhere;min-width:0}
+.lock{position:relative;margin-top:12px;overflow:hidden;padding:0!important;min-height:420px;display:grid;place-items:center}
+.lkbg{position:absolute;inset:0;padding:22px;filter:blur(7px);opacity:.45;pointer-events:none;user-select:none}
+.lkbg svg{width:100%;height:150px;display:block}.lkbg .r{display:grid;grid-template-columns:26px 1fr 90px;gap:12px;align-items:center;margin:12px 0}
+.lkbg .r i{height:26px;border-radius:50%;background:#2b2b3d}.lkbg .r b{height:10px;background:linear-gradient(90deg,#3a3a52,#262636);border-radius:4px}.lkbg .r s{height:10px;background:var(--lime);opacity:.5;border-radius:4px}
+.lock:after{content:"";position:absolute;inset:0;background:radial-gradient(520px 260px at 50% 50%,rgba(11,11,18,.55),rgba(11,11,18,.92));pointer-events:none}
+.lkc{position:relative;z-index:1;max-width:820px;padding:34px 22px;text-align:center}
+.lkic{width:52px;height:52px;margin:0 auto 14px;display:grid;place-items:center;border:1px solid rgba(182,242,58,.45);background:rgba(182,242,58,.08);color:var(--lime);border-radius:14px;box-shadow:0 0 30px rgba(182,242,58,.15)}
+.lklbl{font:600 13px "Barlow Condensed",sans-serif;letter-spacing:.14em;color:var(--red);text-transform:uppercase}
+.lkc h2{font:800 30px/1.15 "Barlow",sans-serif;margin:8px 0 10px;letter-spacing:-.01em}.lkc h2 em{font-style:normal;color:var(--lime)}
+.lkc p{color:#b9b8c9;margin:0 auto 22px;max-width:560px;font-size:15px}
+.lkt{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:-8px 0 24px}.lkt span{font:600 12px "Barlow",sans-serif;color:#cfcfe0;border:1px solid var(--line);background:var(--card2);padding:5px 10px;border-radius:999px}
+.lkb{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.lkb a{display:flex;align-items:center;gap:12px;text-align:left;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:#101019;color:var(--ink);text-decoration:none;transition:transform .15s,border-color .15s,box-shadow .15s}
+.lkb a:hover{text-decoration:none;transform:translateY(-2px);border-color:#3a3a52;box-shadow:0 10px 26px rgba(0,0,0,.45)}
+.lkb .ic{flex:none;width:42px;height:42px;border-radius:12px;display:grid;place-items:center}
+.lkb .lx .ic{background:#000;border:1px solid #333;color:#fff}.lkb .lig .ic{background:radial-gradient(circle at 30% 107%,#fdf497 0%,#fdf497 5%,#fd5949 45%,#d6249f 60%,#285AEB 90%);color:#fff}
+.lkb .lm .ic{background:var(--lime);color:#0b0b12}
+.lkb b{display:block;font:700 15px "Barlow",sans-serif}.lkb i{display:block;font-style:normal;color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lkb span{min-width:0}
+.lkin{margin-top:18px;color:var(--muted);font-size:13px}.lkin a{color:var(--lime)}
+@media(max-width:780px){.lkb{grid-template-columns:1fr}.lkc h2{font-size:24px}.lkc{padding:28px 16px}.lock{min-height:0}}
 </style>__EHCSS__</head><body>
 <div class="bar"><div class="in">
  <div class="title"><a class="brand" href="/india">__BRAND__</a><h1>__TITLE__ <span>live viewership</span></h1></div>
@@ -1131,7 +1152,7 @@ const DSTART=__DSTART__||(Date.now()/1000+5*3600),DDAY=new Date(DSTART*1000).toL
 const LIVE=__LIVE__||DEMO, EVERY=__REFRESH__*1000, URLX='__SITEURL__', BRAND='__BRAND__', TITLE='__TITLE__';
 const PAGECODE=__PAGECODE__;   // the code this page was made by: after a deploy an open page reloads itself (owner, 30 Nov: a phone
                                // kept the old page and its old share cards after the fix was live)
-let D=__DATA__, prev={}, prevTotal=null, view='total', range='full', wpAll=false, kind='all', reg='all', q='', skew=0, lastFetch=Date.now(), failing=false, mode=null, showAll=false, hover=null, hidden={};
+let AQ='', ME={}, D=__DATA__, prev={}, prevTotal=null, view='total', range='full', wpAll=false, kind='all', reg='all', q='', skew=0, lastFetch=Date.now(), failing=false, mode=null, showAll=false, hover=null, hidden={};
 const PAL=['#b6f23a','#4cc9f0','#ff8a3d','#ff5fa2','#a78bfa','#ffd23f','#2dd4bf','#ff6b6b'];
 const fmt=n=>{n=+n||0;return n>=1e7?(n/1e7).toFixed(2)+' Cr':n>=1e5?(n/1e5).toFixed(2)+' L':n>=1e3?(n/1e3).toFixed(1)+'K':Math.round(n)+''};
 const full=n=>Math.round(+n||0).toLocaleString('en-IN');
@@ -1141,6 +1162,26 @@ const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim
 const nowS=()=>Date.now()/1000-skew;
 function tween(el,to){const from=+el.dataset.v||0;el.dataset.v=to;if(from===to){el.textContent=full(to);return}
  const t0=performance.now();const st=t=>{const k=Math.min(1,(t-t0)/600);el.textContent=full(from+(to-from)*(1-Math.pow(1-k,3)));if(k<1)requestAnimationFrame(st)};requestAnimationFrame(st)}
+// The locked part of a tracked event page (tracker/access.py; owner, 17 Dec): everyone sees the top, the rest asks to message LGE
+const XSVG='<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>';
+const IGSVG='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="1.1" fill="currentColor" stroke="none"/></svg>';
+const MSVG='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>';
+const LKSVG='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.3" fill="currentColor"/></svg>';
+function LOCKH(){
+ const sub=encodeURIComponent('Access request: '+DNAME),body=encodeURIComponent('Hi LGE,\n\nI would like access to the full viewership data for '+DNAME+'.\n\nName:\nCompany:\nGoogle email for access:\n\n'+location.href);
+ const nx=encodeURIComponent(location.pathname),fake=[92,74,61,55,47,40,33].map(w=>`<div class="r"><i></i><b style="width:${w}%"></b><s style="width:${w*.8}%"></s></div>`).join('');
+ const who=window.LGE_AUTH&&LGE_AUTH.in?(ME.email?`Signed in as ${esc(ME.email)}. This account doesn't have access yet: message us and we'll add it.`:`This account doesn't have access yet: message us and we'll add it.`)
+  :`Already have access? <a href="/signin?next=${nx}">Sign in with Google</a>`;
+ return `<div class="card lock" id="lockCard"><div class="lkbg" aria-hidden="true"><svg viewBox="0 0 600 150" preserveAspectRatio="none"><path d="M0 130 C60 120 90 70 150 82 S240 40 300 52 S400 18 460 30 S560 10 600 22" fill="none" stroke="#b6f23a" stroke-width="4"/><path d="M0 140 C80 132 120 110 180 112 S300 90 360 96 S480 80 600 84" fill="none" stroke="#4cc9f0" stroke-width="3"/></svg>${fake}</div>
+  <div class="lkc"><div class="lkic">${LKSVG}</div><div class="lklbl">// Full tournament data</div>
+  <h2>Every stream, every watch party, <em>every minute</em></h2>
+  <p>The full ${esc(DNAME)} numbers are available on request: minute by minute charts, the watch party leaderboard, every live stream, day by day peaks and the complete tournament report.</p>
+  <div class="lkt"><span>Viewers over time</span><span>Watch party leaderboard</span><span>Every stream</span><span>Day by day</span><span>Platforms</span><span>Tournament report</span></div>
+  <div class="lkb"><a class="lx" href="https://x.com/letsgrowesports" target="_blank" rel="noopener"><span class="ic">${XSVG}</span><span><b>Message on X</b><i>@letsgrowesports</i></span></a>
+   <a class="lig" href="https://ig.me/m/letsgrowesports.igc" target="_blank" rel="noopener"><span class="ic">${IGSVG}</span><span><b>DM on Instagram</b><i>@letsgrowesports.igc</i></span></a>
+   <a class="lm" href="mailto:mail2lge@gmail.com?subject=${sub}&body=${body}"><span class="ic">${MSVG}</span><span><b>Email us</b><i>mail2lge@gmail.com</i></span></a></div>
+  <div class="lkin">${who}</div></div></div>`}
+function footHTML(){const f=document.getElementById('foot');if(f)f.innerHTML=`<div class="follow"><span>FOLLOW __BRAND__</span>__SOCIAL__</div><div class="disc">Unofficial viewership tracker by __BRAND__. ${DISC()}</div>`}
 function isOff(){return !D.official_live&&D.last_broadcast}
 const HIST=__HISTBASE__;
 const HNAME={LAUNCH:'BGMI Launch Party',BGIS:'BGIS',BMPS:'BMPS',BMSD:'BMSD',INKR:'INKR Invitational',BMIC:'BMIC'};
@@ -1189,13 +1230,14 @@ async function toggleDay(d){const row=document.getElementById('dx-'+d),hd=docume
  document.querySelectorAll('.dayx').forEach(x=>x.hidden=true);document.querySelectorAll('.dayr').forEach(x=>x.classList.remove('open'));
  OPEN_DAY=d;row.hidden=false;hd.classList.add('open');
  if(DAYC[d]&&!LIVE){row.querySelector('.dxin').innerHTML=dayHTML(DAYC[d]);return}   // saved snapshot: day data is built in
- try{const r=await fetch('daystreams/'+d+'?t='+Math.floor(Date.now()/30000),{cache:'no-store'});const j=await r.json();DAYC[d]=j;
+ try{const r=await fetch('daystreams/'+d+'?'+AQ+'t='+Math.floor(Date.now()/30000),{cache:'no-store'});const j=await r.json();DAYC[d]=j;
   const x=document.getElementById('dx-'+d);if(x)x.querySelector('.dxin').innerHTML=dayHTML(j)}catch(e){row.querySelector('.dxin').innerHTML='<span class="muted">Could not load this day. Try again.</span>'}}
 function fillDays(){const dEl=document.getElementById('days');if(!dEl)return;const sig=(D.days||[]).map(d=>d.date+d.peak).join();if(dEl.dataset.sig!==sig){dEl.dataset.sig=sig;
  dEl.innerHTML=(D.days||[]).slice().reverse().map(d=>`<tr class="dayr${OPEN_DAY===d.date?' open':''}" data-d="${esc(d.date)}"><td><span class="car">\u25B8</span>${esc(d.day)}</td><td class="num">${fmt(d.peak)}</td><td>${esc(d.at)}</td><td class="num">${fmt(d.avg)}</td></tr><tr class="dayx" id="dx-${esc(d.date)}"${OPEN_DAY===d.date?'':' hidden'}><td colspan="4"><div class="dxin">${DAYC[d.date]?dayHTML(DAYC[d.date]):'<span class="muted mono">LOADING...</span>'}</div></td></tr>`).join('');
  dEl.querySelectorAll('.dayr').forEach(r=>r.onclick=()=>toggleDay(r.dataset.d))}}
 function render(){
  const app=document.getElementById('app');
+ if(D.locked&&!D.ticks){if(mode!=='lk'){mode='lk';app.innerHTML=`<div class="card cd" id="cd" style="display:none;margin-top:12px"><div class="lbl">// ${TITLE} goes live in</div><div class="cdv mono" id="cdv"></div><div class="muted" id="cdw"></div></div>${LOCKH()}<div class="foot" id="foot"></div>`;footHTML()}return}
  if(ENDED&&!(D.ticks&&D.summary)){   // tournament over with nothing recorded: history + the day-by-day breakdown only
   // (owner, 1 Dec: a finished tracker keeps its whole page, stats card on top, like before it ended)
   if(mode!=='ended'){mode='ended';app.innerHTML=`${tsHTML()}
@@ -1231,7 +1273,7 @@ function render(){
     <div class="card kpi"><div class="lbl">Average concurrent</div><div class="v" id="ka"></div><div class="s" id="kas">this broadcast</div></div>
     <div class="card kpi"><div class="lbl">Official peak</div><div class="v" id="ko"></div><div class="s">official streams combined</div></div>
     <div class="card kpi"><div class="lbl">Watch parties peak</div><div class="v" id="kw"></div><div class="s">all watch parties combined</div></div></div></div>
-  ${tsHTML()}${ENDED?historyHTML():''}
+  ${D.locked?LOCKH():`${tsHTML()}${ENDED?historyHTML():''}
   <div class="card"><div class="tabs" id="tabs"><button data-v="total">Total viewers</button><button data-v="wp">Watch party battle</button><button data-v="split">Official vs watch parties</button></div>
    <div class="head"><div><div class="lbl" id="chh"></div><div class="cv" id="cv"></div></div>
     <div class="seg" id="rg" hidden></div>
@@ -1249,7 +1291,8 @@ function render(){
    <div class="card" id="wpAllCard" style="display:none"><div class="head"><div><h2>Watch party streamers, all days</h2><div class="muted" style="font-size:12px">Every watch party of the event, on its best day.</div></div></div>
     <div class="scroll"><table><thead><tr><th>#</th><th>Streamer</th><th class="num">Peak</th><th class="hide-m">Day</th><th class="num hide-m">Average</th></tr></thead><tbody id="wpallrows"></tbody></table></div><button class="more" id="wpallmore"></button></div>
    <div class="card"><div class="head"><div><h2>By day</h2><div class="muted" style="font-size:12px">Tap a day for every live stream and watch party.</div></div></div><div class="scroll"><table><thead><tr><th>Day (IST)</th><th class="num">Peak</th><th>At</th><th class="num">Average</th></tr></thead><tbody id="days"></tbody></table></div></div>
-  </div><div class="foot" id="foot"></div>`;
+  </div>`}<div class="foot" id="foot"></div>`;
+  if(D.locked){document.getElementById('shareHero').onclick=()=>openShare('total')}else{
   document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{view=b.dataset.v;hover=null;drawChart();mark()});
   document.querySelectorAll('#rg button').forEach(b=>b.onclick=()=>{if(b.disabled)return;range=b.dataset.r;hover=null;ys={};drawChart();mark()});
   document.querySelectorAll('#kf button').forEach(b=>b.onclick=()=>{kind=b.dataset.k;rows();mark()});
@@ -1262,13 +1305,13 @@ function render(){
   const mv=e=>{const r=cv.getBoundingClientRect(),p=e.touches?e.touches[0]:e;hover=p.clientX-r.left;if(range!=='live')drawChart()};
   cv.addEventListener('mousemove',mv);cv.addEventListener('touchstart',mv,{passive:true});cv.addEventListener('touchmove',mv,{passive:true});
   cv.addEventListener('mouseleave',()=>{hover=null;if(range!=='live')drawChart()});
- }
+ }}
  const dw=LB.day==='Yesterday'?"Yesterday's":LB.day==='Today'?"Today's":'Last';
  document.getElementById('bk').textContent=off?`// Stream ended. ${dw} peak (${LB.when})`:'// Watching now, all live streams';
- document.getElementById('lh').textContent=off?`Streams, ${dw.toLowerCase()} broadcast`:'Live streams';
+ (document.getElementById('lh')||{}).textContent=off?`Streams, ${dw.toLowerCase()} broadcast`:'Live streams';
  document.getElementById('kpl').textContent=off?`${dw} peak`:'Peak today';document.getElementById('kas').textContent=off?`${dw.toLowerCase()} broadcast`:'this broadcast so far';
- document.getElementById('cth').textContent=off?'Peak':'Concurrent';document.getElementById('sth').textContent=off?'At (IST)':'Share';
- document.getElementById('wpth').textContent=off?'Final':'Live';
+ (document.getElementById('cth')||{}).textContent=off?'Peak':'Concurrent';(document.getElementById('sth')||{}).textContent=off?'At (IST)':'Share';
+ (document.getElementById('wpth')||{}).textContent=off?'Final':'Live';
  tween(document.getElementById('big'),tot);
  const dl=document.getElementById('dl');
  if(off){dl.className='delta flat';dl.textContent='at '+LB.peak_when}
@@ -1281,11 +1324,11 @@ function render(){
  {const e=document.getElementById('ktp');if(e){e.textContent=fmt(D.peak);document.getElementById('ktpw').textContent=(D.peak_when||'')+' // all days so far'}}
  const bc=LB.peak!=null;document.getElementById('kp').textContent=fmt(bc?LB.peak:D.peak);document.getElementById('kpw').textContent=bc?LB.peak_when:D.peak_when;
  document.getElementById('ka').textContent=fmt(bc&&LB.avg!=null?LB.avg:D.avg);document.getElementById('ko').textContent=fmt(bc&&LB.peak_official!=null?LB.peak_official:D.peak_official);document.getElementById('kw').textContent=fmt(bc&&LB.peak_watch!=null?LB.peak_watch:D.peak_watch);
- fillDays();fillStats();if(ENDED&&window.drawHistCanvas){try{drawHistCanvas()}catch(e){}}
+ if(!D.locked){fillDays();fillStats();if(ENDED&&window.drawHistCanvas){try{drawHistCanvas()}catch(e){}}}
  document.getElementById('foot').innerHTML=`Concurrent viewers = people watching at the same moment, summed across every live ${esc(PLATS())} stream (official, watch parties, community).${NEEDOFF?' Recorded only while the official broadcast is live.':''} Counted from: ${esc(D.method)}.
   <div class="follow"><span>FOLLOW __BRAND__</span>__SOCIAL__</div>
   <div class="disc">Unofficial viewership tracker by __BRAND__. ${DISC()} Platforms counted: ${esc(PLATS())}; others are not included.</div>`;
- rows();wpRows();chips();drawChart();mark();
+ if(D.locked)return;rows();wpRows();chips();drawChart();mark();
 }
 // off air, the watch party share cards rank the whole event (owner, 30 Nov: "where the fuck is Sid?": s8ul_sid
 // streamed PIC's Day 1 only, and the cards ranked the last day)
@@ -1462,7 +1505,7 @@ function race(){const el=document.getElementById('race');if(!el)return;const RR=
   const f=row.querySelector('.rbf');f.style.width=Math.max(18,100*val(r)/max)+'%';f.style.background=`linear-gradient(90deg,${c}33,${c})`;f.style.boxShadow=`0 0 14px ${c}55`;
   const v=row.querySelector('.rv');if(+v.dataset.v!==val(r)){v.classList.remove('bump');void v.offsetWidth;v.classList.add('bump');tween(v,val(r))}seen.add(r.name)});
  [...el.children].forEach(x=>{if(x.dataset.n&&!seen.has(x.dataset.n))x.remove()})}
-function drawChart(){
+function drawChart(){if(D.locked||!document.getElementById('c'))return;
  const useRace=V2&&view==='wp',rb=document.getElementById('race'),cb=document.getElementById('chartBox'),rg=document.getElementById('rg');
  if(rb){rb.hidden=!useRace;cb.style.display=useRace?'none':'';if(rg)rg.style.visibility=useRace?'hidden':'visible'}
  if(useRace){race();const h=document.getElementById('chh'),c=document.getElementById('cv'),R=(D.roster||[]).filter(r=>r.status==='live');
@@ -1494,7 +1537,7 @@ function dayWin(){const LB=D.last_broadcast;if(isOff()&&LB)return[LB.start-60,LB
 function dayStreams(){const LB=D.last_broadcast||{};return(LB.streams||[])}
 function logoOf(ch){const n=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');const r=(D.roster||[]).find(r=>r.logo&&(n(ch).includes(n(r.name))||n(r.name).includes(n(ch))));return r?r.logo:''}
 function loadImg(u){return new Promise(r=>{if(!u)return r(null);const i=new Image();i.crossOrigin='anonymous';i.onload=()=>r(i);i.onerror=()=>r(null);i.src=/^https:/.test(u)&&!u.startsWith(location.origin)?'/imgp?u='+encodeURIComponent(u):u})}
-function wpByPeak(all){const live={};(D.live||[]).forEach(s=>live[s.vid]=s.viewers);
+function wpByPeak(all){if(D.locked)return [];const live={};(D.live||[]).forEach(s=>live[s.vid]=s.viewers);
  let R=dayStreams().filter(s=>s.kind==='watch party'&&(all||inReg(s))).map(s=>({vid:s.vid,channel:s.channel,logo:s.logo||logoOf(s.channel),peak:s.viewers,avg:s.avg||0,at:s.at,now:D.official_live?(live[s.vid]||0):null,
   who:s.who||s.vid,platform:s.platform||'youtube'}));
  if(D.split_in){const by={};R.forEach(r=>(by[r.who]=by[r.who]||[]).push(r));   // same streamer on YouTube + Kick: one entry, as on the leaderboard
@@ -1548,7 +1591,7 @@ function card(type,vid,avatar){if(type==='history')return histCard();
   L=[{label:'Total',color:'#b6f23a',pts:dayTotal(),w:5,fill:true}];y0=700;
   if(type==='split')L=[{label:'Official',color:'#ff8a3d',pts:dayTotal(2),w:5},{label:'Watch parties',color:'#4cc9f0',pts:dayTotal(3),w:5}];
   x.save();x.translate(60,y0);plot(x,W-120,290,L,{keep:1,live:false,multi:type==='split',nologo:true,key:'cardT'+type,padR:130,padT:40,fs:2,markPeak:type!=='split'});x.restore();
-  let ly=1015;T('// WATCH PARTY LEADERS (PEAK)',80,ly,M(26),'#ff4d5e');ly+=42;
+  let ly=1015;if(wp.length){T('// WATCH PARTY LEADERS (PEAK)',80,ly,M(26),'#ff4d5e');ly+=42}
   wp.slice(0,3).forEach((w,j)=>{T(`${j+1}. ${w.channel.toUpperCase().slice(0,26)}`,80,ly,B(34),j?'#eeeef5':'#b6f23a');T(full(w.peak),W-80,ly-2,N(38),j?'#eeeef5':'#b6f23a','right');ly+=46});
  }else if(type==='streams'){
   const off=isOff(),SA=(off?offStreams():D.live||[]).filter(inReg),S=SA.slice(0,NR),tot=off?LB.peak:nowTot,top=Math.max(1,...S.map(s=>s.viewers)),KC={official:'#ff8a3d','watch party':'#4cc9f0'};
@@ -1660,7 +1703,7 @@ function tsStudio(){   // the whole tournament (stats card's Share): numbers, of
 }
 async function trkStudio(type,vid){
  const LB=D.last_broadcast||{},off=isOff(),wpp=wpByPeak(),RG=RGN(),loc=TITLE&&/india|bgmi/i.test(TITLE+' '+(D.platform_names||[]).join(''))?'en-IN':'en-US';
- if(!SKSER||Date.now()-SKSER.t>120000)try{const x2=await fetch('series?t='+Math.floor(Date.now()/60000),{cache:'no-store'}).then(r=>r.json());SKSER={t:Date.now(),s:x2.series_all||[]}}catch(e){SKSER={t:Date.now(),s:[]}}
+ if(!SKSER||Date.now()-SKSER.t>120000)try{const x2=await fetch('series?'+AQ+'t='+Math.floor(Date.now()/60000),{cache:'no-store'}).then(r=>r.json());SKSER={t:Date.now(),s:x2.series_all||[]}}catch(e){SKSER={t:Date.now(),s:[]}}
  const ser=(SKSER.s.length?SKSER.s:(D.tail||[])).filter(p=>!LB.start||p[0]>=LB.start-600).map(p=>[p[0],p[1]]);
  const S=(off?offStreams():D.live||[]).filter(inReg),nowT=S.reduce((a,z)=>a+(z.viewers||0),0),sp=LB.split||{};
  const big=u=>String(u||'').replace(/=s\d+-/,'=s800-');
@@ -1695,7 +1738,7 @@ async function openShare(type,vid,Q){
  const big=u=>String(u||'').replace(/=s\d+-/,'=s800-');let av=null;avs={};
  if(type==='streams'){const S=(isOff()?offStreams():D.live||[]).filter(inReg).slice(0,FMT==='story'?15:10);
   const ims=await Promise.all(S.map(s=>loadImg(big(s.logo))));S.forEach((s,k)=>{if(ims[k])avs[s.vid]=ims[k]});
-  if(LIVE&&(!D.spark||Date.now()-(window._spT||0)>120000))try{const x2=await fetch('series?t='+Math.floor(Date.now()/60000),{cache:'no-store'}).then(r=>r.json());D.spark=x2.spark;window._spT=Date.now()}catch(e){}}
+  if(LIVE&&(!D.spark||Date.now()-(window._spT||0)>120000))try{const x2=await fetch('series?'+AQ+'t='+Math.floor(Date.now()/60000),{cache:'no-store'}).then(r=>r.json());D.spark=x2.spark;window._spT=Date.now()}catch(e){}}
  if(type==='battle'||type==='streamer'||type==='board'){
   const w=wpByPeak(),list=type==='board'?boardRows().slice(0,FMT==='story'?15:10).map(r=>({vid:r.vid,name:r.name,logo:r.logo})):w.slice(0,5).map(x=>({vid:x.vid,logo:x.logo||logoOf(x.channel)}));
   const me=type==='streamer'?(w.find(x=>hasVid(x,vid))||(D.wp||[]).find(x=>x.vid===vid)):w[0];
@@ -1788,7 +1831,7 @@ async function tick(){
  if(DEMO){lastFetch=Date.now();D=demoData();render();return}
  if(document.hidden){lastFetch=Date.now();return}
  lastFetch=Date.now();
- try{const r=await fetch('data?t='+Math.floor(Date.now()/2000),{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();
+ try{const r=await fetch('data?'+AQ+'t='+Math.floor(Date.now()/2000),{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();
   if(j.code&&PAGECODE&&j.code!==PAGECODE&&!(document.getElementById('modal')||{classList:{contains:()=>0}}).classList.contains('on')
      &&!((document.getElementById('skm')||{}).style||{}).display?.startsWith('b')){
    let k='';try{k=sessionStorage.getItem('lge_rl')||''}catch(e){}
@@ -1799,14 +1842,17 @@ async function tick(){
   const ws=D.wp_series||{};for(const [v,t] of Object.entries(j.wp_tail||{}))ws[v]=merge(ws[v],t);
   D={...j,series_recent:sr,series_all:sa,wp_series:ws,spark:D.spark};skew=Date.now()/1000-D.now;failing=false;render();
   const need=(D.wp||[]).some(w=>!ws[w.vid]);
-  if(need||Date.now()-lastSeries>300000){lastSeries=Date.now();fetch('series?t='+Math.floor(Date.now()/60000),{cache:'no-store'}).then(x=>x.json()).then(x=>{D.series_all=x.series_all;D.series_recent=x.series_recent;D.spark=x.spark;
+  if(need||Date.now()-lastSeries>300000){lastSeries=Date.now();fetch('series?'+AQ+'t='+Math.floor(Date.now()/60000),{cache:'no-store'}).then(x=>x.json()).then(x=>{D.series_all=x.series_all;D.series_recent=x.series_recent;D.spark=x.spark;
    const w2=x.wp_series||{};for(const [v,t] of Object.entries(D.wp_series||{}))w2[v]=merge(w2[v],t.filter(r=>!w2[v]||r[0]>w2[v][w2[v].length-1][0]));D.wp_series=w2}).catch(()=>{})}
  }catch(e){failing=true}
 }
 async function boot(){
+ // full numbers only for people with access (tracker/access.py); everyone else gets the top of the page (owner, 17 Dec)
+ try{if(!DEMO&&LIVE&&window.LGE_AUTH&&LGE_AUTH.in&&window.LGE_ME){const j=await Promise.race([LGE_ME,new Promise(r=>setTimeout(()=>r({}),3000))]);ME=j||{};
+  const a=ME.ev_access||[],k=location.pathname.split('/')[2]||'';if(a.includes('*')||a.includes(k))AQ='auth=1&'}}catch(e){}
  if(DEMO){D=demoData();demoBar()}
  else if(LIVE){document.getElementById('app').innerHTML='<div class="card" style="margin-top:12px;text-align:center;padding:40px" class="mono">LOADING LIVE NUMBERS...</div>';
-  try{const t=Math.floor(Date.now()/2000);const [a,b]=await Promise.all([fetch('data?t='+t,{cache:'no-store'}).then(r=>r.json()),fetch('series?t='+Math.floor(Date.now()/60000),{cache:'no-store'}).then(r=>r.json())]);
+  try{const t=Math.floor(Date.now()/2000);const [a,b]=await Promise.all([fetch('data?'+AQ+'t='+t,{cache:'no-store'}).then(r=>r.json()),fetch('series?'+AQ+'t='+Math.floor(Date.now()/60000),{cache:'no-store'}).then(r=>r.json())]);
    const ws=b.wp_series||{};for(const [v,tl] of Object.entries(a.wp_tail||{}))ws[v]=merge(ws[v],tl);
    D={...a,series_all:b.series_all,series_recent:merge(b.series_recent,a.tail),wp_series:ws,spark:b.spark};lastSeries=Date.now()}catch(e){}}
  skew=Date.now()/1000-(D.now||Date.now()/1000);
