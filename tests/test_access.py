@@ -96,3 +96,34 @@ for u in ("/data?t=1", "/series?t=1", "/daystreams/2026-12-16"):
     r = cl.get(u)
     assert r.status_code == 200 and "Snax" not in r.data.decode() and (r.get_json() or {}).get("locked"), u
 print("ROOT OK")
+
+# the owner's device and network (owner, 17 Dec: "it should never ask me to sign in ... my ip and device should always be permitted")
+IP = {"CF-Connecting-IP": "81.2.69.160"}
+dev = web.app.test_client()
+assert dev.get("/admin/tools/access", headers=IP).status_code == 404            # unknown browser: nothing
+dev.get(f"/admin/tools/access?key={K}", headers=IP)                              # the owner opens admin once (admin key)
+assert dev.get_cookie("lge_own") and dev.get_cookie("lge_o").value == "1"
+assert dev.get("/admin/tools/access", headers=IP).status_code == 200            # from then on: no key, no sign-in
+me = dev.get("/auth/me", headers=IP).get_json()
+assert me["owner"] and me["admin"] and me["ev_access"] == ["*"] and not me["signed_in"]
+assert "Snax" in dev.get("/e/gpa/data?auth=1&t=9", headers=IP).data.decode()
+assert "remembered as yours" in dev.get("/admin/tools/access", headers=IP).data.decode()
+# another device on the same network: full data and no sign-in, but not admin
+ph = web.app.test_client()
+me = ph.get("/auth/me", headers=IP).get_json()
+assert me["owner"] and not me["admin"] and me["ev_access"] == ["*"] and ph.get_cookie("lge_o")
+assert "Snax" in ph.get("/e/gpa/data?auth=1&t=10", headers=IP).data.decode()
+assert ph.get("/admin/tools/access", headers=IP).status_code == 404
+# a stranger elsewhere: locked
+st = web.app.test_client()
+assert not st.get("/auth/me", headers={"CF-Connecting-IP": "9.9.9.9"}).get_json()["owner"]
+assert st.get("/e/gpa/data?auth=1&t=11", headers={"CF-Connecting-IP": "9.9.9.9"}).get_json()["locked"]
+# forget all devices: the remembered browser is a stranger again (the network too once forgotten)
+dev.post("/admin/tools/act", data={"key": K, "action": "owner_forget"}, headers=IP)
+auth.forget_owner_devices()                     # (the post itself re-remembers a key holder; void that too)
+auth.forget_networks()
+assert dev.get("/admin/tools/access", headers=IP).status_code == 404
+assert dev.get("/e/gpa/data?auth=1&t=12", headers=IP).get_json()["locked"]
+pj = auth.page_js()
+assert "lge_o=1" in pj and "IN||OWN" in pj and "lgeMeChk" in pj and "sessionStorage" not in pj
+print("OWNER OK")

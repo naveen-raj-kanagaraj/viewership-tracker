@@ -124,7 +124,7 @@ wb = load_workbook(io.BytesIO(orgs.xlsx(orgs.report("nodwin", day, day))))
 assert wb["Every stream"].max_row == 4 and "By language" in wb.sheetnames
 h = cl.get(f"/admin/tools/orgs?o=nodwin&key={K}").data.decode()
 assert "NODWIN Gaming" in h and "All streams at once" in h and "80,000" in h and "BGMI Pro Series" in h
-assert cl.get(f"/admin/tools/org.xlsx?o=nodwin&key={K}").status_code == 200 and cl.get("/admin/tools/org.xlsx?o=nodwin").status_code == 404
+assert cl.get(f"/admin/tools/org.xlsx?o=nodwin&key={K}").status_code == 200 and web.app.test_client().get("/admin/tools/org.xlsx?o=nodwin").status_code == 404   # (cl is the owner's remembered browser by now)
 r = cl.post("/admin/tools/act", data={"key": K, "action": "org_ch", "o": "nodwin", "do": "remove", "sid": "kick:nodwinkick"})
 assert r.status_code == 302 and "o=nodwin" in r.headers["Location"] and "kick:nodwinkick" not in orgs.channels("nodwin")
 cl.post("/admin/tools/act", data={"key": K, "action": "org_ch", "o": "nodwin", "do": "add", "q": "https://kick.com/nodwinkick"})

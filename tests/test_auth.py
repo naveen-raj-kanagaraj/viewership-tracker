@@ -23,7 +23,7 @@ assert "public" in r.headers["Cache-Control"] and "Set-Cookie" not in r.headers
 r = c.get("/api/topch?platform=all&metric=peak_7d&auth=1")            # asking for more without signing in
 assert len(r.get_json()["rows"]) == 25 and "no-store" in r.headers["Cache-Control"]
 assert c.get("/api/compare?c=yt:UCaaaaaaaaaaaaaaaaaaaaaa").get_json()["locked"]["what"] == "compare"
-assert c.get("/auth/me").get_json() == {"enabled": True, "signed_in": False}
+assert c.get("/auth/me").get_json() == {"enabled": True, "signed_in": False, "admin": False, "owner": False}
 
 # sign in: redirect to Google with state, nonce and PKCE
 r = c.get("/auth/google?next=/global/rankings")
@@ -116,6 +116,7 @@ js = auth.page_js()
 assert "lgepop" in js and "/auth/google?next=" in js and "sessionStorage" not in js and "predict" in js
 assert "lgePopAt" in js and "864e5" in js and "30000" in js and "headless" in js   # not on landing, once a day, never bots
 c.post("/auth/delete")
+c.delete_cookie("lge_own")                     # (this browser became the owner's with the admin key above)
 assert c.get("/auth/me").get_json()["signed_in"] is False
 assert len(c.get("/api/topch?platform=all&metric=peak_7d&auth=1").get_json()["rows"]) == 25
 print("AUTH OK")
