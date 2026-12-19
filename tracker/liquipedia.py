@@ -175,6 +175,11 @@ def loop():
 _CACHE = {"ts": 0, "all": [], "active": []}
 
 
+def _today():
+    """Today in India (a function so tests can set the day)."""
+    return datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+
+
 def tours() -> list:
     """Every tournament Liquipedia lists (upcoming, ongoing, recent), from the database, refreshed each minute."""
     if time.time() - _CACHE["ts"] > 60:
@@ -189,7 +194,7 @@ def tours() -> list:
                 d = fix.get(t["name"]) or fix.get(t.get("page", ""))
                 if d and not t.get("start"):
                     t["start"], t["end"] = d[0], (d[1] if len(d) > 1 else d[0])
-            today = datetime.now(timezone.utc).date()
+            today = _today()
             act = []
             for t in allt:
                 try:
@@ -197,7 +202,10 @@ def tours() -> list:
                     e = datetime.fromisoformat(t["end"]).date() if t.get("end") else s
                 except ValueError:
                     continue
-                if t["status"] == "ongoing" or s and e and s - timedelta(days=1) <= today <= e + timedelta(days=1):
+                if s and e:                # the dates decide, not the status last read (19 Dec: Liquipedia answering 429
+                    # for days left FFWS, CEGC, PIC and others 'ongoing' weeks after they ended)
+                    t["status"] = "completed" if e < today else "upcoming" if s > today else "ongoing"
+                if s and e and s - timedelta(days=1) <= today <= e + timedelta(days=1) or not (s and e) and t["status"] == "ongoing":
                     act.append(t)
             _CACHE.update(ts=time.time(), all=allt, active=act)
     return _CACHE["all"]
