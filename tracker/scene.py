@@ -5954,8 +5954,14 @@ def search(q: str, region: str = "in", limit: int = 20) -> dict:
                     "last_live": r[7], "game": lv.get("game") or r[8], "title": lv.get("title") or r[9],
                     "by": "name" if q in r[2] else "title", "peak": r[11], "now": lv.get("viewers") or 0})
     games = [g for g in _SIDX["games"] if q in g.lower() and g not in (ALL, "Other") and shown(g)][:8]
+    try:
+        from tracker import vsearch                # video titles too (owner, 19 Dec)
+        vids = vsearch.search(q, region)
+    except Exception as e:
+        print(f"Search videos: {str(e)[:120]}")
+        vids = []
     return {"channels": out, "categories": [{"game": g, "slug": slug(g), "art": cat_art(g)} for g in games],
-            "tournaments": search_tours(q, region)}
+            "tournaments": search_tours(q, region), "videos": vids}
 
 
 _TPK = {}
