@@ -4425,6 +4425,11 @@ def tours_overview(region: str = "global") -> dict:
         e["done"] = bool(e.get("ended"))
         e.pop("summary", None)
     rows = trk + rows
+    cut3 = (datetime.now(events.REPORT_TZ).date() - timedelta(days=3)).isoformat()
+    rows = [x for x in rows if x.get("live") or not x.get("end") or x["end"] >= cut3]   # ended more than 3 days ago: gone
+    for x in rows:
+        if x.get("end") and x["end"] < today and not x.get("live"):
+            x["done"] = True                  # past its last day: under recently ended, whatever its status said
     for e in rows:
         tour_fix(e.get("name"), e, region)
     rows.sort(key=lambda x: (-(x["peak"] or 0), -(x["viewers"] or 0)))
@@ -4439,7 +4444,7 @@ def tours_overview(region: str = "global") -> dict:
             continue
         row = {"name": t["name"], "slug": slug(t["name"]), "game": t["game"], "art": tour_art(t["game"]), "start": t["start"],
                "end": t["end"], "liquipedia": t["url"]}
-        if t["id"] in act and (t["status"] == "ongoing" or (t.get("start") or "9") <= today <= (t.get("end") or today)):
+        if t["id"] in act and t["status"] == "ongoing" and not (t.get("end") and t["end"] < today):
             other.append(row)
         elif t["status"] == "upcoming" and t.get("start") and today < t["start"] <= soon:
             upcoming.append(row)

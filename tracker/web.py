@@ -868,6 +868,7 @@ def _health() -> dict:
                  "last_took_s": cyc.get("took"), "live": cyc.get("live"), "fetch_s": cyc.get("fetch_s"),
                  "store_s": cyc.get("store_s"), "overloaded": sc_.overloaded()},
         "write_lock": {"held_s": round(now - h["at"], 1), "by": h.get("where"), "thread": h.get("thread")} if h.get("at") else "free",
+        "wal_emergency": __import__("tracker.store", fromlist=["x"]).EMERG,
         "wal_mb": round(wal / 1e6), "db_mb": round(os.path.getsize(db) / 1e6) if os.path.exists(db) else 0,
         "disk_free_gb": round(du.free / 1e9, 1), "disk_used_pct": round(100 * du.used / du.total), "disk_guard": __import__("tracker.backup", fromlist=["x"])._GUARD,
         "memory_mb": mem, "load": os.getloadavg(), "open_files": _open_files(),

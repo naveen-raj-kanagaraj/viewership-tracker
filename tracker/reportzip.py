@@ -28,7 +28,8 @@ _BUSY = [False]
 
 
 def _ro():
-    c = sqlite3.connect(f"file:{store.DB_PATH}?mode=ro", uri=True, timeout=30, check_same_thread=False)
+    c = sqlite3.connect(f"file:{store.DB_PATH}?mode=ro", uri=True, timeout=30, check_same_thread=False, factory=store._RConn)
+    store._ALL_READERS.add(c)                 # the disk emergency can stop this long read (store.hard_reset)
     c.execute("PRAGMA busy_timeout=30000")
     return c
 

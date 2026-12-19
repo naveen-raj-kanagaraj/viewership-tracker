@@ -27,6 +27,17 @@ _tl = threading.local()
 HOLDER = {}          # who holds the write lock right now (health page)
 INTERRUPT_PAGES = int(os.getenv("WAL_INTERRUPT_PAGES", "375000"))
 CALM_SEC = 1800      # after interrupting the readers didn't free the log: wait this long before interrupting again
+# Disk emergency (19 Dec: 3.4 GB free, the log at 12.5 GB and growing 25 MB a minute through a restart: reads overlap
+# all the time, so the reset never finds a moment without one). When the disk has less than EMERG_FREE_GB free or the
+# log is over EMERG_WAL_GB: every EMERG_EVERY seconds new reads wait (the gate, at most GATE_MAX s), every read
+# connection is stopped, the long jobs' too, and the log is reset with the writes held.
+EMERG_FREE_GB = float(os.getenv("WAL_EMERG_FREE_GB", "6"))
+EMERG_WAL_GB = float(os.getenv("WAL_EMERG_GB", "6"))
+EMERG_EVERY = 120
+GATE_MAX = 30
+_GATE = threading.Event()
+_GATE.set()
+EMERG = {"at": 0, "result": "", "tries": 0, "freed_mb": 0}
 
 
 def write_slices(sql: str, rows, n: int = 1000):
@@ -106,6 +117,8 @@ class reading:
     background writers (SQLite WAL) instead of queueing behind one lock. A write inside it raises at once."""
 
     def __enter__(self):
+        if not _GATE.is_set() and not getattr(_tl, "depth", 0) and not getattr(_tl, "held", 0):
+            _GATE.wait(GATE_MAX)                # the checkpointer is resetting the log (disk emergency): a moment
         _tl.depth = getattr(_tl, "depth", 0) + 1
         if _tl.depth == 1:                      # a fresh read connection now and then: a cursor left half-read in a
             c = getattr(_tl, "rc", None)        # long-lived thread keeps its snapshot open, and the database log can't
@@ -136,6 +149,7 @@ class _RConn(sqlite3.Connection):
 # life of the process (28 Nov, FFWS final: "Too many open files" an hour after each start, the site stopped answering
 # and the watchdog restarted it at 7:13 PM IST, 11 minutes not counted).
 _READERS = weakref.WeakSet()
+_ALL_READERS = weakref.WeakSet()   # every read connection, the protected long jobs' too (the disk emergency stops them)
 
 
 class protected:
@@ -168,6 +182,7 @@ def _reader() -> sqlite3.Connection:
         c.execute("PRAGMA busy_timeout=5000")
         c.execute("PRAGMA query_only=1")
         _tl.rc, _tl.rc_path, _tl.rc_at, _tl.rc_gen = c, DB_PATH, time.time(), _RGEN[0]
+        _ALL_READERS.add(c)
         if not getattr(_tl, "protected", False):   # long background jobs (rankings) are never interrupted
             _READERS.add(c)
     return c
@@ -204,6 +219,66 @@ def main() -> sqlite3.Connection:
 _CKPT = {"on": False}
 
 
+def _tight(log_pages: int = 0) -> tuple:
+    """(disk is tight, why)."""
+    import shutil
+    try:
+        free = shutil.disk_usage(os.path.dirname(os.path.abspath(DB_PATH))).free / 1e9
+    except Exception:
+        free = 99.0
+    try:
+        wal = os.path.getsize(DB_PATH + "-wal") / 1e9
+    except Exception:
+        wal = 0.0
+    if free < EMERG_FREE_GB:
+        return True, f"{free:.1f} GB free"
+    if wal > EMERG_WAL_GB:
+        return True, f"log {wal:.1f} GB"
+    return False, ""
+
+
+def hard_reset(c) -> bool:
+    """Disk emergency: hold new reads, stop every read (the long jobs' too), reset the log with the writes held."""
+    import time as _t
+    global _conn
+    before = os.path.getsize(DB_PATH + "-wal") if os.path.exists(DB_PATH + "-wal") else 0
+    _GATE.clear()
+    ok = False
+    try:
+        _t.sleep(2)                                 # short reads already running finish
+        with _lock:
+            _RGEN[0] += 1
+            for rc in list(_ALL_READERS):
+                try:
+                    rc.interrupt()
+                    rc.close()
+                except Exception:
+                    pass
+            _READERS.clear()
+            _ALL_READERS.clear()
+            if _conn is not None:
+                try:
+                    if _conn.in_transaction:
+                        _conn.commit()
+                    _conn.close()
+                except Exception:
+                    pass
+                _conn = None
+            c.execute("PRAGMA busy_timeout=20000")
+            tr = c.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+            c.execute("PRAGMA busy_timeout=200")
+            ok = bool(tr) and not tr[0]
+    except Exception as e:
+        print(f"WAL emergency: {str(e)[:120]}")
+    finally:
+        _GATE.set()
+    after = os.path.getsize(DB_PATH + "-wal") if os.path.exists(DB_PATH + "-wal") else 0
+    EMERG.update(at=int(_t.time()), tries=EMERG["tries"] + 1, result="reset done" if ok else "busy",
+                 freed_mb=round(max(0, before - after) / 1e6) if ok else EMERG["freed_mb"])
+    print(f"WAL emergency: {'reset done, ' + str(round((before - after) / 1e6)) + ' MB freed' if ok else 'busy'}")
+    return ok
+
+
 def checkpointer(every: int = 30):
     """Copy the WAL into the database every `every` seconds on a separate connection, outside the write lock, and
     reset the WAL file whenever no page is mid-read (TRUNCATE, short wait), so it stays small and reads stay fast."""
@@ -215,10 +290,18 @@ def checkpointer(every: int = 30):
         import time as _t
         c = sqlite3.connect(DB_PATH, check_same_thread=False, isolation_level=None)
         c.execute("PRAGMA busy_timeout=200")
-        n, fails, calm = 0, 0, 0
+        n, fails, calm, last_emerg = 0, 0, 0, 0
         while True:
             t0 = _t.time()
             try:
+                tight, why = _tight()
+                if tight and t0 - last_emerg >= EMERG_EVERY:
+                    last_emerg = t0
+                    print(f"WAL emergency ({why}): resetting the log")
+                    if hard_reset(c):
+                        fails = 0
+                    _t.sleep(every)
+                    continue
                 busy, log, done = c.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
                 n += 1
                 tr = None
