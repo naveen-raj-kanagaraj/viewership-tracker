@@ -48,6 +48,7 @@ liquipedia._CACHE["ts"] = 0
 autoev._page = lambda t: page
 autoev._india_peaks = lambda: {"PGL Major Singapore 2026": 9000}
 autoev.date = type("D", (date,), {"today": staticmethod(lambda: today)})
+liquipedia._today = lambda: today               # statuses follow the dates (19 Dec): the same day for both
 r = autoev.sync(force=True)
 assert set(r["new"]) == {"PGL Major Singapore 2026", "FFWS Global Finals 2026"}, r
 k = autoev.key_of(tours[0])
