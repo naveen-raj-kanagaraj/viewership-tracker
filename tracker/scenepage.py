@@ -177,6 +177,15 @@ input{background:var(--card2);border:1px solid var(--line);color:var(--ink);font
 .sres{position:absolute;z-index:40;left:16px;right:16px;top:100%;margin-top:-6px;background:var(--bg2);border:1px solid var(--line);max-height:70vh;overflow:auto;box-shadow:0 20px 40px rgba(0,0,0,.5)}
 .sres:empty{display:none}.sres .h{padding:8px 14px 4px;font:12px "Barlow Condensed",sans-serif;color:var(--muted);letter-spacing:.06em}
 .sres .gc{margin:4px 14px;background:var(--card)}
+.sres .vrow{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 14px;color:var(--ink);text-decoration:none;border-top:1px solid var(--line)}
+.sres .vrow:hover{background:var(--card);text-decoration:none}
+.sres .vrow .th{position:relative;width:96px;height:54px;border-radius:6px;overflow:hidden;background:#1a1a26;display:grid;place-items:center}
+.sres .vrow .th img{width:100%;height:100%;object-fit:cover;display:block}.sres .vrow .th .av{width:34px;height:34px}
+.sres .vrow .th i{position:absolute;left:4px;bottom:4px;font:700 10px "Barlow Condensed",sans-serif;letter-spacing:.06em;font-style:normal;background:#ff2d4a;color:#fff;padding:1px 5px;border-radius:3px}
+.sres .vrow .vv{text-align:right;font:15px "Barlow Condensed",sans-serif;white-space:nowrap}.sres .vrow .vv small{display:block;font-size:11px;color:var(--muted)}
+.sres .vrow .ds{font-size:12.5px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sres .vrow .vt{font-weight:600;font-size:14px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media(max-width:640px){.sres .vrow{grid-template-columns:80px minmax(0,1fr);}.sres .vrow .th{width:80px;height:45px}.sres .vrow .vv{display:none}}
 .secnav a.mapl{color:var(--lime)}.secnav a.g6{color:#ff4f93;font-weight:600}.secnav a.g6.on{border-bottom-color:#ff2d78}
 .hist{margin-top:12px;display:grid;gap:5px}
 .hr{display:grid;grid-template-columns:150px minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:13px}
@@ -352,9 +361,13 @@ if(GL&&!CAT&&!SEC){if(window.innerWidth<640){const g=document.getElementById('gc
   try{const j=await (await fetch('/api/search?region='+REGION+'&q='+encodeURIComponent(v))).json();if(sq!==v)return;
    const C=j.channels||[],G=j.categories||[],TT=j.tournaments||[];
    const tmeta=t=>[t.status==='predict'?'<b style="color:var(--lime,#b6f23a)">PLAY NOW · FREE</b>':t.status==='locked'?'PICKS LOCKED · SEE RESULTS':t.status==='tracked'?'<b style="color:var(--lime,#b6f23a)">TRACKED</b>':t.status==='upcoming'?'UPCOMING':t.status==='ended'?'ENDED':'ON NOW',esc(t.game||''),t.start?new Date(t.start+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'})+(t.end&&t.end!==t.start?' to '+new Date(t.end+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'}):''):''].filter(Boolean).join(' · ');
+   const V=j.videos||[];
+   // videos whose title matches (owner, 19 Dec): before the streamers unless a streamer's name matched
+   const VH=V.length?`<div class="h">VIDEOS</div>`+V.map(x=>`<a class="vrow" href="${RP}/v/${encodeURIComponent(x.vid)}"><span class="th">${x.thumb?`<img src="${esc(x.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:av({sid:x.sid,name:x.channel,logo:x.logo})}${x.now?'<i>LIVE</i>':''}</span><span style="min-width:0"><div class="vt">${esc(x.title)}</div><div class="ds">${esc(x.channel)}${({youtube:' · YouTube',kick:' · Kick',twitch:' · Twitch',tiktok:' · TikTok'})[x.platform]||''}${x.ts?' · '+ago(x.ts):''}</div></span><span class="vv">${x.now?full(x.now)+'<small>watching</small>':x.views?fmt(x.views)+'<small>views</small>':x.peak?fmt(x.peak)+'<small>live peak</small>':''}</span></a>`).join(''):'';
+   const CHH=C.length?`<div class="h">STREAMERS & STREAMS</div>`+C.map(x=>`<a class="row" href="${RP}/ch/${encodeURIComponent(x.sid)}"><span></span>${av(x)}<span style="min-width:0"><div class="nm">${esc(x.name)}<span class="pf">${({youtube:'YouTube',kick:'Kick',twitch:'Twitch',tiktok:'TikTok'})[x.platform]||''}</span></div><div class="ds">${x.now?`<span class="lv">LIVE</span>${full(x.now)} watching`:x.last_live?'Last live '+ago(x.last_live):''}${x.game?' · '+esc(x.game):''}</div>${x.title?`<div class="ds" style="color:${x.by==='title'?'var(--ink)':''}">${esc(x.title)}</div>`:''}</span><span class="vv">${fmt(Math.max(x.peak,x.now))}<small>best peak</small></span></a>`).join(''):'';
    sr.innerHTML=(TT.length?`<div class="h">TOURNAMENTS</div>`+TT.map(t=>`<a class="gc" href="${esc(t.url)}">${art(t.game,t.art)}<span class="n">${esc(t.name)}<small style="display:block;font-weight:500;font-size:12px;color:var(--muted,#8d8ca3);margin-top:2px">${tmeta(t)}</small></span></a>`).join(''):'')+(G.length?`<div class="h">GAMES & CATEGORIES</div>`+G.map(g=>`<a class="gc" href="${CU(esc(g.slug))}">${art(g.game,g.art)}<span class="n">${esc(g.game)}</span></a>`).join(''):'')+
-    (C.length?`<div class="h">STREAMERS & STREAMS</div>`+C.map(x=>`<a class="row" href="${RP}/ch/${encodeURIComponent(x.sid)}"><span></span>${av(x)}<span style="min-width:0"><div class="nm">${esc(x.name)}<span class="pf">${({youtube:'YouTube',kick:'Kick',twitch:'Twitch',tiktok:'TikTok'})[x.platform]||''}</span></div><div class="ds">${x.now?`<span class="lv">LIVE</span>${full(x.now)} watching`:x.last_live?'Last live '+ago(x.last_live):''}${x.game?' · '+esc(x.game):''}</div>${x.title?`<div class="ds" style="color:${x.by==='title'?'var(--ink)':''}">${esc(x.title)}</div>`:''}</span><span class="vv">${fmt(Math.max(x.peak,x.now))}<small>best peak</small></span></a>`).join(''):'')||
-    `<div class="empty" id="snone">No streamer or stream title matching "${esc(v)}" has been seen live ${WHERE} yet.</div>`;
+    (C.some(x=>x.by==='name')?CHH+VH:VH+CHH)||
+    `<div class="empty" id="snone">No streamer, stream or video matching "${esc(v)}" has been seen ${WHERE} yet.</div>`;
    const shown=new Set(C.map(x=>x.sid));
    // YouTube's own channel search: channels this site hasn't seen live (opening one starts tracking it daily)
    if(v.length>=3){sr.insertAdjacentHTML('beforeend','<div class="h" id="ytw">SEARCHING YOUTUBE, TWITCH AND KICK...</div>');
