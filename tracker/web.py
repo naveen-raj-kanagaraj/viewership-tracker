@@ -872,6 +872,7 @@ def _health() -> dict:
         "disk_free_gb": round(du.free / 1e9, 1), "disk_used_pct": round(100 * du.used / du.total), "disk_guard": __import__("tracker.backup", fromlist=["x"])._GUARD,
         "memory_mb": mem, "load": os.getloadavg(), "open_files": _open_files(),
         "youtube_2s": sc_._YTF.get("last"),
+        "video_index": __import__("tracker.vsearch", fromlist=["x"]).health(),
         "search_index": {"channels": len(__import__("tracker.scene", fromlist=["x"])._SIDX.get("rows") or []),
                          "built_min_ago": round((now - (__import__("tracker.scene", fromlist=["x"])._SIDX.get("ts") or 0)) / 60),
                          "failed": __import__("tracker.scene", fromlist=["x"])._SIDX.get("failed", 0),
@@ -2818,6 +2819,7 @@ threading.Thread(target=_hit_writer, daemon=True).start()
 __import__("tracker.platprobe", fromlist=["x"]).start()      # can the server read TikTok / Facebook / Loco / Rooter?
 __import__("tracker.tiktok", fromlist=["x"]).start()         # TikTok Live accounts for the whole site (own thread)
 threading.Thread(target=__import__("tracker.scene", fromlist=["scene"]).search_index_loop, daemon=True).start()   # search in memory
+threading.Thread(target=__import__("tracker.vsearch", fromlist=["vsearch"]).loop, daemon=True, name="video-index").start()  # video titles
 threading.Thread(target=__import__("tracker.scene", fromlist=["scene"]).game_hw_loop, daemon=True, name="game-hw").start()   # games' day totals
 threading.Thread(target=__import__("tracker.scene", fromlist=["scene"]).mem_loop, daemon=True, name="mem").start()   # memory guard
 
