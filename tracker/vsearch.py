@@ -1,35 +1,40 @@
 """Videos in the search bar (owner, 19 Dec: "in search bar, i want the results to show the videos as well, if i search
-a particular video title, it should display").
+a particular video title, it should display" and then "i want all the videos ... keep adding video every 10 minutes ...
+based on number of views").
 
-An in-memory index of video titles (yt_videos: YouTube videos and live streams, Twitch / Kick VODs), most watched
-first, so a search's first hits are the biggest videos. Built in the background in short reads by rowid (like the
-channel index, scene._search_build), rebuilt every REBUILD seconds; videos added since are read every NEW_EVERY seconds
-into a small side list. Live streams that aren't in yt_videos yet come from the scan's live list (one stream per
-channel: its title is the stream's).
+An in-memory index of every video title in yt_videos (YouTube videos and live streams, Twitch / Kick VODs), in tiers
+by how watched it is (score = views + 20 x live peak; tier = a tenth of a power of ten), biggest tier first, so a
+search's first hits are the biggest videos. Each tier is a few segments of up to SEG rows: lower-case titles in one
+string (emoji dropped, so 1 to 2 bytes a character), ids in another, plus arrays of offsets and scores and a bytearray
+of India flags: about 100 to 150 bytes a video.
 
-Memory: lower-case titles in one string (emoji dropped, so it stays 1 to 2 bytes a character), one list of ids, one
-array of scores and one bytearray of India flags: about 150 bytes a video, VIDX_MAX videos at most.
-A query looks for its longest word in the string and keeps rows that hold every word, in index order (most watched
-first); the shown fields come from the database for the few hits.
+Built in the background in short reads by rowid (like the channel index, scene._search_build), twice:
+  1. count: how many videos, and how many bytes they would take, in each tier;
+  2. keep: every tier from the top while the total fits VIDX_MB (and the server keeps MEM_FLOOR MB free); if the
+     database ever outgrows that, the smallest videos wait and /api/health "video_index" says from what score.
+Rebuilt every REBUILD seconds (views change). Every NEW_EVERY seconds the videos added since are read (all of them,
+in reads of 5,000) into their tier, so a new video is searchable within ten minutes.
+Live streams that aren't in yt_videos yet come from the scan's live list (a channel with one stream: its title).
 """
 import array
 import bisect
-import heapq
+import math
 import os
 import re
 import threading
 import time
 
-VIDX_MAX = int(os.getenv("VIDX_MAX", "600000"))
-MIN_VIEWS, MIN_PEAK = 100, 10           # smaller than this: not worth a place in the index
+VIDX_MB = int(os.getenv("VIDX_MB", "3500"))            # the index's memory at most
+MEM_FLOOR = int(os.getenv("VIDX_MEM_FLOOR", "3000"))   # MB the server keeps free; below it, no more videos are added
 CHUNK = 20000
-REBUILD = 6 * 3600
-NEW_EVERY = 300
-NEW_MAX = 60000
+SEG = 50000
+REBUILD = 12 * 3600
+NEW_EVERY = 600
+NB = 100                                               # tiers: int(10 x log10(score + 1)), 0..99
 _ASTRAL = re.compile(r"[\U00010000-\U0010FFFF]")
-_V = {"ts": 0, "text": "", "starts": array.array("I"), "vids": [], "score": array.array("I"), "india": bytearray(),
-      "new": [], "maxrow": 0, "busy": False, "build_s": 0, "failed": 0, "read": 0}
 _LOCK = threading.Lock()
+_V = {"ts": 0, "tiers": {}, "pend": {}, "n": 0, "bytes": 0, "maxrow": 0, "busy": False, "build_s": 0, "failed": 0,
+      "read": 0, "total": 0, "floor": 0, "stopped": "", "phase": "", "added_new": 0}
 
 
 def _low(t: str) -> str:
@@ -40,85 +45,173 @@ def _score(views, peak) -> int:
     return min(int((views or 0) + (peak or 0) * 20), 4_000_000_000)
 
 
-def _chunks(after: int, limit: int = CHUNK):
+def _tier(score: int) -> int:
+    return min(NB - 1, int(10 * math.log10(score + 1)))
+
+
+def _est(title: str, vid: str) -> int:
+    """Bytes a video takes in the index (title 1 or 2 bytes a character, id, offsets, score, flag)."""
+    w = 2 if any(ord(ch) > 255 for ch in title) else 1
+    return (len(title) + 1) * w + len(vid) + 1 + 13
+
+
+def _mem_free() -> int:
+    try:
+        with open("/proc/meminfo") as f:
+            return next((int(x.split()[1]) // 1024 for x in f if x.startswith("MemAvailable:")), 99999)
+    except Exception:
+        return 99999
+
+
+def _read(after: int, limit: int = CHUNK, india: bool = True):
     from tracker import store, scene
+    ch = "COALESCE(ch.india,0)" if india else "0"
+    join = "LEFT JOIN sc_vstreams s ON s.vid=v.vid" + (" LEFT JOIN sc_channels ch ON ch.sid=v.sid" if india else "")
     with store.reading():
-        return scene._db().execute(
-            """SELECT v.rowid, v.vid, v.title, COALESCE(v.views,0), COALESCE(s.peak,0), COALESCE(ch.india,0)
-               FROM yt_videos v LEFT JOIN sc_vstreams s ON s.vid=v.vid LEFT JOIN sc_channels ch ON ch.sid=v.sid
-               WHERE v.rowid>? ORDER BY v.rowid LIMIT ?""", (after, limit)).fetchall()
+        return scene._db().execute(f"SELECT v.rowid, v.vid, v.title, COALESCE(v.views,0), COALESCE(s.peak,0), {ch} "
+                                   f"FROM yt_videos v {join} WHERE v.rowid>? ORDER BY v.rowid LIMIT ?", (after, limit)).fetchall()
+
+
+def _scan(fn, india=True) -> int:
+    """Every row of yt_videos through fn(rows), in short reads. The last rowid read (-1: gave up)."""
+    last, tries = 0, 0
+    while True:
+        try:
+            rows = _read(last, CHUNK, india)
+        except Exception as e:
+            tries += 1
+            if tries > 5:
+                print(f"Video index: after rowid {last}: {str(e)[:120]}")
+                _V["failed"] += 1
+                return -1
+            time.sleep(2)
+            continue
+        if not rows:
+            return last
+        if fn(rows) is False:
+            return rows[-1][0]
+        last = rows[-1][0]
+        time.sleep(0.05)                          # leave room for the scan and the pages
+
+
+def _segment(items: list) -> dict:
+    """items: (score, vid, low title, india) -> one searchable block, biggest first."""
+    items.sort(reverse=True)
+    starts, vst, parts, ids, pos, vp = array.array("I"), array.array("I"), [], [], 0, 0
+    for sc, vid, low, _ in items:
+        starts.append(pos)
+        parts.append(low)
+        pos += len(low) + 1
+        vst.append(vp)
+        ids.append(vid)
+        vp += len(vid) + 1
+    return {"text": "\n".join(parts) + "\n", "starts": starts, "vids": "\n".join(ids) + "\n", "vst": vst,
+            "score": array.array("I", (it[0] for it in items)), "india": bytearray(it[3] for it in items), "n": len(items)}
 
 
 def build():
-    """Read every video in short reads, keep the VIDX_MAX most watched, publish them sorted."""
     if _V["busy"]:
         return
     _V["busy"] = True
-    t0, last, tries, heap, n = time.time(), 0, 0, [], 0
+    t0 = time.time()
     try:
-        while True:
-            try:
-                rows = _chunks(last)
-            except Exception as e:
-                tries += 1
-                if tries > 5:
-                    print(f"Video index: after rowid {last}: {str(e)[:120]}")
-                    _V["failed"] += 1
-                    return
-                time.sleep(2)
-                continue
-            if not rows:
+        # 1. count: videos and bytes in each tier
+        cnt, byt = [0] * NB, [0] * NB
+        _V["phase"] = "counting"
+
+        def count(rows):
+            for _, vid, title, views, peak, _i in rows:
+                if title:
+                    t = _tier(_score(views, peak))
+                    cnt[t] += 1
+                    byt[t] += _est(title, vid)
+            _V["read"] = sum(cnt)
+        if _scan(count, india=False) < 0:
+            return
+        # what fits: VIDX_MB, and the memory the server has now (the old index stays until the new one is ready)
+        budget = min(VIDX_MB, max(0, _mem_free() - MEM_FLOOR)) * 1_000_000
+        floor, used = 0, 0
+        for t in range(NB - 1, -1, -1):
+            if used + byt[t] > budget:
+                floor = t + 1
                 break
-            for rid, vid, title, views, peak, india in rows:
-                if not title or (views < MIN_VIEWS and peak < MIN_PEAK):
+            used += byt[t]
+        min_score = 0 if floor == 0 else int(10 ** (floor / 10)) - 1
+        # 2. keep
+        _V["phase"] = "reading"
+        tiers, pend, kept, stop = {}, {}, [0], [""]
+
+        def keep(rows):
+            for _, vid, title, views, peak, india in rows:
+                if not title:
                     continue
-                it = (_score(views, peak), vid, _low(title), 1 if india else 0)
-                if len(heap) < VIDX_MAX:
-                    heapq.heappush(heap, it)
-                elif it[0] > heap[0][0]:
-                    heapq.heapreplace(heap, it)
-            last = rows[-1][0]
-            n += len(rows)
-            _V["read"] = n
-            time.sleep(0.05)                      # leave room for the scan and the pages
-        heap.sort(reverse=True)
-        starts, parts, pos = array.array("I"), [], 0
-        for it in heap:
-            starts.append(pos)
-            parts.append(it[2])
-            pos += len(it[2]) + 1
-        text = "\n".join(parts) + "\n"
-        vids = [it[1] for it in heap]
-        score = array.array("I", (it[0] for it in heap))
-        india = bytearray(it[3] for it in heap)
-        del heap, parts
+                sc = _score(views, peak)
+                t = _tier(sc)
+                if t < floor:
+                    continue
+                p = pend.setdefault(t, [])
+                p.append((sc, vid, _low(title), 1 if india else 0))
+                if len(p) >= SEG:
+                    tiers.setdefault(t, []).append(_segment(p))
+                    pend[t] = []
+                kept[0] += 1
+            _V["read"] = kept[0]
+            if _mem_free() < MEM_FLOOR:
+                stop[0] = f"stopped at {kept[0]:,} videos: the server had less than {MEM_FLOOR} MB free"
+                return False
+        last = _scan(keep)
+        if last < 0:
+            return
+        for t, p in pend.items():
+            if p:
+                tiers.setdefault(t, []).append(_segment(p))
+        size = sum(len(s["text"]) + len(s["vids"]) + 13 * s["n"] for segs in tiers.values() for s in segs)
         with _LOCK:
-            _V.update(text=text, starts=starts, vids=vids, score=score, india=india, ts=time.time(), maxrow=last,
-                      new=[x for x in _V["new"] if x[4] > last], build_s=round(time.time() - t0))
-        print(f"Video index: {len(vids):,} videos of {n:,} read in {time.time() - t0:.0f}s")
+            _V.update(tiers=tiers, pend={}, n=kept[0], bytes=size, ts=time.time(), maxrow=last, total=sum(cnt),
+                      floor=min_score, stopped=stop[0], build_s=round(time.time() - t0), added_new=0)
+        print(f"Video index: {kept[0]:,} of {sum(cnt):,} videos, {size / 1e6:.0f} MB, in {time.time() - t0:.0f}s"
+              + (f", from score {min_score:,}" if min_score else "") + (f"; {stop[0]}" if stop[0] else ""))
     except Exception as e:
         print(f"Video index build: {str(e)[:150]}")
         _V["failed"] += 1
     finally:
         _V["busy"] = False
+        _V["phase"] = ""
 
 
-def add_new():
-    """Videos added since the last read, into the side list (searched in full on each query)."""
+def add_new() -> int:
+    """Every video added since the last read goes into its tier (searchable at once). How many."""
     if not _V["ts"] or _V["busy"]:
-        return
-    try:
-        rows = _chunks(_V["maxrow"], 5000)
-    except Exception as e:
-        print(f"Video index (new): {str(e)[:120]}")
-        return
-    if not rows:
-        return
-    add = [(_score(views, peak), vid, _low(title), 1 if india else 0, rid)
-           for rid, vid, title, views, peak, india in rows if title]   # just posted: few views yet, all kept
+        return 0
+    added = 0
+    while _mem_free() >= MEM_FLOOR:
+        try:
+            rows = _read(_V["maxrow"], 5000)
+        except Exception as e:
+            print(f"Video index (new): {str(e)[:120]}")
+            break
+        if not rows:
+            break
+        with _LOCK:
+            for _, vid, title, views, peak, india in rows:
+                if not title:
+                    continue
+                sc = _score(views, peak)
+                t = _tier(sc)
+                p = _V["pend"].setdefault(t, [])
+                p.append((sc, vid, _low(title), 1 if india else 0))
+                if len(p) >= 5000:
+                    _V["tiers"].setdefault(t, []).append(_segment(p))
+                    _V["pend"][t] = []
+                added += 1
+                _V["bytes"] += _est(title, vid)
+            _V["maxrow"] = rows[-1][0]
+        if len(rows) < 5000:
+            break
     with _LOCK:
-        _V["new"] = (_V["new"] + add)[-NEW_MAX:]
-        _V["maxrow"] = rows[-1][0]
+        _V["n"] += added
+        _V["added_new"] += added
+    return added
 
 
 def loop():
@@ -135,34 +228,48 @@ def _words(q: str) -> list:
     return [w for w in _low(q).split() if w]
 
 
-def find(q: str, region: str = "global", limit: int = 8) -> list:
-    """Video ids (with their index score) whose title holds every word of q, most watched first."""
-    ws = _words(q)
-    if not ws or len(" ".join(ws)) < 3:
-        return []
-    key = max(ws, key=len)
-    ind = region == "in"
-    with _LOCK:
-        text, starts, vids, score, india, new = _V["text"], _V["starts"], _V["vids"], _V["score"], _V["india"], _V["new"]
-    out, pos, n, looked = [], 0, len(starts), 0
-    while len(out) < limit and looked < 20000:
+def _seg_find(s: dict, key: str, ws: list, ind: bool, out: list, want: int):
+    text, starts, n = s["text"], s["starts"], s["n"]
+    pos, looked = 0, 0
+    while len(out) < want and looked < 5000:
         i = text.find(key, pos)
         if i < 0:
-            break
+            return
         k = bisect.bisect_right(starts, i) - 1
         end = starts[k + 1] - 1 if k + 1 < n else len(text) - 1
         looked += 1
-        row = text[starts[k]:end]
-        if (not ind or india[k]) and all(w in row for w in ws):
-            out.append((score[k], vids[k]))
+        if (not ind or s["india"][k]) and all(w in text[starts[k]:end] for w in ws):
+            a = s["vst"][k]
+            out.append((s["score"][k], s["vids"][a:s["vids"].index("\n", a)]))
         pos = end + 1
-    got = {v for _, v in out}
-    for sc, vid, low, inn, _ in new:
-        if vid not in got and (not ind or inn) and all(w in low for w in ws):
-            out.append((sc, vid))
-            got.add(vid)
-    out.sort(reverse=True)
-    return out[:limit]
+
+
+def find(q: str, region: str = "global", limit: int = 8) -> list:
+    """(score, video id) whose title holds every word of q, biggest tier first."""
+    ws = _words(q)
+    if not ws or len(" ".join(ws)) < 3:
+        return []
+    key, ind = max(ws, key=len), region == "in"
+    with _LOCK:
+        tiers = {t: list(v) for t, v in _V["tiers"].items()}
+        pend = {t: list(v) for t, v in _V["pend"].items()}
+    out = []
+    for t in sorted(set(tiers) | set(pend), reverse=True):
+        for s in tiers.get(t, []):
+            _seg_find(s, key, ws, ind, out, limit * 2)
+        for sc, vid, low, inn in pend.get(t, []):
+            if len(out) >= limit * 2:
+                break
+            if (not ind or inn) and all(w in low for w in ws):
+                out.append((sc, vid))
+        if len(out) >= limit:
+            break
+    seen, res = set(), []
+    for sc, vid in sorted(out, reverse=True):
+        if vid not in seen:
+            seen.add(vid)
+            res.append((sc, vid))
+    return res[:limit]
 
 
 def search(q: str, region: str = "global", limit: int = 8) -> list:
@@ -186,7 +293,8 @@ def search(q: str, region: str = "global", limit: int = 8) -> list:
             live.append((now or 0, vid, sid, x))
     live.sort(key=lambda r: -r[0])
     live = live[:4]
-    hits = [v for _, v in find(q, region, limit + 4) if v not in {r[1] for r in live}]
+    lids = {r[1] for r in live}
+    hits = [v for _, v in find(q, region, limit + 4) if v not in lids]
     rows = {}
     if hits:
         try:
@@ -219,5 +327,7 @@ def _thumb(vid: str) -> str:
 
 
 def health() -> dict:
-    return {"videos": len(_V["vids"]), "new": len(_V["new"]), "built_min_ago": round((time.time() - _V["ts"]) / 60, 1) if _V["ts"] else None,
-            "build_s": _V["build_s"], "busy": _V["busy"], "read": _V["read"], "failed": _V["failed"]}
+    return {"videos": _V["n"], "of": _V["total"], "mb": round(_V["bytes"] / 1e6), "from_score": _V["floor"],
+            "added_since_build": _V["added_new"], "stopped": _V["stopped"], "phase": _V["phase"] or None,
+            "built_min_ago": round((time.time() - _V["ts"]) / 60, 1) if _V["ts"] else None, "build_s": _V["build_s"],
+            "busy": _V["busy"], "read": _V["read"], "failed": _V["failed"]}

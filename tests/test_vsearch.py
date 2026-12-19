@@ -10,15 +10,15 @@ c.executemany("INSERT INTO sc_channels (sid, platform, name, url, logo, india) V
 V = [("aaaaaaaaaaa", "yt:UCsnax", "PMGC 2026 Grand Finals Day 2 🔥 Watch Party", 900000, 1),
      ("bbbbbbbbbbb", "yt:UCsnax", "BGMI Scrims | Day 2", 5000, 1),
      ("ccccccccccc", "yt:UCmr", "I Spent 50 Hours In A Grand Finals Arena", 50000000, 0),
-     ("ddddddddddd", "yt:UCmr", "tiny video grand finals", 20, 0)]           # too small for the index
+     ("ddddddddddd", "yt:UCmr", "tiny video grand finals", 20, 0)]           # every video counts, however small
 c.executemany("INSERT INTO yt_videos (vid, sid, ts, title, views, live) VALUES (?,?,?,?,?,?)",
               [(v, s, int(time.time()) - 3600, t, n, lv) for v, s, t, n, lv in V])
 c.execute("INSERT INTO sc_vstreams VALUES ('aaaaaaaaaaa','yt:UCsnax',1,2,417921,1,1,1)")
 c.commit()
 vsearch.build()
-assert vsearch.health()["videos"] == 3, vsearch.health()
+assert vsearch.health()["videos"] == 4 and vsearch.health()["of"] == 4 and vsearch.health()["from_score"] == 0, vsearch.health()
 # every word, any order, case and emoji ignored; most watched first; India only on the India page
-assert [v for _, v in vsearch.find("grand finals", "global")] == ["ccccccccccc", "aaaaaaaaaaa"]
+assert [v for _, v in vsearch.find("grand finals", "global")] == ["ccccccccccc", "aaaaaaaaaaa", "ddddddddddd"]
 assert [v for _, v in vsearch.find("finals PMGC", "global")] == ["aaaaaaaaaaa"]
 assert [v for _, v in vsearch.find("grand finals", "in")] == ["aaaaaaaaaaa"]
 assert vsearch.find("zz", "global") == [] and vsearch.find("nothing here", "global") == []
@@ -38,6 +38,14 @@ assert r[0]["vid"] == "fffffffffff" and r[0]["now"] == 12345
 # the search answer carries them
 j = scene.search("grand finals", "global")
 assert "videos" in j and {"ccccccccccc", "aaaaaaaaaaa"} <= {v["vid"] for v in j["videos"]}
+# more videos than memory allows: the smallest wait, the biggest are all in, health says from what score
+vsearch.VIDX_MB = 0
+vsearch.MEM_FLOOR, mf = 0, vsearch._mem_free
+vsearch._mem_free = lambda: 0.00015 + 0            # 150 bytes of room
+vsearch.build()
+h = vsearch.health()
+assert h["from_score"] > 0 and h["videos"] < h["of"], h
+vsearch._mem_free = mf; vsearch.VIDX_MB = 3500
 from tracker import scenepage
 h = scenepage.build_html("global") if hasattr(scenepage, "build_html") else ""
 print("VSEARCH OK")
