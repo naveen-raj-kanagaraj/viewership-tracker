@@ -113,7 +113,8 @@ def folder(day: str) -> str:
 
 
 def _ro():
-    c = sqlite3.connect(f"file:{store.DB_PATH}?mode=ro", uri=True, timeout=30, check_same_thread=False)
+    c = sqlite3.connect(f"file:{store.DB_PATH}?mode=ro", uri=True, timeout=30, check_same_thread=False, factory=store._RConn)
+    store._ALL_READERS.add(c)                 # the disk emergency can stop this long read (store.hard_reset)
     c.execute("PRAGMA busy_timeout=30000")
     return c
 
@@ -600,13 +601,15 @@ def status() -> dict:
 
 def due(now: float = None):
     """'daily' / 'catchup' / None. 01:00-12:00 IST; daily after 04:30 once per day; catch-up every 15 minutes; after a
-    failure, again in an hour."""
+    failure, again in an hour. Until the first push has worked: any hour, again 15 minutes after a failure."""
     now = now or _now()
     n = datetime.fromtimestamp(now, IST)
-    if not (1 <= n.hour < 12):
-        return None
     last = store.kv_get("datarepo_last") or {}
     gap = now - (last.get("ts") or 0)
+    if not store.kv_get("datarepo_daily") and not (last and last.get("result") != "ok" and gap < 900):
+        return "catchup"                          # never pushed yet: start now, any hour (owner, 19 Dec: "you can do it now")
+    if not (1 <= n.hour < 12):
+        return None
     if last and last.get("result") != "ok" and gap < 3600:
         return None
     if store.kv_get("datarepo_behind") and gap >= 900:
