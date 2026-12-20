@@ -552,8 +552,19 @@ repo). Private data (accounts, emails, API keys, Predict & Win players) is never
 """
 
 
+RUN = {"since": 0, "step": ""}     # what a run is doing now (20 Dec: a long first run showed nothing in /api/health)
+
+
 def run(now: float = None, batch: int = None, full: bool = None) -> dict:
     """One export + push. Marks move only after GitHub accepted the push. full: None = once a day."""
+    RUN.update(since=int(time.time()), step="checking GitHub access")
+    try:
+        return _run(now, batch, full)
+    finally:
+        RUN.update(since=0, step="")
+
+
+def _run(now: float = None, batch: int = None, full: bool = None) -> dict:
     now = now or _now()
     tmp = os.path.join(DATA, "datarepo_tmp")
     shutil.rmtree(tmp, ignore_errors=True)
@@ -563,7 +574,9 @@ def run(now: float = None, batch: int = None, full: bool = None) -> dict:
         _git("ls-remote", _url(), cwd=DATA, timeout=120)    # no access yet (deploy key not added): stop before reading
         if full is None:
             full = store.kv_get("datarepo_full") != _day(now)
+        RUN["step"] = "reading the data"
         files, marks, rows, behind = export_once(tmp, now, batch, full)
+        RUN["step"] = f"pushing {len(files)} files ({rows:,} rows)"
         rp = os.path.join(tmp, "README.md")
         open(rp, "w").write(README)
         files["README.md"] = (rp, "put")
@@ -594,6 +607,8 @@ def status() -> dict:
     last = store.kv_get("datarepo_last") or {}
     res = str(last.get("result"))
     return {"repo": REPO, "pubkey": pub, "last": last, "daily_done": store.kv_get("datarepo_daily"),
+            "running": {"min": round((time.time() - RUN["since"]) / 60), "step": RUN["step"]} if RUN["since"] else None,
+            "free_gb": round(_free() / 1e9, 1), "min_free_gb": MIN_FREE / 1e9, "due": due(),
             "catching_up": bool(store.kv_get("datarepo_behind")),
             "state": "ok" if res == "ok" else ("waiting for the deploy key" if not last or "denied" in res
                                                or "publickey" in res or "not found" in res.lower() else "error")}

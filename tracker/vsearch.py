@@ -73,18 +73,22 @@ def _read(after: int, limit: int = CHUNK, india: bool = True):
 
 
 def _scan(fn, india=True) -> int:
-    """Every row of yt_videos through fn(rows), in short reads. The last rowid read (-1: gave up)."""
+    """Every row of yt_videos through fn(rows), in short reads. The last rowid read (-1: gave up).
+    A read stopped by the log checkpointer (it interrupts readers) is read again from where it was, many times over
+    (20 Dec: the first build on the server read 10.8M rows, then gave up after 5 stopped reads in a row)."""
     last, tries = 0, 0
     while True:
         try:
             rows = _read(last, CHUNK, india)
+            tries = 0
         except Exception as e:
             tries += 1
-            if tries > 5:
-                print(f"Video index: after rowid {last}: {str(e)[:120]}")
+            _V["last_error"] = f"after rowid {last}: {str(e)[:100]}"
+            if tries > 60:
+                print(f"Video index: gave up {_V['last_error']}")
                 _V["failed"] += 1
                 return -1
-            time.sleep(2)
+            time.sleep(min(30, 2 * tries))
             continue
         if not rows:
             return last
@@ -218,6 +222,9 @@ def loop():
     time.sleep(int(os.getenv("VIDX_DELAY", "240")))     # after the start's own work
     while True:
         build()
+        if not _V["ts"]:                    # it didn't finish: again in 10 minutes, not in 12 hours
+            time.sleep(NEW_EVERY)
+            continue
         until = time.time() + REBUILD
         while time.time() < until:
             time.sleep(NEW_EVERY)
@@ -330,4 +337,4 @@ def health() -> dict:
     return {"videos": _V["n"], "of": _V["total"], "mb": round(_V["bytes"] / 1e6), "from_score": _V["floor"],
             "added_since_build": _V["added_new"], "stopped": _V["stopped"], "phase": _V["phase"] or None,
             "built_min_ago": round((time.time() - _V["ts"]) / 60, 1) if _V["ts"] else None, "build_s": _V["build_s"],
-            "busy": _V["busy"], "read": _V["read"], "failed": _V["failed"]}
+            "busy": _V["busy"], "read": _V["read"], "failed": _V["failed"], "last_error": _V.get("last_error", "")}
