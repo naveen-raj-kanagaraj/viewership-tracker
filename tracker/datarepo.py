@@ -445,9 +445,12 @@ def export_once(tmp: str, now: float = None, batch: int = None, full: bool = Tru
                 prev = store.kv_get(f"datarepo_state:{t}") or 0
                 if prev and _day(prev) == today:
                     continue
-                n = c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-                if n > WEEKLY_ROWS and not sunday and prev:
-                    continue
+                try:                                  # about how many rows (MAX(rowid): no full count of a big table)
+                    n = c.execute(f"SELECT MAX(rowid) FROM {t}").fetchone()[0] or 0
+                except sqlite3.OperationalError:      # WITHOUT ROWID
+                    n = c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                if n > WEEKLY_ROWS and (not sunday and prev or store.kv_get("datarepo_behind") is not False):
+                    continue                          # big lists: weekly, and only once the days have caught up (20 Dec)
                 o = run.out(f"reference/{LISTS.get(t, t)}", cols, n > BIG_LIST, "put")
                 try:
                     top = c.execute(f"SELECT MAX(rowid) FROM {t}").fetchone()[0] or 0
