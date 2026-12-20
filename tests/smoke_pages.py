@@ -27,7 +27,7 @@ for k in list(events.PRESETS):                      # every event the site knows
         print(f"smoke: could not set up {k}: {e}")
 c = web.app.test_client()
 urls = ["/", "/global", "/india", "/india/charts", "/global/charts", "/api/charts?day=2026-12-11&region=in",
-        "/api/scene/live", "/api/home?region=in", "/api/home?region=global", "/api/health",
+        "/api/scene/live", "/api/home?region=in", "/api/home?region=global", "/api/health", "/api/india/twitch_candidates?auth=1",
         "/india/v/JAEEk5wVynk", "/global/ch/twitch:pgl", "/india/ch/yt:UCQfBN7Ut5TiZJAhMo_Rgfyw",
         "/predict/pmgc", "/predict/season", "/india/rankings", "/global/moments"]
 for k in list(events.PRESETS):

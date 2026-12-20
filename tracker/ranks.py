@@ -848,6 +848,31 @@ def _twitch_in_ok() -> set:
         return set()
 
 
+def twitch_in_candidates(limit: int = 500) -> list:
+    """Twitch channels the site judges Indian (country IN) that the Twitch India lists leave out because they are not
+    yet in overrides.json 'india' (owner, 20 Dec: "i want all indian twitch channels"): the daily review checks these
+    and approves the real ones. Blocked, not_india and name-blocked channels are left out. Biggest 30-day peak first."""
+    from tracker import overrides, scene
+    ok_tw = _twitch_in_ok()
+    try:
+        bad = {s.lower() for s in scene.blocked()} | {s.lower() for s in scene.not_india_ids()}
+    except Exception:
+        bad = set()
+    nb = _blocked_sids(_R["at"])
+    with _lock:
+        rows = [r for r in _R["rows"].values() if r["platform"] == "twitch" and r.get("country") == "IN"]
+    out = []
+    for r in rows:
+        s = r["sid"].lower()
+        if s in ok_tw or s in bad or r["sid"] in nb or overrides.blocked(r["sid"]):
+            continue
+        out.append({"sid": r["sid"], "name": r.get("name"), "category": r.get("category"), "game": r.get("game"),
+                    "peak_30d": r.get("peak_30d"), "avg_30d": r.get("avg_30d"), "live_30d": r.get("live_30d"),
+                    "peak_7d": r.get("peak_7d")})
+    out.sort(key=lambda x: -(x["peak_30d"] or 0))
+    return out[:max(1, min(int(limit or 500), 2000))]
+
+
 def _world50(platform, metric, category, game, gl, by_game) -> dict:
     """Cached per set of rankings (the same list for every country page)."""
     k = (platform, metric, category, game, by_game, _R["at"])
