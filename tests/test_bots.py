@@ -47,3 +47,9 @@ platforms.twitch_followers = lambda uid: 121000 if uid == "1" else None
 profiles.refresh(["twitch:real", "twitch:ghost"])
 assert profiles.followers("twitch:real") == (121000, 0) and profiles.followers("twitch:ghost") == (None, 1)
 print("BOTS OK")
+# an event peak up to twice the followers is real (20 Dec: kaashplays, 2,74,826 followers, 4,16,917 at the Bigg Boss
+# finale watch party, average 54K); a peak over twice, or an average over a quarter, is still a bot sign
+from tracker import ranks as _r
+assert not _r._viewbot(274826, 416917, 54162)
+assert _r._viewbot(274826, 600000, 54162) and _r._viewbot(1000, 900, 400)
+print("EVENT PEAK OK")

@@ -976,6 +976,8 @@ As of 26 Oct 2026:
 
 - 20 Dec (166): the first GitHub data push never finished: it wrote every day since October of every day table (sc_daily 8 GB...) in one run, ran 6+ hours, filled the disk to 6 GB free (the disk emergency stopped it) and was cut by restarts. datarepo: day tables go out DAYS_PER_RUN (4) days a run, oldest first, one `WHERE day = ?` query per day (their keys start with day), in every run (not only the full one); datarepo_days grows by the days done; behind while days remain, so catch-up runs follow every 15 min; the first day is the earliest day in the data (or kv datarepo_first_day); BATCH 300k rows per append table per run. Summaries per day done. Reference lists over WEEKLY_ROWS (yt_videos 10.8M...) wait until datarepo_behind is False (the server's disk reads are slow: 20k rows took ~35 s), sized by MAX(rowid) instead of COUNT(*). yt_vhist (byts, WITHOUT ROWID, no ts index: a whole-table scan every full run) waits until caught up too; it still needs a cheaper way (an index on ts costs GBs of disk). DAYS_PER_RUN 2. RUN step names the table being read.
 
+- 20 Dec (167): owner: "why kaashvi not showing in rankings?" kick:kaashplays (Kaashvi Hiranandani) peaked 4,16,917 at the Bigg Boss 20 finale watch party on 2,74,826 followers, so ranks._viewbot (peak > followers) dropped her from every ranking. A peak may now reach PEAK_X (2) x followers; the average test (avg > 25% of followers) is unchanged and still catches channels botted on every stream. tests/test_bots.py EVENT PEAK OK. (test_pubg_india fails on main too.)
+
 ## Ideas not built yet
 
 - YouTube Data API key path for channel country (to confirm a channel is Indian) and exact counts.
