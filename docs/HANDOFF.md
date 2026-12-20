@@ -978,6 +978,8 @@ As of 26 Oct 2026:
 
 - 20 Dec (167): owner: "why kaashvi not showing in rankings?" kick:kaashplays (Kaashvi Hiranandani) peaked 4,16,917 at the Bigg Boss 20 finale watch party on 2,74,826 followers, so ranks._viewbot (peak > followers) dropped her from every ranking. A peak may now reach PEAK_X (2) x followers; the average test (avg > 25% of followers) is unchanged and still catches channels botted on every stream. tests/test_bots.py EVENT PEAK OK. (test_pubg_india fails on main too.)
 
+- 20 Dec (168): owner: "i told you to not do this, you might miss lots of channels like jioblast, nodwin, kaashvi". ranks._viewbot drops only the blatant case: average above the whole follower / subscriber count AND peak above 3x it (avg >= 30). A peak spike alone, or an average under the followers, never drops a channel. Dropped channels: /api/dropped (owner only, signed in or the owner's device).
+
 ## Ideas not built yet
 
 - YouTube Data API key path for channel country (to confirm a channel is Indian) and exact counts.

@@ -27,7 +27,7 @@ ranks.compute()
 R = ranks._R["rows"]
 assert set(R) == {"twitch:real", "twitch:spiky", "twitch:nofol"}, sorted(R)
 assert R["twitch:spiky"]["peak_30d"] == 900, R["twitch:spiky"]["peak_30d"]
-assert ranks._viewbot(634, 3088, 840) and ranks._viewbot(971, 589, 467) and not ranks._viewbot(53300, 4152, 1291)
+assert ranks._viewbot(634, 3088, 840) and not ranks._viewbot(971, 589, 467) and not ranks._viewbot(53300, 4152, 1291)   # 20 Dec: only blatant bots go
 assert not ranks._viewbot(40, 20, 12)                            # tiny streams are left alone
 # the viewbot-tested channels are listed for the owner (/api/dropped)
 assert [r["sid"] for r in ranks._R["dropped"]] == ["twitch:botty"], ranks._R["dropped"]
@@ -51,5 +51,7 @@ print("BOTS OK")
 # finale watch party, average 54K); a peak over twice, or an average over a quarter, is still a bot sign
 from tracker import ranks as _r
 assert not _r._viewbot(274826, 416917, 54162)
-assert _r._viewbot(274826, 600000, 54162) and _r._viewbot(1000, 900, 400)
+assert not _r._viewbot(274826, 600000, 54162)            # a huge one-day spike alone: stays
+assert not _r._viewbot(24200, 43063, 18671)              # JioBLAST-like: average under the followers
+assert _r._viewbot(124, 900, 454)                        # botted every stream: goes
 print("EVENT PEAK OK")
