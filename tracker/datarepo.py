@@ -83,7 +83,8 @@ LISTS = {"sc_channels": "channels", "yt_videos": "videos", "ev_streams": "tourna
          "pw_questions": "predict-questions"}
 BIG_LIST = 50_000                               # lists over this many rows are gzipped
 WEEKLY_ROWS = 300_000                           # lists bigger than this go once a week (Sunday)
-BATCH = int(os.getenv("DATA_REPO_BATCH", "2000000"))   # rows per table per run while catching up
+BATCH = int(os.getenv("DATA_REPO_BATCH", "300000"))    # rows per table per run while catching up (20 Dec: 2M made the
+# first run longer than the gaps between the site's restarts, and a cut run saves nothing; small runs push often)
 STEP = 100_000
 PART = 90 * 1024 * 1024                         # GitHub refuses files over 100 MB
 MIN_FREE = 6e9
