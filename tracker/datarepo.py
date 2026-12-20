@@ -87,7 +87,7 @@ WEEKLY_ROWS = 300_000                           # lists bigger than this go once
 BATCH = int(os.getenv("DATA_REPO_BATCH", "300000"))    # rows per table per run while catching up (20 Dec: 2M made the
 # first run longer than the gaps between the site's restarts, and a cut run saves nothing; small runs push often)
 STEP = 100_000
-DAYS_PER_RUN = int(os.getenv("DATA_REPO_DAYS", "4"))   # day files per run while catching up (20 Dec: the first run wrote
+DAYS_PER_RUN = int(os.getenv("DATA_REPO_DAYS", "2"))   # day files per run while catching up (20 Dec: the first run wrote
 # every day since October of every day table at once, ran 6+ hours, filled the disk and never pushed)
 PART = 90 * 1024 * 1024                         # GitHub refuses files over 100 MB
 MIN_FREE = 6e9
@@ -407,6 +407,7 @@ def export_once(tmp: str, now: float = None, batch: int = None, full: bool = Tru
             kind = _kind(t, cols)
             if not full and kind not in ("append", "day"):
                 continue
+            RUN["step"] = f"reading {t} ({run.total:,} rows so far)"
             if kind == "append":
                 lo = int(store.kv_get(f"datarepo_rowid:{t}") or 0)
                 top = c.execute(f"SELECT MAX(rowid) FROM {t}").fetchone()[0] or 0
@@ -429,6 +430,9 @@ def export_once(tmp: str, now: float = None, batch: int = None, full: bool = Tru
                     behind |= hi < top
                 marks[f"datarepo_rowid:{t}"] = mark
             elif kind == "byts":
+                if store.kv_get("datarepo_behind") is not False:
+                    continue        # yt_vhist has no ts index: a whole-table read (hours on the server); after catch-up
+                RUN["step"] = f"reading {t}"
                 lo = int(store.kv_get(f"datarepo_ts:{t}") or 0)
                 hi = t_today - 1
                 cat, name, gz = _place(t)
