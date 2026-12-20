@@ -36,8 +36,12 @@ screenshots unless a page can't be read as text. Don't change any code: only `ov
   every stream ("GTA 5 LIVE 🔥 #shortsfeed #shorts"), 20-60 minutes each, several a day, 7-day views 20x+ the
   subscribers, spam Super Chats (diamond sellers). Block. A real person playing in a vertical / Shorts live (titles and
   games change, facecam, talks to chat) stays.
-- Twitch: followers need the owner's Twitch login (/admin/twitch-connect). Until then the code drops Twitch channels averaging
-  50+ viewers that aren't affiliates; TV / Bigg Boss restreams on 'study' or 'watchparty' channels -> block. Tournament broadcasts (CEGC, BMSD ...) are Esports on Kick / Twitch.
+- Twitch: the owner's Twitch login is connected (followers are read, so the bot test works on Twitch). Twitch India lists
+  only channels approved in `india` (owner, 1 Dec). Owner, 20 Dec: "i want all indian twitch channels": every run also
+  reads `/api/india/twitch_candidates?auth=1` (Twitch channels the site judges Indian, not yet approved) and checks the
+  unreviewed ones like any other channel: Indian (bio, chat language, titles) and real -> add to `india`; foreign ->
+  `not_india`; bots -> `block`. The code also drops Twitch channels averaging 50+ viewers that aren't affiliates;
+  TV / Bigg Boss restreams on 'study' or 'watchparty' channels -> block. Tournament broadcasts (CEGC, BMSD ...) are Esports on Kick / Twitch.
 
 ## Steps
 

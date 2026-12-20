@@ -1468,6 +1468,17 @@ def api_india_titles():
     return _json(sc_.title_only_india())
 
 
+@app.route("/api/india/twitch_candidates")
+def api_india_twitch_candidates():
+    """Twitch channels judged Indian but not yet approved for the Twitch India lists, for the daily review (full
+    access only): ?limit=500."""
+    if not _auth.full():
+        return Response("{}", status=403, mimetype="application/json")
+    lim = request.args.get("limit", "500")
+    rows = __import__("tracker.ranks", fromlist=["x"]).twitch_in_candidates(int(lim) if lim.isdigit() else 500)
+    return _json({"count": len(rows), "rows": rows})
+
+
 @app.route("/api/refile/log")
 def api_refile_log():
     """What a refile job moved (?job=pubg_india&days=30): channel, day, games, hours (full access only)."""
