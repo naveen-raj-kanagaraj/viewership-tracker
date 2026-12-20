@@ -60,16 +60,11 @@ def _not_affiliate_bot(avg) -> bool:
 
 
 def _viewbot(followers: int, peak, avg) -> bool:
-    """Live viewers that a channel's followers can't explain: a peak above its follower count, or an average above a
-    quarter of it. Real channels average about 1-5% of their followers (24 Nov, checked on twitch.tv: Rachitroo_1 121K
-    followers / 2,476 avg; pepewwwpew 124 followers / 454 avg). Tiny streams (avg < 30, peak < 50) are left alone."""
-    return bool((peak or 0) >= 50 and peak > PEAK_X * followers) or bool((avg or 0) >= 30 and avg > 0.25 * followers)
-
-
-# a peak may reach twice the followers: one big event pulls viewers who don't follow (20 Dec: Kaashvi / kaashplays on
-# Kick, 2,74,826 followers, 4,16,917 at the Bigg Boss 20 finale watch party, dropped from every ranking). Viewbotted
-# channels still fail the average test (their every stream is inflated, so the average is too).
-PEAK_X = 2
+    """Only the blatant case is dropped (owner, 20 Dec: "i told you to not do this, you might miss lots of channels like
+    jioblast, nodwin, kaashvi"): the AVERAGE above the whole follower count AND the peak above three times it, on a
+    stream big enough to matter. Event channels (a final, a watch party) spike past their followers for a day and stay;
+    a channel botted on every stream (Twitch: 124 followers / 454 average) still goes."""
+    return bool((avg or 0) >= 30 and avg > followers and (peak or 0) > 3 * followers)
 
 
 VOUCH_X = 50                # YouTube: views gained in 30 days per viewer at the 30-day peak that prove a real audience
