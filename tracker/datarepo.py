@@ -29,6 +29,7 @@ import gzip
 import io
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -83,8 +84,11 @@ LISTS = {"sc_channels": "channels", "yt_videos": "videos", "ev_streams": "tourna
          "pw_questions": "predict-questions"}
 BIG_LIST = 50_000                               # lists over this many rows are gzipped
 WEEKLY_ROWS = 300_000                           # lists bigger than this go once a week (Sunday)
-BATCH = int(os.getenv("DATA_REPO_BATCH", "2000000"))   # rows per table per run while catching up
+BATCH = int(os.getenv("DATA_REPO_BATCH", "300000"))    # rows per table per run while catching up (20 Dec: 2M made the
+# first run longer than the gaps between the site's restarts, and a cut run saves nothing; small runs push often)
 STEP = 100_000
+DAYS_PER_RUN = int(os.getenv("DATA_REPO_DAYS", "4"))   # day files per run while catching up (20 Dec: the first run wrote
+# every day since October of every day table at once, ran 6+ hours, filled the disk and never pushed)
 PART = 90 * 1024 * 1024                         # GitHub refuses files over 100 MB
 MIN_FREE = 6e9
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
@@ -379,10 +383,29 @@ def export_once(tmp: str, now: float = None, batch: int = None, full: bool = Tru
         tables = _tables(c)
         done_days = set(store.kv_get("datarepo_days") or [])
         sunday = datetime.fromtimestamp(now, IST).weekday() == 6
+        first = store.kv_get("datarepo_first_day")
+        if not first:                                 # the earliest day any day table has
+            ds = []
+            for t in tables:
+                if _kind(t, _cols(c, t)) == "day":
+                    try:
+                        v = c.execute(f"SELECT MIN(day) FROM {t}").fetchone()[0]
+                    except sqlite3.Error:
+                        v = None
+                    if v and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(v)):
+                        ds.append(str(v))
+            first = max(min(ds), "2026-10-01") if ds else today
+        d0, pend_all = datetime.strptime(first, "%Y-%m-%d"), []
+        while d0.strftime("%Y-%m-%d") < today:
+            if d0.strftime("%Y-%m-%d") not in done_days:
+                pend_all.append(d0.strftime("%Y-%m-%d"))
+            d0 += timedelta(days=1)
+        todo = pend_all[:DAYS_PER_RUN]                # the oldest days not out yet, a few a run
+        behind |= len(pend_all) > len(todo)
         for t in tables:
             cols = _cols(c, t)
             kind = _kind(t, cols)
-            if not full and kind != "append":
+            if not full and kind not in ("append", "day"):
                 continue
             if kind == "append":
                 lo = int(store.kv_get(f"datarepo_rowid:{t}") or 0)
@@ -415,15 +438,8 @@ def export_once(tmp: str, now: float = None, batch: int = None, full: bool = Tru
                 marks[f"datarepo_ts:{t}"] = hi
             elif kind == "day":
                 cat, name, gz = _place(t)
-                try:
-                    top = c.execute(f"SELECT MAX(rowid) FROM {t}").fetchone()[0] or 0
-                    rows = (r[1:] for r in _slices(c, t, 0, top, " AND day < ?", (today,)))
-                except sqlite3.OperationalError:          # WITHOUT ROWID
-                    rows = c.execute(f"SELECT * FROM {t} WHERE day < ?", (today,))
-                di = cols.index("day")
-                for r in rows:
-                    d = r[di]
-                    if d and d not in done_days:
+                for d in todo:                            # one day at a time (the daily tables' keys start with day)
+                    for r in c.execute(f"SELECT * FROM {t} WHERE day = ?", (d,)):
                         run.out(f"{folder(d)}/{cat}{_event_dir(r, cols, False)}/{name}", cols, gz, "put").row(r)
             else:
                 prev = store.kv_get(f"datarepo_state:{t}") or 0
@@ -441,20 +457,12 @@ def export_once(tmp: str, now: float = None, batch: int = None, full: bool = Tru
                 for r in rows:
                     o.row(r)
                 marks[f"datarepo_state:{t}"] = int(now)
+        if "ev_streams" in tables:
+            for k in todo:
+                _summaries(c, run, k)
+        if todo:
+            marks["datarepo_days"] = sorted(done_days | set(todo))
         if full:
-            first = store.kv_get("datarepo_first_day") or "2026-10-01"
-            d, days = datetime.strptime(first, "%Y-%m-%d"), set(done_days)
-            pend = []
-            while d.strftime("%Y-%m-%d") < today:
-                k = d.strftime("%Y-%m-%d")
-                if k not in done_days:
-                    pend.append(k)
-                days.add(k)
-                d += timedelta(days=1)
-            if "ev_streams" in tables:
-                for k in pend:
-                    _summaries(c, run, k)
-            marks["datarepo_days"] = sorted(days)
             marks["datarepo_full"] = today
             schema = "\n".join(r[1] + ";" for r in c.execute(
                 "SELECT tbl_name, sql FROM sqlite_master WHERE type IN ('table','index') AND sql IS NOT NULL "
