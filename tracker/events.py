@@ -273,7 +273,7 @@ PRESETS = {
         "title_required": True,
         "match_only": True,
         "match": [],                            # by title_rx only (the game decides which tracker)
-        "title_rx": r"^(?=.*goo?gle\s*play\s*arena|.*\bgpa\s*(2026|bgmi)\b)(?!.*(free\s*fire|\bff\b|\bffm\b|mlbb|\bmoba\b|mobile\s*legends|real\s*cricket|\bchess\b|fc\s*mobile|ea\s*sports\s*fc))",
+        "title_rx": r"^(?=.*goo?gle\s*play\s*arena|.*\bgpa\s*(2026|bgmi)\b)(?!.*(free\s*fire|\bff\b|\bffm\b|mlbb|\bmlms\b|\bmoba\b|mobile\s*legends|real\s*cricket|\bchess\b|fc\s*mobile|ea\s*sports\s*fc|\beafc\b))",
         "scene_match": r"goo?gle\s*play\s*arena",
         "all_watch": True,
         "verify": True,
@@ -296,7 +296,8 @@ PRESETS = {
         "title_required": True,
         "match_only": True,
         "match": [],
-        "title_rx": r"^(?=.*(goo?gle\s*play\s*arena|\bgpa\b))(?=.*(free\s*fire|\bff\b|\bffm\b))",
+        # 21 Dec: watch parties also wrote only the stage ("WatchParty with SHARKSHE | Free Fire India Finals - Day 3")
+        "title_rx": r"^(?=.*(goo?gle\s*play\s*arena|\bgpa\b))(?=.*(free\s*fire|\bff\b|\bffm\b))|free\s*fire\s*india\s*(finals|pro\s*closed|qualifier)|mahi\s*clutchers\s*free\s*fire",
         "scene_match": r"goo?gle\s*play\s*arena",
         "all_watch": True,
         "verify": True,
