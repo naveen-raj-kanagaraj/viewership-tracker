@@ -29,3 +29,9 @@ assert events.wp_check(pm, s("v7", "PMGC watch party | free fire later")).starts
 scene._YCARD["v8"] = "Garena Free Fire"
 assert events.wp_check(bg, s("v8", "Google Play Arena finals live")).startswith("YouTube shows")
 print("WP GAME OK")
+import re as _re
+ffrx = events.PRESETS["gpaff"]["title_rx"]; bgrx = events.PRESETS["gpa"]["title_rx"]
+assert _re.search(ffrx, "🔴WatchParty with SHARKSHE| Free Fire India Finals - Day 3🖤#tagontop", _re.I)
+assert not _re.search(bgrx, "[WatchParty] S8UL vs Orangutan - Semi Finals -Google Play Arena | MLMS Split 2", _re.I)
+assert _re.search(bgrx, "GOOGLE PLAY ARENA WATCHPARTY WITH LoLzZz | DAY 3 | BGMI", _re.I)
+print("GPA TITLES OK")
