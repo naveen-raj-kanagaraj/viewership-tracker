@@ -191,11 +191,6 @@ chart, `roster`, `ended`). Lifecycle:
    - next countdown: `sqlite3 data/tracker.db "INSERT INTO kv(key,value) VALUES('event_next:bmic','\"2026-10-31 13:00\"') ON CONFLICT(key) DO UPDATE SET value=excluded.value;"`
    - stop recording after the show until an epoch time: same with `'event_stop:bmic','<epoch>'`, or `track.py pause bmic` / `resume bmic`.
 3. After the last day set `"ended": True`; it stops searching and the page shows history + by-day breakdown.
-5. 21 Dec: GPA Free Fire (gpaff) had counted no watch party all event (Nonstop Gaming's 38K, Sharkshe, Narikoottam ...).
-   The watch-party check was PUBG-only: OTHER_SHOW / NOT_WP named "free fire", GAME_OK only PUBG/BGMI cards, and title_rx
-   events (no word list) failed "names it only in hashtags". Now per game (events.GAME_WORDS / _game_words: own words
-   skipped, own YouTube card fine; presets may set game_rx / card_ok) and the hashtag check also reads title_rx.
-   tests/test_wp_game.py. Past gpaff readings were not backfilled.
 
 Other games and platforms: `track.py new <key> "<Name>" --game ...`, then `track.py kick|twitch <key> official|add|category ...`.
 
@@ -986,6 +981,7 @@ As of 26 Oct 2026:
 - 20 Dec (168): owner: "i told you to not do this, you might miss lots of channels like jioblast, nodwin, kaashvi". ranks._viewbot drops only the blatant case: average above the whole follower / subscriber count AND peak above 3x it (avg >= 30). A peak spike alone, or an average under the followers, never drops a channel. Dropped channels: /api/dropped (owner only, signed in or the owner's device).
 
 - 20 Dec (169): owner: "remove beast stats from twitch hes not a streamer, just keep maxtern and invadingdarkness in twitch". scene.TWITCH_INDIA = {officialmaxtern, invadingdarkness}; with TWITCH_ONLY (True) india_why says every other Twitch channel is not Indian, and mark_known_india unmarks them. overrides.json: the 18 other Twitch entries left "india" (Rachitroo included; notes say why). The daily review must not add Twitch channels to India. Sign tests set TWITCH_ONLY = False.
+- 21 Dec (170): owner: "why nonstop gaming not showing in watch part of google play arena?". GPA Free Fire (gpaff) counted no watch party all event: the watch-party check was PUBG-only (OTHER_SHOW / NOT_WP named "free fire", GAME_OK took only PUBG/BGMI YouTube cards) and title_rx-only presets (match: []) failed "names it only in hashtags" for titles without watch-party words. Now per game: events.GAME_WORDS / _game_words (the event's own game words are skipped, its own YouTube card is fine; presets may set game_rx / card_ok), and the hashtag check also reads title_rx. tests/test_wp_game.py. Past gpaff readings were not backfilled (the NODWIN report used each channel's own day data).
 
 ## Ideas not built yet
 
