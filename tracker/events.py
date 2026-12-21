@@ -2500,6 +2500,11 @@ def run_fast_forever():
                     print(f"CEGC clean-up: {str(e)[:150]}")
                     store.kv_set("fix_err", {"error": str(e)[:200], "ts": int(time.time())})
                 try:
+                    from tracker import gpaffadd
+                    gpaffadd.run_once()    # GPA Free Fire: the Finals Day 3 watch parties the PUBG-only check left out (once)
+                except Exception as e:
+                    print(f"GPA Free Fire add: {str(e)[:150]}")
+                try:
                     admin_apply()          # the owner's event settings from /admin/tools
                 except Exception as e:
                     print(f"Admin presets: {str(e)[:150]}")

@@ -57,6 +57,18 @@ Backups and moving: the database is copied every night to `backups/` (`tracker/b
   index once; fixed with `REINDEX kv`). Give the owner `sqlite3` or `track.py` commands to run on the Mac instead.
 - Test before shipping: `python tests/test_plat.py` and `python tests/test_scene.py` (mocked platforms, temp database), then render pages in headless Chromium (desktop and
   390px phone), check for page errors, then PR and merge. Owner wants it accurate, efficient, no filler.
+- WATCH PARTIES ARE NEVER OPTIONAL (owner, 21 Dec, after GPA Free Fire showed 22K while Nonstop Gaming alone had 38K and
+  s8ul_sid 11K; fans called it out publicly). Every number for an event, on the site or in a report / post / card, counts
+  official streams AND watch parties of THAT event's game together. Before any event number goes out:
+  1. A new tracker (preset or Liquipedia) for a game other than PUBG Mobile / BGMI: check events.GAME_WORDS has the game
+     (own words + YouTube card), or set game_rx / card_ok in the preset. The PUBG-era filters reject other games.
+  2. A preset with title_rx and an empty match list: test a real watch-party title AND a plain stage-name title
+     ("Free Fire India Finals - Day 3") against relevant() / wp_check() before shipping.
+  3. Cross-check after each broadcast day: every Indian channel live that day whose title names the event (YouTube: /api/past
+     titles; Kick: stored last title + Free Fire / game category readings) must be in the tracker's watch-party list.
+     A big creator missing = stop and fix, never publish.
+  4. Never write "no watch parties" or show an official-only peak as the game's peak without doing step 3.
+  5. Kick / scan raw readings (sc_samples) are kept only 3 days: a backfill must run inside that window.
 - Style of the site: dark (`#0b0b12`), lime `#b6f23a`, red labels `// LIKE THIS`, fonts Chakra Petch + Share Tech
   Mono, Indian number format (`1,82,200`). No emojis or em dashes in copy.
 
@@ -982,6 +994,7 @@ As of 26 Oct 2026:
 
 - 20 Dec (169): owner: "remove beast stats from twitch hes not a streamer, just keep maxtern and invadingdarkness in twitch". scene.TWITCH_INDIA = {officialmaxtern, invadingdarkness}; with TWITCH_ONLY (True) india_why says every other Twitch channel is not Indian, and mark_known_india unmarks them. overrides.json: the 18 other Twitch entries left "india" (Rachitroo included; notes say why). The daily review must not add Twitch channels to India. Sign tests set TWITCH_ONLY = False.
 - 21 Dec (170): owner: "why nonstop gaming not showing in watch part of google play arena?". GPA Free Fire (gpaff) counted no watch party all event: the watch-party check was PUBG-only (OTHER_SHOW / NOT_WP named "free fire", GAME_OK took only PUBG/BGMI YouTube cards) and title_rx-only presets (match: []) failed "names it only in hashtags" for titles without watch-party words. Now per game: events.GAME_WORDS / _game_words (the event's own game words are skipped, its own YouTube card is fine; presets may set game_rx / card_ok), and the hashtag check also reads title_rx. tests/test_wp_game.py. Past gpaff readings were not backfilled (the NODWIN report used each channel's own day data).
+- 21 Dec (171): owner: "How is ff peak only 22k while nonstop gaming himself got 35k ... sid and some more watch parties got around 10k". The gpaff page still showed NODWIN only. tracker/gpaffadd.py adds the Finals Day 3 (19 Dec) watch parties once from the site's own readings (sc_samples, else yt_vcurve): Nonstop Gaming (YT), s8ul_sid (Kick), Gaming Aura, ROCKY & RDX (Finals window only: GYC Asia before), Sharkshe S, Rupesh_-, ritikjain360 (Kick). ev_samples / ev_streams rows as watch parties, every 2-second total in the window raised by their viewers (old totals in ev_add_backup), kv fix_gpaff_add_v1, /api/health fixes.gpaff_add. Must run before 22 Dec ~21:00 IST (3-day raw window). The Kick Just Chatting giants those days (kaashplays, neyoo_gaming, rntxrohit, rajatpawar) were Bigg Boss finale watch parties, not GPA. Report: Free Fire 82,557 peak (19 Dec 7:49 PM IST, official + watch parties), ~300K hours. Known bug left: the tracker-to-rankings sync capped s8ul_sid's 19 Dec scan peak (11,181) to the tracker's 1,572. New rule in Rules: watch parties are never optional.
 
 ## Ideas not built yet
 
