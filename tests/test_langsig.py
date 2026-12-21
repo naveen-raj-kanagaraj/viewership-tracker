@@ -3,6 +3,8 @@ import os, sys, tempfile
 os.environ["TRACKER_DB"] = tempfile.mkdtemp() + "/a.db"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tracker import langsig, scene, store
+from tracker import scene as _sc
+_sc.TWITCH_ONLY = False      # these test the signs; Twitch India is the owner's two channels (20 Dec)
 scene._db()
 K = langsig.kind
 assert K("bhai kya shot tha") == "in" and K("नमस्ते भाई") == "in" and K("op bhai") == "in" and K("tum kaha se ho") == "in"

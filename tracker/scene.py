@@ -298,6 +298,12 @@ def mark_known_india() -> int:
     wrong += [s for s in ov_no if flags.get(s) == 1 and s not in wrong]
     right = [s for s in right if s not in ov_no] + [s for s in ov_yes if flags.get(s) == 0 and s not in right and s not in ov_no]
     wrong = [s for s in wrong if s not in ov_yes or s in ov_no]
+    with store.reading():                     # Twitch India: the owner's two channels only (20 Dec)
+        tw = store.conn().execute("SELECT sid, COALESCE(india,0) FROM sc_channels WHERE platform='twitch'").fetchall() if TWITCH_ONLY else []
+    tw_no = {r[0] for r in tw if r[0].lower() not in TWITCH_INDIA}
+    wrong += [r[0] for r in tw if r[1] and r[0] in tw_no and r[0] not in wrong]
+    right = [s for s in right if s not in tw_no] + [r[0] for r in tw if not r[1] and r[0].lower() in TWITCH_INDIA and r[0] not in right]
+    ov_no = set(ov_no) | tw_no
     with store.reading():                     # a YouTube channel's own country beats every other sign (owner, 8 Dec)
         fr = store.conn().execute("SELECT sid, COALESCE(india,0) FROM sc_channels WHERE platform='youtube' AND "
                                   "COALESCE(country,'-') NOT IN ('-','','IN')").fetchall()
@@ -395,6 +401,10 @@ _PREV_IND = {"set": frozenset()}         # channels flagged Indian in the databa
 NOT_INDIA_SIDS = {"twitch:guddu_kim", "twitch:olivescrossing", "twitch:sig07tv", "twitch:nozygoat"}
 # Indian, says the owner (23 Nov), whatever their titles say ('🇬🇧🇮🇳 British Indian Gamergirl')
 INDIA_SIDS = {"twitch:invadingdarkness"}
+# Twitch India is these channels only (owner, 20 Dec: "remove beast stats from twitch hes not a streamer, just keep
+# maxtern and invadingdarkness in twitch"): every other Twitch channel counts as not Indian, whatever its signs say
+TWITCH_INDIA = frozenset({"twitch:officialmaxtern", "twitch:invadingdarkness"})
+TWITCH_ONLY = True                     # False: Twitch channels judged by their signs like the others (tests of the signs)
 
 _FLAG = re.compile(r"([\U0001F1E6-\U0001F1FF]{2})")
 NOT_INDIA = re.compile(r"\b(pakistan|pakistani|karachi|lahore|islamabad|urdu|bangladesh|bangladeshi|dhaka|nepal|nepali|"
@@ -489,6 +499,8 @@ def india_why(x: dict, country: str = None, allow: set = frozenset()) -> tuple:
     if x.get("platform") == "tiktok" or sid.startswith("tiktok:"):
         return False, "TikTok is banned in India"
     from tracker import overrides
+    if TWITCH_ONLY and (x.get("platform") == "twitch" or sid.lower().startswith("twitch:")):
+        return (True, "owner: Indian") if sid.lower() in TWITCH_INDIA else (False, "owner: Twitch India is Maxtern and InvadingDarkness only")
     if sid.lower() in NOT_INDIA_SIDS or sid.lower() in overrides.not_india() or sid in overrides.not_india():
         return False, "owner: not Indian"
     if sid.lower() in INDIA_SIDS or sid.lower() in overrides.india() or sid in overrides.india():
