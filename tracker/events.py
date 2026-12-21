@@ -979,6 +979,34 @@ GAME_OK = re.compile(r"pubg|battlegrounds", re.I)
 OTHER_SHOW = re.compile(r"bigg?\s*boss|last\s*of\s*us|vanguard|뱅가드|upskill|\bffws\b|free\s*fire|valorant|\bgta\s*(v|5|6)\b|minecraft|"
                         r"\bcodm?\b|fortnite|roblox|mobile\s*legends|\bmlbb\b|rank\s*push|conqueror", re.I)
 _REJ = {}       # event -> {vid: {channel, channel_id, title, viewers, why, ts}}: candidates the check left out (last hour)
+# The words above were written for PUBG Mobile / BGMI events. A tracker for another game must not reject its own game:
+# Google Play Arena Free Fire (gpaff, 21 Dec) counted no watch party at all, because every one names "Free Fire"
+# (OTHER_SHOW) and YouTube's card says Free Fire (GAME_OK), Nonstop Gaming's 38K included. Per game: the words that
+# are the event's own game (skipped in OTHER_SHOW / NOT_WP) and the YouTube card that is fine.
+GAME_WORDS = {
+    "free fire": (r"free\s*fire|\bffm?\b|\bff\s*(max|live)\b|garena", r"free\s*fire"),
+    "mobile legends": (r"mobile\s*legends|\bmlbb\b|\bmlms\b|\bmoba\b", r"mobile\s*legends"),
+    "valorant": (r"valorant", r"valorant"),
+    "cod mobile": (r"\bcodm?\b|cod\s*mobile|call\s*of\s*duty", r"call\s*of\s*duty"),
+}
+
+
+def _game_words(ev: dict):
+    """(own-game regex, YouTube card regex) of the event's game, or (None, GAME_OK) for PUBG Mobile / BGMI."""
+    pr = PRESETS.get(ev.get("key", ""), {})
+    g = (pr.get("game") or ev.get("game") or "").lower()
+    own, card = GAME_WORDS.get(g, (None, None))
+    own = pr.get("game_rx") or own
+    card = pr.get("card_ok") or card
+    return (re.compile(own, re.I) if own else None), (re.compile(card, re.I) if card else GAME_OK)
+
+
+def _other(rx, ti: str, own):
+    """The first match of rx in the title that is not the event's own game."""
+    for m in rx.finditer(ti):
+        if own is None or not own.search(m.group(0)):
+            return m
+    return None
 
 
 def _official_s(ev: dict, s: dict) -> bool:
@@ -995,16 +1023,17 @@ def wp_check(ev: dict, s: dict) -> str:
     if s.get("vid") in ev.get("videos", []) + pr.get("videos_extra", []) or _forced_channel(ev, s):
         return ""                                # counted by hand
     ti = s.get("title") or ""
-    m = OTHER_SHOW.search(ti)
+    own, card_ok = _game_words(ev)
+    m = _other(OTHER_SHOW, ti, own)
     if m:
         return f'the title also names "{m.group(0).strip()}"'
     if WP_SAYS.search(ti):
         return ""
     terms = _terms(ev)
     bare = re.sub(r"#\S+", " ", ti).lower()
-    if not any(m in bare for m in terms):
-        return "the title names it only in hashtags or the channel name"
-    m = NOT_WP.search(ti)
+    if not any(m in bare for m in terms) and not (pr.get("title_rx") and re.search(pr["title_rx"], bare, re.I)):
+        return "the title names it only in hashtags or the channel name"     # GPA: title_rx only, no word list
+    m = _other(NOT_WP, ti, own)
     if m:
         return f'the title says "{m.group(0).strip()}"'
     if not platforms.is_other(s.get("vid", "")):
@@ -1013,7 +1042,7 @@ def wp_check(ev: dict, s: dict) -> str:
             g = scene._YCARD.get(s.get("vid", "")) or ""
         except Exception:
             g = ""
-        if g and not GAME_OK.search(g):
+        if g and not card_ok.search(g):
             return f"YouTube shows the game as {g}"
     return ""
 
@@ -1041,9 +1070,10 @@ def _card_filter(ev: dict, found: dict):
         scene._card_get(yt[:10], 4)
     except Exception as e:
         print(f"{ev['key']}: game cards: {str(e)[:100]}")
+    card_ok = _game_words(ev)[1]
     for v in yt:
         g = scene._YCARD.get(v) or ""
-        if g and not GAME_OK.search(g):
+        if g and not card_ok.search(g):
             _reject(ev, found[v], f"YouTube shows the game as {g}")
             found.pop(v, None)
 
