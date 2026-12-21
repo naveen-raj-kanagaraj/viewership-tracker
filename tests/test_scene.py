@@ -9,6 +9,8 @@ for f in ("sc.db", "sc.db-wal", "sc.db-shm"):
 os.environ.update(TWITCH_CLIENT_ID="x", TWITCH_CLIENT_SECRET="y", KICK_CLIENT_ID="k", KICK_CLIENT_SECRET="s")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); os.chdir(sys.path[0])
 from tracker import events, platforms, scene, store, web
+from tracker import scene as _sc
+_sc.TWITCH_ONLY = False      # these test the signs; Twitch India is the owner's two channels (20 Dec)
 
 def vr(vid, ch, cid, title, watching, logo="//yt3.ggpht.com/a.jpg"):
     return {"videoRenderer": {"videoId": vid, "title": {"runs": [{"text": title}]},

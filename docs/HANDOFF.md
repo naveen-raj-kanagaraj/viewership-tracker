@@ -980,6 +980,8 @@ As of 26 Oct 2026:
 
 - 20 Dec (168): owner: "i told you to not do this, you might miss lots of channels like jioblast, nodwin, kaashvi". ranks._viewbot drops only the blatant case: average above the whole follower / subscriber count AND peak above 3x it (avg >= 30). A peak spike alone, or an average under the followers, never drops a channel. Dropped channels: /api/dropped (owner only, signed in or the owner's device).
 
+- 20 Dec (169): owner: "remove beast stats from twitch hes not a streamer, just keep maxtern and invadingdarkness in twitch". scene.TWITCH_INDIA = {officialmaxtern, invadingdarkness}; with TWITCH_ONLY (True) india_why says every other Twitch channel is not Indian, and mark_known_india unmarks them. overrides.json: the 18 other Twitch entries left "india" (Rachitroo included; notes say why). The daily review must not add Twitch channels to India. Sign tests set TWITCH_ONLY = False.
+
 ## Ideas not built yet
 
 - YouTube Data API key path for channel country (to confirm a channel is Indian) and exact counts.

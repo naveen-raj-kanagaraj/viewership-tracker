@@ -4,6 +4,8 @@ os.environ["TRACKER_DB"] = tempfile.mkdtemp() + "/a.db"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from datetime import datetime
 from tracker import store, scene, ranks, events, ytextra, overrides
+from tracker import scene as _sc
+_sc.TWITCH_ONLY = False      # these test the signs; Twitch India is the owner's two channels (20 Dec)
 scene._db(); ytextra._db()
 # the repo copy is valid and has today's decisions
 repo = overrides._read(os.path.join(overrides.ROOT, "overrides.json"))
@@ -64,3 +66,9 @@ assert "kick:newin" in lb and not lb & {"yt:UCnep2", "yt:UCfake", "yt:UCnep"}, l
 R.text = "not json"
 assert not overrides.fetch() and "yt:UCnep" in overrides.not_india()
 print("OVERRIDES OK")
+# Twitch India: only Maxtern and InvadingDarkness (owner, 20 Dec)
+_sc.TWITCH_ONLY = True
+assert scene.india_why({"sid": "twitch:beaststatsofficial", "platform": "twitch", "title": "Indian Streamer React", "name": "x"})[0] is False
+assert scene.india_why({"sid": "twitch:officialmaxtern", "platform": "twitch", "title": "", "name": "Maxtern"})[0] is True
+assert scene.india_why({"sid": "twitch:InvadingDarkness", "platform": "twitch", "title": "", "name": "x"})[0] is True
+print("TWITCH INDIA OK")

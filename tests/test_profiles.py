@@ -3,6 +3,8 @@ import os, sys, tempfile
 os.environ["TRACKER_DB"] = tempfile.mkdtemp() + "/a.db"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tracker import scene, profiles, platforms, ytextra, store
+from tracker import scene as _sc
+_sc.TWITCH_ONLY = False      # these test the signs; Twitch India is the owner's two channels (20 Dec)
 scene._db(); ytextra._db(); profiles._db()
 W = lambda sid, title, bio: scene.india_why({"sid": sid, "platform": sid.split(":")[0], "title": title, "name": sid.split(":")[1], "bio": bio})
 assert W("twitch:a", "GTA 6 Live", "Mumbai based gamer | business: a@b.com") == (True, "bio: 'Mumbai'")
