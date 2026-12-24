@@ -52,4 +52,8 @@ R.update({"twitch:snax": {"size": 340039, "peak_all": 2150}, "yt:snaxg": {"size"
 scene._publish({r[0]: r for r in rows2}, {})
 assert [c["name"] for c in scene.search("snax", "global", kind="channels")["channels"]] == ["Snax Gaming", "Snax"]
 assert [c["name"] for c in scene.search("snax", "in", kind="channels")["channels"]] == ["Snax Gaming"]     # Twitch India: 2 channels only
+rows3 = [row("kick:krsnaxp", "krsnaxp", 121), row("kick:lammysnax", "lammysnax", 2264)]
+R.update({"kick:krsnaxp": {"size": 20, "peak_all": 121}, "kick:lammysnax": {"size": 6969, "peak_all": 2264}})
+scene._publish({r[0]: r for r in rows2 + rows3}, {})
+assert [c["name"] for c in scene.search("snax", "in", kind="channels")["channels"]] == ["Snax Gaming", "lammysnax"]
 print("SEARCH YT OK")
