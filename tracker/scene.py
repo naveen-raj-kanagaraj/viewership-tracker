@@ -6031,7 +6031,10 @@ def search(q: str, region: str = "in", limit: int = 20, kind: str = "all", when:
                 "peak": max(r[11] or 0, x.get("peak_all") or 0), "now": now, "subs": x.get("size"), "hours": x.get("live_all"),
                 "m": round(m, 2), "_s": 0.0}
     named = []
+    tw_off = region == "in" and TWITCH_ONLY                # India's Twitch is Maxtern and InvadingDarkness only (owner, 20 Dec)
     for sid, r in cand.items():
+        if tw_off and sid.startswith("twitch:") and sid not in TWITCH_INDIA:
+            continue
         m = name_match(q, r[1])
         if not m:
             continue
@@ -6040,11 +6043,15 @@ def search(q: str, region: str = "in", limit: int = 20, kind: str = "all", when:
             continue
         o = row(r, "name", m)
         p = _pop(x, r[11], now)
-        o["_s"] = (p + 4 * m) if prio == "popularity" and m >= .55 else (12 * m + p)
+        # 8 x match: the exact name beats a bigger channel that only starts with it unless that one is ~25x bigger
+        # (owner, 23 Dec: "Snax" on Twitch, 340K, came above Snax Gaming, 2.8M and a 418K peak)
+        o["_s"] = (p + 4 * m) if prio == "popularity" and m >= .55 else (8 * m + p)
         named.append(o)
     named.sort(key=lambda o: -o["_s"])
     titled = []
     for r in by_title:
+        if tw_off and r[0].startswith("twitch:") and r[0] not in TWITCH_INDIA:
+            continue
         x, now = R.get(r[0]) or {}, (live.get(r[0]) or {}).get("viewers") or 0
         if not _big_enough(x, r[11], now, 0):
             continue

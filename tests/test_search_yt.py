@@ -46,4 +46,10 @@ got = ytextra.keep_real("battlein", {"youtube": [
     "twitch": [{"sid": "twitch:x", "handle": "battleinx", "live": False}, {"sid": "twitch:battlein", "handle": "battlein", "live": False}], "kick": []})
 assert [x["sid"] for x in got["youtube"]] == ["yt:c", "yt:d"], got["youtube"]
 assert [x["sid"] for x in got["twitch"]] == ["twitch:battlein"]
+# the exact name vs a much bigger channel that starts with it (23 Dec: Snax on Twitch above Snax Gaming)
+rows2 = [row("twitch:snax", "Snax", 2150, title=""), row("yt:snaxg", "Snax Gaming", 417921)]
+R.update({"twitch:snax": {"size": 340039, "peak_all": 2150}, "yt:snaxg": {"size": 2_780_000, "peak_all": 417921, "live_all": 900000}})
+scene._publish({r[0]: r for r in rows2}, {})
+assert [c["name"] for c in scene.search("snax", "global", kind="channels")["channels"]] == ["Snax Gaming", "Snax"]
+assert [c["name"] for c in scene.search("snax", "in", kind="channels")["channels"]] == ["Snax Gaming"]     # Twitch India: 2 channels only
 print("SEARCH YT OK")
