@@ -18,6 +18,7 @@ import html
 import functools
 import json
 import os
+import math
 import re
 import threading
 import time
@@ -5922,12 +5923,64 @@ def search_index_loop():
         time.sleep(SEARCH_EVERY if _SIDX.get("ts") else 20)   # not built yet: try again soon
 
 
-def search(q: str, region: str = "in", limit: int = 20) -> dict:
-    """Any channel ever seen live whose name or recent stream title contains q (live titles included), plus matching
-    games/categories. Channels whose name matches come first, biggest first."""
+_WSPLIT = re.compile(r"[^0-9a-z\u0900-\u0dff]+")
+
+
+def _norm(t: str) -> str:
+    return _WSPLIT.sub("", (t or "").lower())
+
+
+def name_match(q: str, name: str) -> float:
+    """How well a channel name matches the search, YouTube-like: 1 the exact name (spaces and dots ignored: "battle in"
+    = "Battle.In"), .8 the name starts with it, .7 a whole word of the name, .55 a word starts with it, .35 inside a
+    word, 0 not in the name."""
+    qn, nn = _norm(q), _norm(name)
+    if not qn or not nn:
+        return 0.0
+    if nn == qn:
+        return 1.0
+    if nn.startswith(qn):
+        return .8
+    words = [w for w in _WSPLIT.split((name or "").lower()) if w]
+    if qn in words:
+        return .7
+    if any(w.startswith(qn) for w in words):
+        return .55
+    return .35 if qn in nn else 0.0
+
+
+def _pop(x: dict, peak=0, now=0) -> float:
+    """How big a channel is: subscribers / followers, best live peak, hours watched all time (its legacy), on log
+    scale so a 5M channel beats a 5K one by a lot and a 2-subscriber account counts for almost nothing."""
+    subs = x.get("size") or 0
+    pk = max(x.get("peak_all") or 0, peak or 0, now or 0)
+    hw = x.get("live_all") or 0
+    return math.log10(1 + max(subs, 40 * pk)) + .3 * math.log10(1 + hw)    # a 50K live peak counts like 2M subscribers
+
+
+def _big_enough(x: dict, peak, now, m: float) -> bool:
+    """No throwaway accounts (owner, 23 Dec: "dont show irrelevant channels ... not some random account that has scout
+    name"): 1,000+ subscribers, or a 50+ live peak, or live now to 20+; the exact name needs only 100 / 10."""
+    subs, pk = x.get("size") or 0, max(x.get("peak_all") or 0, peak or 0)
+    if subs >= 1000 or pk >= 50 or (now or 0) >= 20:
+        return True
+    return m >= 1.0 and (subs >= 100 or pk >= 10)
+
+
+WHEN = {"today": 86400, "week": 7 * 86400, "month": 30 * 86400, "year": 365 * 86400}
+
+
+def search(q: str, region: str = "in", limit: int = 20, kind: str = "all", when: str = "", prio: str = "relevance") -> dict:
+    """The search bar (owner, 23 Dec: "just like youtube"). kind: all | channels | live | videos | shorts | recent;
+    when: today | week | month | year (videos); prio: relevance (how well it matches, then how big) | popularity
+    (biggest first among good matches). Channels: name matches ranked by match x size, throwaway accounts left out;
+    streams whose live / recent title matches after them. Plus games, tournaments and videos."""
     q = (q or "").strip().lower()[:60]
+    kind = kind if kind in ("all", "channels", "live", "videos", "shorts", "recent") else "all"
+    prio = "popularity" if prio == "popularity" else "relevance"
+    empty = {"channels": [], "categories": [], "tournaments": [], "videos": [], "live": [], "kind": kind}
     if len(q) < 2:
-        return {"channels": [], "categories": []}
+        return empty
     region = _region(region)
     if not _SIDX["ts"]:
         _search_quick()                       # never the full build inside a search: the rankings' channels for now
@@ -5936,49 +5989,90 @@ def search(q: str, region: str = "in", limit: int = 20) -> dict:
     except RuntimeError:
         with _lock:
             live = dict(_LIVE)
+    from tracker import ranks
+    R = ranks._R.get("rows") or {}
     rows, bl = _SIDX["rows"], (_SIDX.get("blobs") or {}).get("in" if region == "in" else "global")
+    cand = {}
     if bl and "\x00" not in q:
-        by_name = [rows[i] for i in _find(bl["names"], bl["idx"], q, limit)]
-        if " " in q and len(by_name) < limit:    # "invading darkness" finds InvadingDarkness (9 Dec)
-            got = {r[0] for r in by_name}
-            by_name += [rows[i] for i in _find(bl["names"], bl["idx"], q.replace(" ", ""), limit) if rows[i][0] not in got]
-        by_title = [rows[i] for i in _find(bl["titles"], bl["idx"], q, limit, skip=lambda i: q in rows[i][2])]
+        many = 300 if len(q) <= 3 else 1500                # "tv", "xa": thousands of hits, the biggest 300 are plenty
+        for qq in {q, q.replace(" ", "")} | ({q.replace(" ", ".")} if " " in q else set()):
+            for i in _find(bl["names"], bl["idx"], qq, many):
+                cand.setdefault(rows[i][0], rows[i])
+        by_title = [rows[i] for i in _find(bl["titles"], bl["idx"], q, 200, skip=lambda i: rows[i][0] in cand)]
     else:
-        by_name, by_title = [], []
+        by_title = []
         for r in rows:
             if region == "in" and not r[10]:
                 continue
-            if q in r[2]:
-                if len(by_name) < limit:
-                    by_name.append(r)
-            elif len(by_title) < limit and q in r[3]:
+            if q in r[2] or q.replace(" ", "") in r[2]:
+                cand.setdefault(r[0], r)
+            elif len(by_title) < 200 and q in r[3]:
                 by_title.append(r)
-            if len(by_name) >= limit and len(by_title) >= limit:
-                break
-    have = {r[0] for r in by_name + by_title}
+    seen_t = {r[0] for r in by_title}
     for sid, x in live.items():                       # live right now but newer than the index
-        if sid in have or region == "in" and not x.get("india", True):
+        if sid in cand or sid in seen_t or region == "in" and not x.get("india", True):
             continue
         nm, tt = (x.get("name") or "").lower(), (x.get("title") or "").lower()
-        if q in nm or q in tt:
-            (by_name if q in nm else by_title).append((sid, x.get("name") or "", nm, tt, x.get("platform"), x.get("url"),
-                                                       x.get("logo") or "", x.get("seen"), x.get("game"), x.get("title") or "",
-                                                       1, x.get("viewers") or 0))
-    out = []
-    for r in by_name[:limit] + by_title[:limit]:
+        if name_match(q, nm) or q in tt:
+            r = (sid, x.get("name") or "", nm, tt, x.get("platform"), x.get("url"), x.get("logo") or "", x.get("seen"),
+                 x.get("game"), x.get("title") or "", 1, x.get("viewers") or 0)
+            if name_match(q, nm):
+                cand[sid] = r
+            else:
+                by_title.append(r)
+
+    def row(r, by, m=0.0):
         lv = live.get(r[0]) or {}
-        out.append({"sid": r[0], "name": r[1], "platform": r[4], "url": r[5], "logo": _logo({"sid": r[0], "logo": r[6]}),
-                    "last_live": r[7], "game": lv.get("game") or r[8], "title": lv.get("title") or r[9],
-                    "by": "name" if q in r[2] else "title", "peak": r[11], "now": lv.get("viewers") or 0})
-    games = [g for g in _SIDX["games"] if q in g.lower() and g not in (ALL, "Other") and shown(g)][:8]
-    try:
-        from tracker import vsearch                # video titles too (owner, 19 Dec)
-        vids = vsearch.search(q, region)
-    except Exception as e:
-        print(f"Search videos: {str(e)[:120]}")
-        vids = []
-    return {"channels": out, "categories": [{"game": g, "slug": slug(g), "art": cat_art(g)} for g in games],
-            "tournaments": search_tours(q, region), "videos": vids}
+        x = R.get(r[0]) or {}
+        now = lv.get("viewers") or 0
+        return {"sid": r[0], "name": r[1], "platform": r[4], "url": r[5], "logo": _logo({"sid": r[0], "logo": r[6]}),
+                "last_live": r[7], "game": lv.get("game") or r[8], "title": lv.get("title") or r[9], "by": by,
+                "peak": max(r[11] or 0, x.get("peak_all") or 0), "now": now, "subs": x.get("size"), "hours": x.get("live_all"),
+                "m": round(m, 2), "_s": 0.0}
+    named = []
+    for sid, r in cand.items():
+        m = name_match(q, r[1])
+        if not m:
+            continue
+        x, now = R.get(sid) or {}, (live.get(sid) or {}).get("viewers") or 0
+        if not _big_enough(x, r[11], now, m):
+            continue
+        o = row(r, "name", m)
+        p = _pop(x, r[11], now)
+        o["_s"] = (p + 4 * m) if prio == "popularity" and m >= .55 else (12 * m + p)
+        named.append(o)
+    named.sort(key=lambda o: -o["_s"])
+    titled = []
+    for r in by_title:
+        x, now = R.get(r[0]) or {}, (live.get(r[0]) or {}).get("viewers") or 0
+        if not _big_enough(x, r[11], now, 0):
+            continue
+        o = row(r, "title")
+        o["_s"] = math.log10(1 + now) * 3 + _pop(x, r[11], now)
+        titled.append(o)
+    titled.sort(key=lambda o: -o["_s"])
+    for o in named + titled:
+        o.pop("_s", None)
+    livenow = sorted([o for o in named + titled if o["now"]], key=lambda o: -o["now"])
+    games = [g for g in _SIDX["games"] if q in g.lower() and g not in (ALL, "Other") and shown(g)][:8] if kind == "all" else []
+    vids = []
+    if kind in ("all", "videos", "shorts", "recent", "live"):
+        try:
+            from tracker import vsearch                # video titles too (owner, 19 Dec)
+            vk = {"all": "any", "videos": "video", "shorts": "short", "recent": "any", "live": "live"}[kind]
+            since = time.time() - WHEN.get(when or ("month" if kind == "recent" else ""), 0) if (when in WHEN or kind == "recent") else 0
+            vids = vsearch.search(q, region, limit=8 if kind == "all" else 30, vkind=vk, since=since,
+                                  order="date" if kind == "recent" else prio)
+        except Exception as e:
+            print(f"Search videos: {str(e)[:120]}")
+    if kind == "live":
+        vids = [v for v in vids if v.get("now")]
+    nch = {"all": 8, "channels": limit, "live": 0}.get(kind, 0)
+    return {"channels": (named[:nch] + titled[:max(0, min(5, nch - len(named[:nch])))]) if nch else [],
+            "live": livenow[:12] if kind in ("all", "live") else [],
+            "categories": [{"game": g, "slug": slug(g), "art": cat_art(g)} for g in games],
+            "tournaments": search_tours(q, region) if kind == "all" else [], "videos": vids, "kind": kind,
+            "strong": sum(1 for o in named if o["m"] >= .7)}
 
 
 _TPK = {}

@@ -1131,6 +1131,37 @@ def recent_views(sid: str) -> dict:
             "subs": (R[-1][1] - R[0][1]) if R[0][1] is not None and R[-1][1] is not None else None}
 
 
+_SUBS = re.compile(r"([\d.,]+)\s*([KMB]?)\s*subscriber", re.I)
+
+
+def subs_num(text: str) -> int:
+    """'1.2K subscribers' -> 1200, '5.3M subscribers' -> 5300000, '2 subscribers' -> 2; unknown -> 0."""
+    m = _SUBS.search(text or "")
+    if not m:
+        return 0
+    try:
+        return int(float(m.group(1).replace(",", "")) * {"": 1, "K": 1e3, "M": 1e6, "B": 1e9}[m.group(2).upper()])
+    except ValueError:
+        return 0
+
+
+def keep_real(q: str, res: dict) -> dict:
+    """Search results from YouTube, Twitch and Kick, minus throwaway accounts (owner, 23 Dec: "dont show irrelevant
+    channels ... not some random account that has scout name"): YouTube 1,000+ subscribers (the exact name or handle:
+    100+), biggest first; Twitch live now or the exact login; Kick the exact channel (it is looked up by name)."""
+    from tracker import scene
+    out = {"youtube": [], "twitch": [], "kick": []}
+    for x in res.get("youtube") or []:
+        n = subs_num(x.get("subs_text"))
+        exact = scene.name_match(q, x.get("name") or "") >= 1 or scene.name_match(q, (x.get("handle") or "").lstrip("@")) >= 1
+        if n >= 1000 or (exact and n >= 100):
+            out["youtube"].append({**x, "subs": n})
+    out["youtube"].sort(key=lambda x: -x["subs"])
+    out["twitch"] = [x for x in res.get("twitch") or [] if x.get("live") or scene.name_match(q, x.get("handle") or "") >= 1]
+    out["kick"] = list(res.get("kick") or [])
+    return out
+
+
 def track_found(res: dict) -> int:
     """Follow every channel a search turned up (daily stats start without anyone opening them). Only adds rows:
     the stats loop reads them in batches (YouTube: 1 API unit per 50 channels)."""

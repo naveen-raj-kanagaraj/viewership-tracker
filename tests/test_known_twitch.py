@@ -19,6 +19,8 @@ platforms._get = lambda *a, **k: {}
 rows = scene.platform_india("twitch", {})
 assert asked == ["invadingdarkness"] and [r["vid"] for r in rows] == ["twitch:invadingdarkness"], (asked, rows)
 # search with a space
+from tracker import ranks
+ranks._R["rows"] = {"twitch:invadingdarkness": {"peak_all": 190}}   # his rankings row: search leaves out channels that never drew viewers
 scene._SIDX.update(rows=[], blobs=None, ts=0)
 scene._search_build()
 assert [x["sid"] for x in scene.search("invading darkness", "global")["channels"]] == ["twitch:invadingdarkness"]

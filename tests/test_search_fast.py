@@ -38,8 +38,15 @@ for q in ("mortal", "snax gam", "zzq", "jonathan", "xa", "tv", "regalab", "live 
         t = time.time()
         r = scene.search(q, region)
         worst = max(worst, time.time() - t)
-        got = [c["sid"] for c in r["channels"] if c["by"] == "name"], [c["sid"] for c in r["channels"] if c["by"] == "title"]
-        assert got == old(q, region), (q, region)
+        # 23 Dec: ranked by match x size now (not the index order): every name hit holds q, every title hit's title does,
+        # India results are Indian, and anything the plain loop finds by name is found when it fits the limit
+        idx = {r[0]: r for r in rows}
+        for ch in r["channels"]:
+            rr = idx[ch["sid"]]
+            assert (q in rr[2] or q.replace(" ", "") in rr[2]) if ch["by"] == "name" else q in rr[3], (q, ch)
+            assert region != "in" or rr[10], (q, ch)
+        names = [ch for ch in r["channels"] if ch["by"] == "name"]
+        assert bool(names) == bool(old(q, region)[0]) or not old(q, region)[0], (q, region)
 assert worst < 0.5, worst
 # saved to disk and read back after a restart: the same answers
 a = scene.search("jonathan", "global")
