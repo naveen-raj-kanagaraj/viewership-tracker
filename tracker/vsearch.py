@@ -279,8 +279,20 @@ def find(q: str, region: str = "global", limit: int = 8) -> list:
     return res[:limit]
 
 
-def search(q: str, region: str = "global", limit: int = 8) -> list:
-    """The search bar's VIDEOS: live streams whose title matches first, then the index's hits, with what a row shows."""
+def _tmatch(q: str, t: str) -> float:
+    """How well a title matches: 1 the words as a phrase on word edges, .8 the phrase anywhere, .5 every word somewhere."""
+    q, t = " ".join(_words(q)), _low(t)
+    if not q or not t:
+        return 0.0
+    if re.search(r"(^|[^0-9a-z])" + re.escape(q) + r"($|[^0-9a-z])", t):
+        return 1.0
+    return .8 if q in t else .5
+
+
+def search(q: str, region: str = "global", limit: int = 8, vkind: str = "any", since: float = 0, order: str = "relevance") -> list:
+    """The search bar's VIDEOS: live streams whose title matches first, then the index's hits, with what a row shows.
+    vkind: any | video (uploads, no Shorts, no past live streams) | short | live (live now and past live streams);
+    since: uploaded after this time; order: relevance (phrase match, then how watched) | popularity (most watched) | date."""
     from tracker import store, scene
     ws = _words(q)
     if not ws or len(" ".join(ws)) < 3:
@@ -290,18 +302,22 @@ def search(q: str, region: str = "global", limit: int = 8) -> list:
         lv = dict(scene._LIVE)
     except RuntimeError:
         lv = {}
-    for sid, x in lv.items():                   # live now: one stream per channel, the channel's title is its title
-        st = x.get("streams") or {}
-        if len(st) != 1 or (region == "in" and not x.get("india", True)):
-            continue
-        t = _low(x.get("title"))
-        if t and all(w in t for w in ws):
-            vid, now = next(iter(st.items()))
-            live.append((now or 0, vid, sid, x))
+    if vkind in ("any", "live"):
+        for sid, x in lv.items():               # live now: one stream per channel, the channel's title is its title
+            st = x.get("streams") or {}
+            if len(st) != 1 or (region == "in" and not x.get("india", True)):
+                continue
+            t = _low(x.get("title"))
+            if t and all(w in t for w in ws):
+                vid, now = next(iter(st.items()))
+                if now and now >= 20:
+                    live.append((now or 0, vid, sid, x))
     live.sort(key=lambda r: -r[0])
-    live = live[:4]
+    live = live[:4 if vkind == "any" else 12]
     lids = {r[1] for r in live}
-    hits = [v for _, v in find(q, region, limit + 4) if v not in lids]
+    filt = vkind != "any" or since or order == "date"
+    hits = [v for _, v in find(q, region, (limit * 12 if filt else limit + 4))] 
+    hits = [v for v in hits if v not in lids]
     rows = {}
     if hits:
         try:
@@ -317,16 +333,28 @@ def search(q: str, region: str = "global", limit: int = 8) -> list:
     for now, vid, sid, x in live:
         out.append({"vid": vid, "title": x.get("title") or "", "sid": sid, "channel": x.get("name") or "", "platform": x.get("platform"),
                     "logo": scene._logo({"sid": sid, "logo": x.get("logo") or ""}), "now": now, "views": None, "peak": None,
-                    "ts": None, "thumb": _thumb(vid)})
+                    "ts": None, "thumb": _thumb(vid), "live": True, "short": False})
+    got = []
     for vid in hits:
         r = rows.get(vid)
         if not r:
             continue
+        is_live, is_short = bool(r[5]), bool(r[6])
+        if (vkind == "video" and (is_live or is_short)) or (vkind == "short" and not is_short) or (vkind == "live" and not is_live):
+            continue
+        if since and (r[4] or 0) < since:
+            continue
         cur = lv.get(r[2]) or {}
-        out.append({"vid": vid, "title": r[1] or "", "sid": r[2], "channel": r[7] or "", "platform": r[9] or (r[2] or ":").split(":")[0],
-                    "logo": scene._logo({"sid": r[2], "logo": r[8] or ""}), "now": (cur.get("streams") or {}).get(vid) or 0,
-                    "views": r[3], "peak": r[10], "ts": r[4], "live": bool(r[5]), "short": bool(r[6]), "thumb": _thumb(vid)})
-    return out[:limit]
+        o = {"vid": vid, "title": r[1] or "", "sid": r[2], "channel": r[7] or "", "platform": r[9] or (r[2] or ":").split(":")[0],
+             "logo": scene._logo({"sid": r[2], "logo": r[8] or ""}), "now": (cur.get("streams") or {}).get(vid) or 0,
+             "views": r[3], "peak": r[10], "ts": r[4], "live": is_live, "short": is_short, "thumb": _thumb(vid)}
+        sc = _score(r[3], r[10])
+        o["_k"] = (r[4] or 0) if order == "date" else sc if order == "popularity" else 6 * _tmatch(q, r[1]) + math.log10(sc + 1)
+        got.append(o)
+    got.sort(key=lambda o: -o["_k"])
+    for o in got:
+        o.pop("_k", None)
+    return (out + got)[:limit]
 
 
 def _thumb(vid: str) -> str:

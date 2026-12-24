@@ -1092,7 +1092,13 @@ def scene_search():
     q = (request.args.get("q") or "").strip().lower()[:60]
     region = request.args.get("region", "global")
     region = region if region in scene.REGIONS else "global"
-    return _memo(f"/api/search:{region}:{q}", 20, _jdump(lambda: scene.search(q, region)), "application/json")
+    kind = request.args.get("type", "all")
+    kind = kind if kind in ("all", "channels", "live", "videos", "shorts", "recent") else "all"
+    when = request.args.get("when", "")
+    when = when if when in scene.WHEN else ""
+    prio = "popularity" if request.args.get("prio") == "popularity" else "relevance"
+    return _memo(f"/api/search:{region}:{q}:{kind}:{when}:{prio}", 20,
+                 _jdump(lambda: scene.search(q, region, kind=kind, when=when, prio=prio)), "application/json")
 
 
 # ---------- media kits, shortlist, data API (tracker/kit.py) ----------
@@ -1727,7 +1733,7 @@ def scene_lookup():
         return Response('{"youtube":[],"twitch":[],"kick":[]}', mimetype="application/json")
 
     def build():
-        res = ytextra.lookup(q)
+        res = ytextra.keep_real(q, ytextra.lookup(q))   # no throwaway accounts, and only those get followed
         allsids = [x["sid"] for L in res.values() for x in L]
         with __import__("tracker").store.reading():
             known = {r[0] for r in scene._db().execute(

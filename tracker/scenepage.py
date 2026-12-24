@@ -177,6 +177,14 @@ input{background:var(--card2);border:1px solid var(--line);color:var(--ink);font
 .sres{position:absolute;z-index:40;left:16px;right:16px;top:100%;margin-top:-6px;background:var(--bg2);border:1px solid var(--line);max-height:70vh;overflow:auto;box-shadow:0 20px 40px rgba(0,0,0,.5)}
 .sres:empty{display:none}.sres .h{padding:8px 14px 4px;font:12px "Barlow Condensed",sans-serif;color:var(--muted);letter-spacing:.06em}
 .sres .gc{margin:4px 14px;background:var(--card)}
+.sres .schips{position:sticky;top:0;z-index:2;display:flex;gap:8px;flex-wrap:wrap;padding:10px 14px;background:var(--bg2);border-bottom:1px solid var(--line)}
+.sres .schips button,.sres .sfp button{font:600 13px "Barlow",sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+.sres .schips button.on{background:var(--ink);color:var(--bg2);border-color:var(--ink)}.sres .schips .flt{margin-left:auto}.sres .schips .flt.on{background:none;color:var(--lime);border-color:var(--lime)}
+.sres .sfp{display:flex;gap:28px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--bg2)}.sres .sfp>div{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sres .sfp b{font:12px "Barlow Condensed",sans-serif;letter-spacing:.06em;color:var(--muted);margin-right:4px;font-weight:600}.sres .sfp button.on{border-color:var(--lime);color:var(--lime)}
+.sres .smore{display:block;padding:8px 14px;font:600 13px "Barlow",sans-serif;color:var(--lime);border-top:1px solid var(--line)}
+@media(max-width:640px){.sres .schips{flex-wrap:nowrap;overflow-x:auto}.sres .schips .flt{margin-left:0}}
+
 .sres .vrow{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 14px;color:var(--ink);text-decoration:none;border-top:1px solid var(--line)}
 .sres .vrow:hover{background:var(--card);text-decoration:none}
 .sres .vrow .th{position:relative;width:96px;height:54px;border-radius:6px;overflow:hidden;background:#1a1a26;display:grid;place-items:center}
@@ -256,7 +264,7 @@ body{font-size:14px}.wrap{padding:0 12px 20px}
 .otg .lvb{display:inline-block;background:#ff4d5e;color:#fff;font:700 10px "Barlow Condensed",sans-serif;letter-spacing:.08em;padding:0 5px;margin-right:5px}.otmore{color:var(--muted);font-size:12px;margin-top:10px}.otmore a{color:var(--muted)}
 </style></head><body>
 <div class="top"><div class="in"><a class="brand" href="__HOME__">__BRAND__</a><span class="beta" title="Under testing: numbers may be incomplete or change">BETA</span><span class="rg" id="rg"></span><span class="upd"><span class="dot"></span><span>UPDATED </span><b id="upd">-</b></span><button class="sbtn" id="sbtn" aria-label="Search streamers"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button></div>
-<div class="sbox" id="sbox"><input id="gs" type="search" placeholder="Search a streamer, stream title or game" autocomplete="off"><div class="sres" id="sres"></div></div>
+<div class="sbox" id="sbox"><input id="gs" type="search" placeholder="Search channels, live streams, videos or games" autocomplete="off"><div class="sres" id="sres"></div></div>
 <nav class="secnav" id="secnav"></nav></div>
 <div class="wrap">
 <div class="crumb" id="crumb"></div>
@@ -354,29 +362,51 @@ setH('h1',CAT?`<em>${esc(CATNAME)}</em> live ${WHERE}`:SEC?`<em>${esc(SECNAME[SE
 setT('intro','YouTube, Kick, Twitch and TikTok, updated every 2 seconds.');
 document.getElementById('secard').style.display='none';
 if(GL&&!CAT&&!SEC){if(window.innerWidth<640){const g=document.getElementById('gcardw');g.style.marginTop='12px';document.getElementById('hcs').after(g)}setTimeout(()=>{document.getElementById('gframe').src='/map?embed=1'},1200)}else{document.getElementById('gcardw').remove();document.getElementById('hero').classList.add('noglobe')}
-{const sb=document.getElementById('sbox'),gs=document.getElementById('gs'),sr=document.getElementById('sres');let st=null,sq='';
+{const sb=document.getElementById('sbox'),gs=document.getElementById('gs'),sr=document.getElementById('sres');let st=null,sq='',SK='all',SW='',SP='relevance',SF=false;
+ // YouTube-style search (owner, 23 Dec): chips All / Channels / Live / Videos / Shorts / Recently uploaded, Filters with
+ // Upload date and Prioritize (YouTube's own menus since Jan 2026), channels ranked by match and size, no throwaway accounts
  document.getElementById('sbtn').onclick=()=>{const on=sb.classList.toggle('on');document.getElementById('sbtn').classList.toggle('on',on);if(on)gs.focus()};
  document.addEventListener('keydown',e=>{if(e.key==='/'&&document.activeElement.tagName!=='INPUT'){e.preventDefault();sb.classList.add('on');gs.focus()}if(e.key==='Escape'){sb.classList.remove('on');sr.innerHTML=''}});
- gs.oninput=()=>{clearTimeout(st);st=setTimeout(async()=>{const v=gs.value.trim();sq=v;if(v.length<2){sr.innerHTML='';return}
-  try{const j=await (await fetch('/api/search?region='+REGION+'&q='+encodeURIComponent(v))).json();if(sq!==v)return;
-   const C=j.channels||[],G=j.categories||[],TT=j.tournaments||[];
-   const tmeta=t=>[t.status==='predict'?'<b style="color:var(--lime,#b6f23a)">PLAY NOW · FREE</b>':t.status==='locked'?'PICKS LOCKED · SEE RESULTS':t.status==='tracked'?'<b style="color:var(--lime,#b6f23a)">TRACKED</b>':t.status==='upcoming'?'UPCOMING':t.status==='ended'?'ENDED':'ON NOW',esc(t.game||''),t.start?new Date(t.start+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'})+(t.end&&t.end!==t.start?' to '+new Date(t.end+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'}):''):''].filter(Boolean).join(' · ');
-   const V=j.videos||[];
-   // videos whose title matches (owner, 19 Dec): before the streamers unless a streamer's name matched
-   const VH=V.length?`<div class="h">VIDEOS</div>`+V.map(x=>`<a class="vrow" href="${RP}/v/${encodeURIComponent(x.vid)}"><span class="th">${x.thumb?`<img src="${esc(x.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:av({sid:x.sid,name:x.channel,logo:x.logo})}${x.now?'<i>LIVE</i>':''}</span><span style="min-width:0"><div class="vt">${esc(x.title)}</div><div class="ds">${esc(x.channel)}${({youtube:' · YouTube',kick:' · Kick',twitch:' · Twitch',tiktok:' · TikTok'})[x.platform]||''}${x.ts?' · '+ago(x.ts):''}</div></span><span class="vv">${x.now?full(x.now)+'<small>watching</small>':x.views?fmt(x.views)+'<small>views</small>':x.peak?fmt(x.peak)+'<small>live peak</small>':''}</span></a>`).join(''):'';
-   const CHH=C.length?`<div class="h">STREAMERS & STREAMS</div>`+C.map(x=>`<a class="row" href="${RP}/ch/${encodeURIComponent(x.sid)}"><span></span>${av(x)}<span style="min-width:0"><div class="nm">${esc(x.name)}<span class="pf">${({youtube:'YouTube',kick:'Kick',twitch:'Twitch',tiktok:'TikTok'})[x.platform]||''}</span></div><div class="ds">${x.now?`<span class="lv">LIVE</span>${full(x.now)} watching`:x.last_live?'Last live '+ago(x.last_live):''}${x.game?' · '+esc(x.game):''}</div>${x.title?`<div class="ds" style="color:${x.by==='title'?'var(--ink)':''}">${esc(x.title)}</div>`:''}</span><span class="vv">${fmt(Math.max(x.peak,x.now))}<small>best peak</small></span></a>`).join(''):'';
-   sr.innerHTML=(TT.length?`<div class="h">TOURNAMENTS</div>`+TT.map(t=>`<a class="gc" href="${esc(t.url)}">${art(t.game,t.art)}<span class="n">${esc(t.name)}<small style="display:block;font-weight:500;font-size:12px;color:var(--muted,#8d8ca3);margin-top:2px">${tmeta(t)}</small></span></a>`).join(''):'')+(G.length?`<div class="h">GAMES & CATEGORIES</div>`+G.map(g=>`<a class="gc" href="${CU(esc(g.slug))}">${art(g.game,g.art)}<span class="n">${esc(g.game)}</span></a>`).join(''):'')+
-    (C.some(x=>x.by==='name')?CHH+VH:VH+CHH)||
-    `<div class="empty" id="snone">No streamer, stream or video matching "${esc(v)}" has been seen ${WHERE} yet.</div>`;
-   const shown=new Set(C.map(x=>x.sid));
-   // YouTube's own channel search: channels this site hasn't seen live (opening one starts tracking it daily)
-   if(v.length>=3){sr.insertAdjacentHTML('beforeend','<div class="h" id="ytw">SEARCHING YOUTUBE, TWITCH AND KICK...</div>');
-    const y=await (await fetch('/api/lookup?q='+encodeURIComponent(v))).json();if(sq!==v)return;const w=document.getElementById('ytw');if(w)w.remove();
-    for(const [pl,lab] of [['youtube','YOUTUBE CHANNELS'],['twitch','TWITCH CHANNELS'],['kick','KICK CHANNELS']]){
+ const PF={youtube:'YouTube',kick:'Kick',twitch:'Twitch',tiktok:'TikTok'};
+ const CH=[['all','All'],['channels','Channels'],['live','Live'],['videos','Videos'],['shorts','Shorts'],['recent','Recently uploaded']];
+ const WH=[['','Any time'],['today','Today'],['week','This week'],['month','This month'],['year','This year']];
+ const bar=()=>`<div class="schips">${CH.map(([k,l])=>`<button data-k="${k}" class="${k===SK?'on':''}">${l}</button>`).join('')}<button data-f="1" class="flt${SF||SW||SP!=='relevance'?' on':''}">Filters</button></div>`+
+  (SF?`<div class="sfp"><div><b>UPLOAD DATE</b>${WH.map(([k,l])=>`<button data-w="${k}" class="${k===SW?'on':''}">${l}</button>`).join('')}</div><div><b>PRIORITIZE</b>${[['relevance','Relevance'],['popularity','Popularity']].map(([k,l])=>`<button data-p="${k}" class="${k===SP?'on':''}">${l}</button>`).join('')}</div></div>`:'');
+ sr.addEventListener('click',e=>{const b=e.target.closest('.schips button,.sfp button,[data-more]');if(!b)return;e.preventDefault();
+  if(b.dataset.f)SF=!SF;else if(b.dataset.k!==undefined)SK=b.dataset.k;else if(b.dataset.w!==undefined)SW=b.dataset.w;else if(b.dataset.p)SP=b.dataset.p;else if(b.dataset.more)SK=b.dataset.more;
+  run(true)});
+ const chRow=x=>`<a class="row" href="${RP}/ch/${encodeURIComponent(x.sid)}"><span></span>${av(x)}<span style="min-width:0"><div class="nm">${esc(x.name)}<span class="pf">${PF[x.platform]||''}</span>${x.now?' <span class="lv">LIVE</span>':''}</div><div class="ds">${[x.subs?fmt(x.subs)+(x.platform==='youtube'?' subscribers':' followers'):'',x.hours?fmt(x.hours)+' hours watched':'',x.game?esc(x.game):''].filter(Boolean).join(' · ')}</div>${x.now?`<div class="ds">${full(x.now)} watching now</div>`:x.by==='title'&&x.title?`<div class="ds" style="color:var(--ink)">${esc(x.title)}</div>`:x.last_live?`<div class="ds">Last live ${ago(x.last_live)}</div>`:''}</span><span class="vv">${x.now?full(x.now)+'<small>watching</small>':x.peak?fmt(x.peak)+'<small>best peak</small>':''}</span></a>`;
+ const vRow=x=>`<a class="vrow" href="${RP}/v/${encodeURIComponent(x.vid)}"><span class="th">${x.thumb?`<img src="${esc(x.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:av({sid:x.sid,name:x.channel,logo:x.logo})}${x.now?'<i>LIVE</i>':x.short?'<i style="background:#7c5cff">SHORT</i>':x.live?'<i style="background:#3a3950">STREAM</i>':''}</span><span style="min-width:0"><div class="vt">${esc(x.title)}</div><div class="ds">${esc(x.channel)}${PF[x.platform]?' · '+PF[x.platform]:''}${x.ts?' · '+ago(x.ts):''}</div></span><span class="vv">${x.now?full(x.now)+'<small>watching</small>':x.views?fmt(x.views)+'<small>views</small>':x.peak?fmt(x.peak)+'<small>live peak</small>':''}</span></a>`;
+ const tmeta=t=>[t.status==='predict'?'<b style="color:var(--lime,#b6f23a)">PLAY NOW · FREE</b>':t.status==='locked'?'PICKS LOCKED · SEE RESULTS':t.status==='tracked'?'<b style="color:var(--lime,#b6f23a)">TRACKED</b>':t.status==='upcoming'?'UPCOMING':t.status==='ended'?'ENDED':'ON NOW',esc(t.game||''),t.start?new Date(t.start+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'})+(t.end&&t.end!==t.start?' to '+new Date(t.end+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'}):''):''].filter(Boolean).join(' · ');
+ const more=(k,l)=>`<a class="smore" href="#" data-more="${k}">${l}</a>`;
+ async function run(keep){const v=gs.value.trim();sq=v;if(v.length<2){sr.innerHTML='';return}
+  const key=v+'|'+SK+'|'+SW+'|'+SP;run.k=key;
+  try{const j=await (await fetch(`/api/search?region=${REGION}&type=${SK}&when=${SW}&prio=${SP}&q=${encodeURIComponent(v)}`)).json();if(run.k!==key)return;
+   const C=j.channels||[],G=j.categories||[],TT=j.tournaments||[],V=j.videos||[],L=j.live||[];let h='';
+   if(SK==='all'){
+    const TH=TT.length?`<div class="h">TOURNAMENTS</div>`+TT.map(t=>`<a class="gc" href="${esc(t.url)}">${art(t.game,t.art)}<span class="n">${esc(t.name)}<small style="display:block;font-weight:500;font-size:12px;color:var(--muted,#8d8ca3);margin-top:2px">${tmeta(t)}</small></span></a>`).join(''):'';
+    const GH=G.length?`<div class="h">GAMES & CATEGORIES</div>`+G.map(g=>`<a class="gc" href="${CU(esc(g.slug))}">${art(g.game,g.art)}<span class="n">${esc(g.game)}</span></a>`).join(''):'';
+    const top=C.filter(x=>x.by==='name').slice(0,6),ids=new Set(top.map(x=>x.sid));
+    const CHH=top.length?`<div class="h">CHANNELS</div>`+top.map(chRow).join('')+(C.length>top.length||top.length>=6?more('channels','All channels'):''):'';
+    const LV=L.filter(x=>!ids.has(x.sid)).slice(0,4);
+    const LH=LV.length?`<div class="h">LIVE NOW</div>`+LV.map(chRow).join('')+more('live','All live'):'';
+    const VH=V.length?`<div class="h">VIDEOS</div>`+V.slice(0,6).map(vRow).join('')+more('videos','All videos'):'';
+    h=TH+GH+(j.strong?CHH+LH+VH:LH+VH+CHH);
+   }else if(SK==='channels'){h=C.length?C.map(chRow).join(''):''}
+   else if(SK==='live'){h=(L.length?`<div class="h">CHANNELS LIVE NOW</div>`+L.map(chRow).join(''):'')+(V.length?`<div class="h">LIVE STREAMS</div>`+V.map(vRow).join(''):'')}
+   else{h=V.map(vRow).join('')}
+   sr.innerHTML=bar()+(h||`<div class="empty" id="snone">Nothing ${({all:'',channels:'among channels ',live:'live ',videos:'among videos ',shorts:'among Shorts ',recent:'uploaded recently '})[SK]}matching "${esc(v)}" ${WHERE} yet.</div>`);
+   // channels this site hasn't seen live, from YouTube, Twitch and Kick: only when few real ones matched, and only real
+   // channels (1,000+ subscribers; the exact name 100+), biggest first
+   if(v.length>=3&&(SK==='all'||SK==='channels')&&(j.strong||0)<3){const y=await (await fetch('/api/lookup?q='+encodeURIComponent(v))).json();if(run.k!==key)return;
+    const shown=new Set(C.map(x=>x.sid));let add='';
+    for(const [pl,lab] of [['youtube','MORE ON YOUTUBE'],['twitch','MORE ON TWITCH'],['kick','MORE ON KICK']]){
      const Y=(y[pl]||[]).filter(x=>!shown.has(x.sid));if(!Y.length)continue;Y.forEach(x=>shown.add(x.sid));
-     const n=document.getElementById('snone');if(n)n.remove();
-     sr.insertAdjacentHTML('beforeend',`<div class="h">${lab}</div>`+Y.map(x=>`<a class="row" href="${RP}/ch/${encodeURIComponent(x.sid)}"><span></span>${av({...x,platform:pl})}<span style="min-width:0"><div class="nm">${esc(x.name)}<span class="pf">${({youtube:'YouTube',kick:'Kick',twitch:'Twitch',tiktok:'TikTok'})[x.platform]||''}</span>${x.live?' <span class="lv">LIVE</span>':''}</div><div class="ds">${esc([x.handle&&x.handle!==x.name?x.handle:'',x.subs_text].filter(Boolean).join(' · '))}</div><div class="ds">${x.known?'Tracked on this site':'Added now: daily stats start today'}</div></span><span class="vv"></span></a>`).join(''))}}
-  }catch(e){}},250)}}
+     add+=`<div class="h">${lab}</div>`+Y.map(x=>`<a class="row" href="${RP}/ch/${encodeURIComponent(x.sid)}"><span></span>${av({...x,platform:pl})}<span style="min-width:0"><div class="nm">${esc(x.name)}<span class="pf">${PF[pl]||''}</span>${x.live?' <span class="lv">LIVE</span>':''}</div><div class="ds">${esc([x.handle&&x.handle!==x.name?x.handle:'',x.subs?fmt(x.subs)+' subscribers':x.subs_text].filter(Boolean).join(' · '))}</div></span><span class="vv"></span></a>`).join('')}
+    if(add){const n=document.getElementById('snone');if(n)n.remove();sr.insertAdjacentHTML('beforeend',add)}}
+  }catch(e){}}
+ gs.oninput=()=>{clearTimeout(st);st=setTimeout(()=>run(),250)};
+ gs.addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(st);run()}})}
 if(CAT)document.getElementById('gcard').style.display='none';
 if(!CAT&&!SEC)document.querySelector('.two').style.display='none';
 // Home: five-row cards for today (live now, streamers, channels, trending videos, moments), filtered by one category

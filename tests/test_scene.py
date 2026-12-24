@@ -242,7 +242,8 @@ assert sc.tournament("CEGC 2026 day 3 | BGMI", "BGMI") == "CEGC"
 j = c.get("/api/search?q=soul&region=global").get_json()
 assert any(x["name"] == "Soul Aman" for x in j["channels"]), j
 assert c.get("/api/search?q=bgm&region=in").get_json()["categories"][0]["game"] == "BGMI"
-assert c.get("/api/search?q=a").get_json() == {"channels": [], "categories": []}
+_e = c.get("/api/search?q=a").get_json()
+assert _e["channels"] == [] and _e["categories"] == [] and _e["videos"] == [], _e
 g = c.get("/api/geo").get_json()
 assert any(z["country"] == "IN" and z["num"] == 356 and z["top"] for z in g["countries"]), g
 assert sc.country_of("United States") == ("US", 840, "United States") and sc.country_of("-") is None
