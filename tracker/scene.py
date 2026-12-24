@@ -5963,6 +5963,8 @@ def _big_enough(x: dict, peak, now, m: float) -> bool:
     """No throwaway accounts (owner, 23 Dec: "dont show irrelevant channels ... not some random account that has scout
     name"): 1,000+ subscribers, or a 50+ live peak, or live now to 20+; the exact name needs only 100 / 10."""
     subs, pk = x.get("size") or 0, max(x.get("peak_all") or 0, peak or 0)
+    if 0 < m < .55:                                    # only inside a word ("krsnaxp" for snax): a real audience only
+        return subs >= 10000 or pk >= 500 or (now or 0) >= 100
     if subs >= 1000 or pk >= 50 or (now or 0) >= 20:
         return True
     return m >= 1.0 and (subs >= 100 or pk >= 10)
