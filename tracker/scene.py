@@ -5926,7 +5926,8 @@ def search_index_loop():
 _WSPLIT = re.compile(r"[^0-9a-z\u0900-\u0dff]+")
 
 
-def _norm(t: str) -> str:
+def _snorm(t: str) -> str:
+    """A name with spaces, dots and symbols taken out ("Battle.In" -> "battlein"), for search only."""
     return _WSPLIT.sub("", (t or "").lower())
 
 
@@ -5934,7 +5935,7 @@ def name_match(q: str, name: str) -> float:
     """How well a channel name matches the search, YouTube-like: 1 the exact name (spaces and dots ignored: "battle in"
     = "Battle.In"), .8 the name starts with it, .7 a whole word of the name, .55 a word starts with it, .35 inside a
     word, 0 not in the name."""
-    qn, nn = _norm(q), _norm(name)
+    qn, nn = _snorm(q), _snorm(name)
     if not qn or not nn:
         return 0.0
     if nn == qn:
