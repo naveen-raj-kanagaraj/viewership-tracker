@@ -844,8 +844,15 @@ const QS=()=>'region='+REGION+(SEC?'&sec='+SEC:'')+(CAT?'&cat='+CAT:'');
 async function load(){if(window.__F&&per==='today'){const f=window.__F;window.__F=null;const d=await f;if(d){D=d;LASTOK=Date.now();render();return}}try{const r=await fetch('/api/scene?'+QS()+'&period='+per+'&t='+Math.floor(Date.now()/20000),{cache:'no-store'});D=await r.json();LASTOK=Date.now();render()}catch(e){}}
 let LASTOK=0;function updLabel(){const a=LASTOK?Math.round((Date.now()-LASTOK)/1000):null,old=D&&D.updated&&Date.now()/1000-D.updated>600;
  setT('upd',old?'paused '+Math.round((Date.now()/1000-D.updated)/60)+' min':a===null?'-':a+'s ago')}
-async function loadLive(){if(!D||document.hidden)return;try{const r=await fetch('/api/scene/live?'+QS()+'&t='+Math.floor(Date.now()/2000),{cache:'no-store'});const j=await r.json();
+// lite=1 (24 Dec, speed): streams the page already has come as numbers only; name, title and logo are kept from
+// before. A stream it doesn't have yet without them: the full list once (at most every 5 s).
+let FULLAT=0;
+async function loadLive(){if(!D||document.hidden)return;try{const r=await fetch('/api/scene/live?'+QS()+'&lite=1&t='+Math.floor(Date.now()/2000),{cache:'no-store'});const j=await r.json();
+ if(j.lite){const old=new Map((D.live||[]).map(x=>[x.sid,x]));let miss=0;
+  j.live=(j.live||[]).map(x=>{if(x.name!==undefined)return x;const o=old.get(x.sid);if(!o){miss++;return null}return {...o,...x}}).filter(Boolean);
+  if(miss&&Date.now()-FULLAT>5000){FULLAT=Date.now();load()}}
  ['updated','fresh','india_total','live_total','live_count','kpis','sections','platforms','categories','tournaments','live'].forEach(k=>D[k]=j[k]);LASTOK=Date.now();render()}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&D&&Date.now()-LASTOK>60000)load()});
 load();setInterval(load,30000);setInterval(loadLive,2000);
 setInterval(()=>{if(!D)return;updLabel();
  document.querySelectorAll('.ev .v[data-ns]').forEach(e=>{if(e.dataset.ns)e.textContent=cdTxt(+e.dataset.ns)})},1000);

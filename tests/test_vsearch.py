@@ -49,3 +49,18 @@ vsearch._mem_free = mf; vsearch.VIDX_MB = 3500
 from tracker import scenepage
 h = scenepage.build_html("global") if hasattr(scenepage, "build_html") else ""
 print("VSEARCH OK")
+# 24 Dec: saved to disk and loaded after a restart (no rebuild), new videos added on top; filters
+vsearch.MEM_FLOOR = 0
+vsearch.build()                                    # build() saves it
+assert vsearch.health()["from_score"] == 0 and vsearch.health()["saved_min_ago"] is not None
+assert os.path.exists(vsearch._disk_path())
+n = vsearch._V["n"]
+vsearch._V.update(tiers={}, pend={}, n=0, ts=0, maxrow=0)
+assert vsearch._load() and vsearch._V["n"] == n and "aaaaaaaaaaa" in [v for _, v in vsearch.find("grand finals", "global")]
+c.execute("INSERT INTO yt_videos (vid, sid, ts, title, views, live, short) VALUES ('ggggggggggg','yt:UCsnax',?,'Grand finals clutch #shorts',9000,0,1)", (int(time.time()),))
+c.commit()
+vsearch.add_new()
+assert [v["vid"] for v in vsearch.search("grand finals", "global", 10, vkind="short")] == ["ggggggggggg"]
+assert "ggggggggggg" not in [v["vid"] for v in vsearch.search("grand finals", "global", 10, vkind="video")]
+assert [v["vid"] for v in vsearch.search("grand finals", "global", 10, vkind="any", order="date") if not v["now"]][0] == "ggggggggggg"   # live now first, then newest
+print("VSEARCH DISK OK")
