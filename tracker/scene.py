@@ -6055,7 +6055,8 @@ def search(q: str, region: str = "in", limit: int = 20, kind: str = "all", when:
         if tw_off and r[0].startswith("twitch:") and r[0] not in TWITCH_INDIA:
             continue
         x, now = R.get(r[0]) or {}, (live.get(r[0]) or {}).get("viewers") or 0
-        if not _big_enough(x, r[11], now, 0):
+        # a stream title that mentions it: live now to 20+, or a real audience ("krsnaxp" for snax: 20 followers)
+        if not (now >= 20 or (x.get("size") or 0) >= 10000 or max(x.get("peak_all") or 0, r[11] or 0) >= 500):
             continue
         o = row(r, "title")
         o["_s"] = math.log10(1 + now) * 3 + _pop(x, r[11], now)
