@@ -56,4 +56,8 @@ rows3 = [row("kick:krsnaxp", "krsnaxp", 121), row("kick:lammysnax", "lammysnax",
 R.update({"kick:krsnaxp": {"size": 20, "peak_all": 121}, "kick:lammysnax": {"size": 6969, "peak_all": 2264}})
 scene._publish({r[0]: r for r in rows2 + rows3}, {})
 assert [c["name"] for c in scene.search("snax", "in", kind="channels")["channels"]] == ["Snax Gaming", "lammysnax"]
+rows4 = rows2 + rows3[1:] + [row("kick:tt", "krsnaxp2", 121, title="watching snax live")]
+R["kick:tt"] = {"size": 20, "peak_all": 121}
+scene._publish({r[0]: r for r in rows4}, {})
+assert "krsnaxp2" not in [c["name"] for c in scene.search("snax", "in", kind="all")["channels"]]
 print("SEARCH YT OK")
