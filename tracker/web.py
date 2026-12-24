@@ -1065,11 +1065,41 @@ def section_india(sec):
     return _sec_page(sec, "in")
 
 
+_LSTAT = {}         # (region, section, category) -> {sid: (what a row shows besides its numbers, since when)}
+LIVE_STATIC = ("platform", "name", "url", "logo", "game", "title", "section")
+LITE_FULL_S = 90     # a stream new or changed in the last 90 s comes whole; the rest as numbers only
+
+
+def _live_lite(key, d: dict) -> dict:
+    """Owner, 24 Dec: "site takes too long to load". The 2-second poll sent 300 streams whole every time (173 KB,
+    56 KB gzipped: titles 40 KB, logos 37 KB, almost never changing): ~1.7 MB a minute and a 173 KB parse on a phone
+    every 2 s. lite=1: numbers only for streams the page already has (it keeps their name, title and logo)."""
+    now = time.time()
+    seen = _LSTAT.setdefault(key, {})
+    out = []
+    for r in d.get("live") or []:
+        st = tuple(r.get(k) for k in LIVE_STATIC)
+        was = seen.get(r["sid"])
+        if not was or was[0] != st:
+            was = seen[r["sid"]] = (st, now, now)
+        else:
+            seen[r["sid"]] = (st, was[1], now)
+        out.append(r if now - was[1] < LITE_FULL_S else {k: v for k, v in r.items() if k not in LIVE_STATIC})
+    if len(seen) > 3000:
+        for sid in [s for s, v in seen.items() if now - v[2] > 3600]:
+            seen.pop(sid, None)
+    return {**d, "live": out, "lite": 1}
+
+
 @app.route("/api/scene/live")
 def scene_live():
-    """The 2-second part: totals, platforms, live categories, tournaments, live streams."""
+    """The 2-second part: totals, platforms, live categories, tournaments, live streams (lite=1: see _live_lite)."""
     from tracker import scene
     cat, region, sec = _scene_args()
+    if request.args.get("lite") == "1":
+        key = (region, sec, cat)
+        return _memo(f"/api/scene/live:{region}:{sec}:{cat}:lite", 1.5,
+                     _jdump(lambda: _live_lite(key, scene.live_data(cat, region, sec))), "application/json")
     return _memo(f"/api/scene/live:{region}:{sec}:{cat}", 1.5, _jdump(lambda: scene.live_data(cat, region, sec)),
                  "application/json")
 

@@ -64,6 +64,7 @@ def _mem_free() -> int:
 
 
 def _read(after: int, limit: int = CHUNK, india: bool = True):
+    """New videos after a rowid, with their live peak and India flag (add_new: a few thousand rows, the joins are fine)."""
     from tracker import store, scene
     ch = "COALESCE(ch.india,0)" if india else "0"
     join = "LEFT JOIN sc_vstreams s ON s.vid=v.vid" + (" LEFT JOIN sc_channels ch ON ch.sid=v.sid" if india else "")
@@ -72,30 +73,28 @@ def _read(after: int, limit: int = CHUNK, india: bool = True):
                                    f"FROM yt_videos v {join} WHERE v.rowid>? ORDER BY v.rowid LIMIT ?", (after, limit)).fetchall()
 
 
-def _scan(fn, india=True) -> int:
-    """Every row of yt_videos through fn(rows), in short reads. The last rowid read (-1: gave up).
-    A read stopped by the log checkpointer (it interrupts readers) is read again from where it was, many times over
-    (20 Dec: the first build on the server read 10.8M rows, then gave up after 5 stopped reads in a row)."""
-    last, tries = 0, 0
+def _chunks(sql: str, after: int = 0, limit: int = CHUNK):
+    """(rowid, ...) rows of a table in short reads by rowid; a read stopped by the log checkpointer is read again
+    (many times over: 20 Dec the first build gave up after 5 stopped reads in a row). Yields lists of rows."""
+    from tracker import store, scene
+    last, tries = after, 0
     while True:
         try:
-            rows = _read(last, CHUNK, india)
+            with store.reading():
+                rows = scene._db().execute(sql, (last, limit)).fetchall()
             tries = 0
         except Exception as e:
             tries += 1
             _V["last_error"] = f"after rowid {last}: {str(e)[:100]}"
             if tries > 60:
-                print(f"Video index: gave up {_V['last_error']}")
-                _V["failed"] += 1
-                return -1
+                raise RuntimeError(_V["last_error"])
             time.sleep(min(30, 2 * tries))
             continue
         if not rows:
-            return last
-        if fn(rows) is False:
-            return rows[-1][0]
+            return
+        yield rows
         last = rows[-1][0]
-        time.sleep(0.05)                          # leave room for the scan and the pages
+        time.sleep(0.02)                          # leave room for the scan and the pages
 
 
 def _segment(items: list) -> dict:
@@ -113,68 +112,123 @@ def _segment(items: list) -> dict:
             "score": array.array("I", (it[0] for it in items)), "india": bytearray(it[3] for it in items), "n": len(items)}
 
 
+def _disk_path() -> str:
+    from tracker import store
+    return os.path.join(os.path.dirname(os.path.abspath(store.DB_PATH)), "video_index.pkl.gz")
+
+
+def _save():
+    """The built index to disk, so a restart (every update) loads it in seconds instead of rebuilding for hours
+    (24 Dec: four updates in a day and the index never finished: video search empty)."""
+    import gzip, pickle
+    try:
+        with _LOCK:
+            snap = {"tiers": {t: list(v) for t, v in _V["tiers"].items()}, "n": _V["n"], "bytes": _V["bytes"], "ts": _V["ts"],
+                    "maxrow": _V["maxrow"], "total": _V["total"], "floor": _V["floor"], "stopped": _V["stopped"], "v": 2}
+        tmp = _disk_path() + ".tmp"
+        with gzip.open(tmp, "wb", compresslevel=1) as f:
+            pickle.dump(snap, f, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, _disk_path())
+        _V["saved"] = int(time.time())
+    except Exception as e:
+        print(f"Video index save: {str(e)[:150]}")
+        try:
+            os.remove(_disk_path() + ".tmp")
+        except OSError:
+            pass
+
+
+def _load() -> bool:
+    """The index saved by the last run (at most 2 days old); the videos added since come in through add_new."""
+    import gzip, pickle
+    p = _disk_path()
+    try:
+        if not os.path.exists(p) or time.time() - os.path.getmtime(p) > 2 * 86400:
+            return False
+        t0 = time.time()
+        _V["phase"] = "loading"
+        with gzip.open(p, "rb") as f:
+            snap = pickle.load(f)
+        if snap.get("v") != 2:
+            return False
+        with _LOCK:
+            _V.update(tiers=snap["tiers"], pend={}, n=snap["n"], bytes=snap["bytes"], ts=snap["ts"], maxrow=snap["maxrow"],
+                      total=snap["total"], floor=snap["floor"], stopped=snap["stopped"], added_new=0)
+        _V["loaded_s"] = round(time.time() - t0, 1)
+        print(f"Video index: {snap['n']:,} videos loaded from disk in {time.time() - t0:.0f}s")
+        return True
+    except Exception as e:
+        print(f"Video index load: {str(e)[:150]}")
+        return False
+    finally:
+        _V["phase"] = ""
+
+
 def build():
+    """One pass over yt_videos in rowid order, no joins (24 Dec: the old build joined every row to sc_vstreams and
+    sc_channels, random reads on the VM's disk: ~5K rows a minute, days for 11M). Live peaks and Indian channels are
+    read into memory first, each in its own short reads."""
     if _V["busy"]:
         return
     _V["busy"] = True
     t0 = time.time()
     try:
-        # 1. count: videos and bytes in each tier
-        cnt, byt = [0] * NB, [0] * NB
-        _V["phase"] = "counting"
-
-        def count(rows):
-            for _, vid, title, views, peak, _i in rows:
-                if title:
-                    t = _tier(_score(views, peak))
-                    cnt[t] += 1
-                    byt[t] += _est(title, vid)
-            _V["read"] = sum(cnt)
-        if _scan(count, india=False) < 0:
-            return
-        # what fits: VIDX_MB, and the memory the server has now (the old index stays until the new one is ready)
-        budget = min(VIDX_MB, max(0, _mem_free() - MEM_FLOOR)) * 1_000_000
-        floor, used = 0, 0
-        for t in range(NB - 1, -1, -1):
-            if used + byt[t] > budget:
-                floor = t + 1
-                break
-            used += byt[t]
-        min_score = 0 if floor == 0 else int(10 ** (floor / 10)) - 1
-        # 2. keep
+        _V["phase"] = "peaks"
+        peaks = {}
+        for rows in _chunks("SELECT rowid, vid, peak FROM sc_vstreams WHERE rowid>? AND peak>0 ORDER BY rowid LIMIT ?"):
+            for _, vid, pk in rows:
+                peaks[vid] = pk
+        _V["phase"] = "channels"
+        india = set()
+        for rows in _chunks("SELECT rowid, sid FROM sc_channels WHERE rowid>? AND india=1 ORDER BY rowid LIMIT ?"):
+            india.update(r[1] for r in rows)
         _V["phase"] = "reading"
-        tiers, pend, kept, stop = {}, {}, [0], [""]
-
-        def keep(rows):
-            for _, vid, title, views, peak, india in rows:
+        # what fits: VIDX_MB and the memory the server has now (the old index stays until the new one is ready); past
+        # it the least watched tier goes, so the biggest videos are always all in and health says from what score
+        budget = min(VIDX_MB, max(0, _mem_free() - MEM_FLOOR)) * 1_000_000
+        pend, tiers, cnt, byt = {}, {}, [0] * NB, [0] * NB
+        floor, total, seen, stop, last = 0, 0, 0, "", 0
+        for rows in _chunks("SELECT rowid, vid, sid, title, COALESCE(views,0) FROM yt_videos WHERE rowid>? ORDER BY rowid LIMIT ?"):
+            for rid, vid, sid, title, views in rows:
                 if not title:
                     continue
-                sc = _score(views, peak)
+                total += 1
+                sc = _score(views, peaks.get(vid, 0))
                 t = _tier(sc)
                 if t < floor:
                     continue
                 p = pend.setdefault(t, [])
-                p.append((sc, vid, _low(title), 1 if india else 0))
+                p.append((sc, vid, _low(title), 1 if sid in india else 0))
+                cnt[t] += 1
+                byt[t] += _est(title, vid)
                 if len(p) >= SEG:
                     tiers.setdefault(t, []).append(_segment(p))
                     pend[t] = []
-                kept[0] += 1
-            _V["read"] = kept[0]
+            while sum(byt) > budget and floor < NB:     # over the budget: drop the smallest tier
+                tiers.pop(floor, None)
+                pend.pop(floor, None)
+                cnt[floor] = byt[floor] = 0
+                floor += 1
+            seen += len(rows)
+            last = rows[-1][0]
+            _V.update(read=sum(cnt), scanned=seen, rowid=last)
             if _mem_free() < MEM_FLOOR:
-                stop[0] = f"stopped at {kept[0]:,} videos: the server had less than {MEM_FLOOR} MB free"
-                return False
-        last = _scan(keep)
-        if last < 0:
-            return
+                stop = f"stopped at {sum(cnt):,} videos: the server had less than {MEM_FLOOR} MB free"
+                break
+        kept = sum(cnt)
+        min_score = 0 if floor == 0 else int(10 ** (floor / 10)) - 1
+        del peaks, india
         for t, p in pend.items():
             if p:
                 tiers.setdefault(t, []).append(_segment(p))
         size = sum(len(s["text"]) + len(s["vids"]) + 13 * s["n"] for segs in tiers.values() for s in segs)
         with _LOCK:
-            _V.update(tiers=tiers, pend={}, n=kept[0], bytes=size, ts=time.time(), maxrow=last, total=sum(cnt),
-                      floor=min_score, stopped=stop[0], build_s=round(time.time() - t0), added_new=0)
-        print(f"Video index: {kept[0]:,} of {sum(cnt):,} videos, {size / 1e6:.0f} MB, in {time.time() - t0:.0f}s"
-              + (f", from score {min_score:,}" if min_score else "") + (f"; {stop[0]}" if stop[0] else ""))
+            _V.update(tiers=tiers, pend={}, n=kept, bytes=size, ts=time.time(), maxrow=last, total=total,
+                      floor=min_score, stopped=stop, build_s=round(time.time() - t0), added_new=0)
+        print(f"Video index: {kept:,} of {total:,} videos ({seen:,} rows), {size / 1e6:.0f} MB, in {time.time() - t0:.0f}s"
+              + (f", from score {min_score:,}" if min_score else "") + (f"; {stop}" if stop else ""))
+        _V["phase"] = "saving"
+        _save()
     except Exception as e:
         print(f"Video index build: {str(e)[:150]}")
         _V["failed"] += 1
@@ -220,6 +274,12 @@ def add_new() -> int:
 
 def loop():
     time.sleep(int(os.getenv("VIDX_DELAY", "240")))     # after the start's own work
+    if _load():                                        # the last run's index: searchable within seconds of a restart
+        add_new()
+        until = _V["ts"] + REBUILD
+        while time.time() < until:
+            time.sleep(NEW_EVERY)
+            add_new()
     while True:
         build()
         if not _V["ts"]:                    # it didn't finish: again in 10 minutes, not in 12 hours
@@ -228,7 +288,8 @@ def loop():
         until = time.time() + REBUILD
         while time.time() < until:
             time.sleep(NEW_EVERY)
-            add_new()
+            if add_new() and time.time() - (_V.get("saved") or 0) > 3 * 3600:
+                _save()                         # the new videos too, every few hours
 
 
 def _words(q: str) -> list:
@@ -365,4 +426,6 @@ def health() -> dict:
     return {"videos": _V["n"], "of": _V["total"], "mb": round(_V["bytes"] / 1e6), "from_score": _V["floor"],
             "added_since_build": _V["added_new"], "stopped": _V["stopped"], "phase": _V["phase"] or None,
             "built_min_ago": round((time.time() - _V["ts"]) / 60, 1) if _V["ts"] else None, "build_s": _V["build_s"],
-            "busy": _V["busy"], "read": _V["read"], "failed": _V["failed"], "last_error": _V.get("last_error", "")}
+            "busy": _V["busy"], "read": _V["read"], "scanned": _V.get("scanned", 0), "rowid": _V.get("rowid", 0),
+            "saved_min_ago": round((time.time() - _V["saved"]) / 60, 1) if _V.get("saved") else None,
+            "loaded_s": _V.get("loaded_s"), "failed": _V["failed"], "last_error": _V.get("last_error", "")}
