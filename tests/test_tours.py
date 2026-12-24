@@ -67,7 +67,9 @@ assert c.get("/global/t/no-such-thing").status_code == 404
 j = c.get("/api/tour?region=global&t=ffws-global-finals-2026").get_json(); assert j["peak"] == 85000
 j = c.get("/api/tours?region=global").get_json(); assert j["tournaments"][0]["slug"] == "ffws-global-finals-2026"
 
-# search: from memory, names before titles, biggest first, India filter
+# search: from memory, names before titles, biggest first, India filter (23 Dec: size from the rankings rows)
+from tracker import ranks
+ranks._R["rows"] = {"yt:ffid": {"peak_all": 41000}, "yt:ffbr": {"peak_all": 31000}, "yt:ffin": {"peak_all": 13000}, "yt:other": {"peak_all": 5000}}
 scene._search_build()
 r = scene.search("ff", "global")
 assert r["channels"] and r["channels"][0]["sid"] in ("yt:ffid", "yt:ffbr", "yt:ffin")
