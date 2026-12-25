@@ -11,6 +11,6 @@ os.environ["XMAS"] = "0"; assert not xmas.snippet(ist(2026, 12, 25))
 os.environ["XMAS"] = "1"; s = xmas.snippet(ist(2026, 3, 3)); assert s and "true" in s.split("if(!")[1][:12]
 os.environ.pop("XMAS")
 s = xmas.SNIPPET
-assert "pointer-events:none" in s and "prefers-reduced-motion" in s and "window.top!==window.self" in s and "lge_xmas_off" in s
+assert "pointer-events:none" in s and "prefers-reduced-motion" in s and "window.top!==window.self" in s and "lge_xmas_off" in s and "xlights" in s
 assert "lgexmas" in polish.head() or not xmas.in_season()
 print("XMAS OK")
