@@ -94,7 +94,7 @@ CSS = r'''<style id="lgexmas">
 :root{--xt:clamp(58px,calc((100vw - 1190px)/2),150px)}
 #xglow{position:fixed;top:0;left:0;right:0;bottom:0;pointer-events:none;z-index:23;background:radial-gradient(ellipse 460px 340px at 0% 100%,rgba(255,168,80,.11),transparent 70%),linear-gradient(180deg,rgba(255,196,120,.07),transparent 110px)}
 #xsnow{position:fixed;top:0;left:0;width:100vw;height:100vh;pointer-events:none;z-index:24}
-#xlights{position:fixed;top:0;left:0;width:100vw;height:44px;z-index:101;pointer-events:none;overflow:visible}
+#xlights{position:absolute;top:100%;left:0;width:100%;height:40px;z-index:1;pointer-events:none;overflow:visible}#xlights.xfix{position:fixed;top:0;width:100vw;z-index:101}
 #xtree{position:fixed;left:2px;bottom:0;z-index:25;width:var(--xt);height:calc(var(--xt)*1.3125);pointer-events:none;filter:drop-shadow(0 8px 14px rgba(0,0,0,.5))}
 .tw{animation:xtw 2.2s ease-in-out infinite}.tw2{animation:xtw 3s ease-in-out infinite}
 @keyframes xtw{50%{opacity:.3}}
@@ -111,7 +111,7 @@ body.xoff #xsnow,body.xoff #xtree,body.xoff #xsled,body.xoff #xlights,body.xoff 
 #xsled .rn{animation:xtw .9s ease-in-out infinite}
 #xsled .sp{animation:xsp 1.1s ease-out infinite}
 @keyframes xsp{0%{opacity:0;transform:translateX(-10px)}30%{opacity:1}100%{opacity:0;transform:translateX(14px)}}
-@media(max-width:600px){:root{--xt:56px}#xbtn{left:62px;bottom:8px;font-size:10px;padding:3px 8px;min-height:24px}body.xoff #xbtn{left:8px}#xsled{top:230px;width:180px;height:50px}#xlights{height:32px}}
+@media(max-width:600px){:root{--xt:56px}#xbtn{left:62px;bottom:8px;font-size:10px;padding:3px 8px;min-height:24px}body.xoff #xbtn{left:8px}#xsled{top:230px;width:180px;height:50px}}
 @media(prefers-reduced-motion:reduce){#xsled{display:none}.tw,.tw2,.lb{animation:none!important}}
 </style>'''
 
@@ -124,15 +124,23 @@ function start(){var b=document.body;if(!b||document.getElementById('xtree'))ret
  b.insertAdjacentHTML('beforeend','<div id="xglow" aria-hidden="true"></div><canvas id="xsnow" aria-hidden="true"></canvas><svg id="xlights" aria-hidden="true"></svg>'+ART.tree+ART.sled+'<button id="xbtn" type="button">'+(off?'Show Christmas':'Hide Christmas')+'</button>');
  var btn=document.getElementById('xbtn');btn.onclick=function(){off=!off;b.classList.toggle('xoff',off);btn.textContent=off?'Show Christmas':'Hide Christmas';try{localStorage.setItem('lge_xmas_off',off?'1':'0')}catch(e){}};
  var L=document.getElementById('xlights');
- function lights(){var w=innerWidth,mob=w<600,sp=mob?60:96,h=mob?32:44,sag=mob?12:17,n=Math.ceil(w/sp)+1,o=['<defs>'+ART.grads+'</defs>'],k=0;
-  L.setAttribute('viewBox','0 0 '+w+' '+h);
-  for(var i=0;i<n;i++){var x0=i*sp-sp/3,xm=x0+sp/2;o.push('<path d="M'+x0+' 1 Q'+xm+' '+(sag*2)+' '+(x0+sp)+' 1" stroke="#2c2a22" stroke-width="1.4" fill="none"/>');
-   for(var j=0;j<2;j++){var tt=j?0.72:0.3,x=x0+sp*tt,y=(1-tt)*(1-tt)*1+2*(1-tt)*tt*sag*2+tt*tt*1,c=k%5,star=(k%4===3),dl=((k*0.53)%2.4).toFixed(2),du=(1.8+(k%3)*0.6).toFixed(1);
-    o.push('<g class="lb" style="animation:xtw '+du+'s ease-in-out '+dl+'s infinite"><circle cx="'+x+'" cy="'+(y+8)+'" r="'+(mob?10:14)+'" fill="url(#xl'+c+')"/></g>');
-    if(star){var s='',R=mob?6.5:8.5,r=R*0.42;for(var q=0;q<10;q++){var a=-Math.PI/2+q*Math.PI/5,rr=q%2?r:R;s+=(x+rr*Math.cos(a)).toFixed(1)+','+(y+8+rr*Math.sin(a)).toFixed(1)+' '}
-     o.push('<rect x="'+(x-1.5)+'" y="'+(y-1)+'" width="3" height="3.5" fill="#3b3a30"/><polygon points="'+s+'" fill="#ffd54a" stroke="#fff1b0" stroke-width=".6"/>')}
-    else o.push('<rect x="'+(x-1.8)+'" y="'+(y-1)+'" width="3.6" height="4" rx=".8" fill="#3b3a30"/><ellipse cx="'+x+'" cy="'+(y+7.5)+'" rx="'+(mob?3:4.2)+'" ry="'+(mob?4.4:6)+'" fill="'+ART.lc[c]+'"/><ellipse cx="'+(x-1)+'" cy="'+(y+6)+'" rx=".9" ry="1.5" fill="#fff" opacity=".6"/>');
-    k++}}
+ var BC=['#ff4a4a','#ffb03a','#45c96a','#4aa3ff','#fff0c4'],BD=['#a3191c','#b0620c','#1b7536','#1a5cab','#c99d4c'],GD='';
+ for(var g=0;g<5;g++)GD+='<radialGradient id="xb'+g+'" cx="36%" cy="28%" r="80%"><stop offset="0" stop-color="#fffdf2"/><stop offset=".3" stop-color="'+BC[g]+'"/><stop offset="1" stop-color="'+BD[g]+'"/></radialGradient><radialGradient id="xg'+g+'"><stop offset="0" stop-color="'+BC[g]+'" stop-opacity=".75"/><stop offset=".45" stop-color="'+BC[g]+'" stop-opacity=".22"/><stop offset="1" stop-color="'+BC[g]+'" stop-opacity="0"/></radialGradient>';
+ GD+='<linearGradient id="xsgold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff4b8"/><stop offset=".5" stop-color="#ffcc3d"/><stop offset="1" stop-color="#e0961a"/></linearGradient><radialGradient id="xsglw"><stop offset="0" stop-color="#ffd86b" stop-opacity=".8"/><stop offset="1" stop-color="#ffd86b" stop-opacity="0"/></radialGradient>';
+ function lights(){var host=document.querySelector('.top')||document.querySelector('.bar'),fix=!host||getComputedStyle(host).position==='static';
+  if(!fix&&L.parentNode!==host)host.appendChild(L);L.setAttribute('class',fix?'xfix':'');
+  var w=fix?innerWidth:host.clientWidth,mob=w<600,sp=mob?46:72,sag=mob?6:9,sc=mob?.8:1.08,h=Math.ceil(2+sag+20*sc+12),n=Math.ceil(w/sp)+1,o=['<defs>'+GD+'</defs>'],wire='M0 2',i,x0;
+  L.setAttribute('viewBox','0 0 '+w+' '+h);L.style.height=h+'px';
+  for(i=0;i<n;i++){x0=i*sp;wire+=' Q'+(x0+sp/2)+' '+(2+sag*2)+' '+(x0+sp)+' 2'}
+  o.push('<path d="'+wire+'" stroke="#122017" stroke-width="2.2" fill="none"/><path d="'+wire+'" stroke="#3f5f46" stroke-width=".8" fill="none" stroke-dasharray="3 2.2" transform="translate(0 -.5)"/>');
+  for(i=0;i<n;i++){x0=i*sp;var x=x0+sp/2,y=2+sag,c=i%5,rot=((i*37)%17)-8,dl=((i*0.53)%2.6).toFixed(2),du=(2+(i%3)*0.7).toFixed(1),an='animation:xtw '+du+'s ease-in-out '+dl+'s infinite';
+   if(i%6===5){o.push('<g transform="translate('+x+' '+y+') scale('+sc+')"><rect x="-1" y="-1" width="2" height="4" fill="#122017"/><circle cx="0" cy="11" r="17" fill="url(#xsglw)" style="'+an+'"/>');
+    var s='',R=8,r=3.4;for(var q=0;q<10;q++){var a=-Math.PI/2+q*Math.PI/5,rr=q%2?r:R;s+=(rr*Math.cos(a)).toFixed(2)+','+(11+rr*Math.sin(a)).toFixed(2)+' '}
+    o.push('<polygon points="'+s+'" fill="url(#xsgold)" stroke="#fff3b8" stroke-width=".7" stroke-linejoin="round"/></g>');continue}
+   o.push('<g transform="translate('+x+' '+y+') rotate('+rot+') scale('+sc+')"><circle cx="0" cy="13" r="17" fill="url(#xg'+c+')" style="'+an+'"/>'+
+    '<path d="M0 5.5C-4.6 6.5-5.8 12.5-3.4 16.8C-2 19.4 2 19.4 3.4 16.8C5.8 12.5 4.6 6.5 0 5.5Z" fill="url(#xb'+c+')"/>'+
+    '<ellipse cx="-1.7" cy="10.6" rx="1" ry="2.7" fill="#fff" opacity=".6" transform="rotate(14 -1.7 10.6)"/>'+
+    '<rect x="-2.9" y="-.5" width="5.8" height="7" rx="1.3" fill="#1d3826"/><rect x="-2.9" y="1.6" width="5.8" height=".8" fill="#0f1f15"/><rect x="-2.9" y="3.8" width="5.8" height=".8" fill="#0f1f15"/><rect x="-2.1" y="0" width="1" height="6" fill="#57795e" opacity=".8"/></g>')}
   L.innerHTML=o.join('')}
  lights();var rz;addEventListener('resize',function(){clearTimeout(rz);rz=setTimeout(lights,150)});
  var cv=document.getElementById('xsnow'),x=cv.getContext('2d'),W=0,H=0,F=[];
