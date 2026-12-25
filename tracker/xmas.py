@@ -8,7 +8,7 @@ few out-of-focus flakes, and a faint warm lamp glow. All artwork is original and
 Site-wide through tracker/polish.head(), so every page built by web._html gets it; embeds (iframes) and share cards do
 not. It never blocks a click (pointer-events: none), pauses in background tabs, and with prefers-reduced-motion keeps only
 the still tree and lights. Visitors can hide it ("Hide Christmas", remembered on the device). In season only: 20 Dec to
-1 Jan (India time), checked on the server and again in the browser. XMAS=0 turns it off, XMAS=1 forces it on (testing)."""
+2 Jan (India time), gone from 3 Jan 00:00 IST, checked on the server and again in the browser. XMAS=0 turns it off, XMAS=1 forces it on (testing)."""
 import json
 import math
 import os
@@ -92,8 +92,8 @@ SLED="".join(S)
 
 CSS = r'''<style id="lgexmas">
 :root{--xt:clamp(58px,calc((100vw - 1190px)/2),150px)}
-#xglow{position:fixed;inset:0;pointer-events:none;z-index:23;background:radial-gradient(ellipse 460px 340px at 0% 100%,rgba(255,168,80,.11),transparent 70%),linear-gradient(180deg,rgba(255,196,120,.07),transparent 110px)}
-#xsnow{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:24}
+#xglow{position:fixed;top:0;left:0;right:0;bottom:0;pointer-events:none;z-index:23;background:radial-gradient(ellipse 460px 340px at 0% 100%,rgba(255,168,80,.11),transparent 70%),linear-gradient(180deg,rgba(255,196,120,.07),transparent 110px)}
+#xsnow{position:fixed;top:0;left:0;width:100vw;height:100vh;pointer-events:none;z-index:24}
 #xlights{position:fixed;top:0;left:0;width:100vw;height:44px;z-index:101;pointer-events:none;overflow:visible}
 #xtree{position:fixed;left:2px;bottom:0;z-index:25;width:var(--xt);height:calc(var(--xt)*1.3125);pointer-events:none;filter:drop-shadow(0 8px 14px rgba(0,0,0,.5))}
 .tw{animation:xtw 2.2s ease-in-out infinite}.tw2{animation:xtw 3s ease-in-out infinite}
@@ -111,15 +111,15 @@ body.xoff #xsnow,body.xoff #xtree,body.xoff #xsled,body.xoff #xlights,body.xoff 
 #xsled .rn{animation:xtw .9s ease-in-out infinite}
 #xsled .sp{animation:xsp 1.1s ease-out infinite}
 @keyframes xsp{0%{opacity:0;transform:translateX(-10px)}30%{opacity:1}100%{opacity:0;transform:translateX(14px)}}
-@media(max-width:600px){:root{--xt:46px}#xbtn{left:52px;bottom:8px;font-size:10px;padding:3px 8px;min-height:24px}body.xoff #xbtn{left:8px}#xsled{top:230px;width:180px;height:50px}#xlights{height:32px}}
-@media(prefers-reduced-motion:reduce){#xsnow,#xsled{display:none}.tw,.tw2,.lb{animation:none!important}}
+@media(max-width:600px){:root{--xt:56px}#xbtn{left:62px;bottom:8px;font-size:10px;padding:3px 8px;min-height:24px}body.xoff #xbtn{left:8px}#xsled{top:230px;width:180px;height:50px}#xlights{height:32px}}
+@media(prefers-reduced-motion:reduce){#xsled{display:none}.tw,.tw2,.lb{animation:none!important}}
 </style>'''
 
 JS = r'''<script>(function(){try{if(window.top!==window.self)return;var d=new Date(Date.now()+(330+new Date().getTimezoneOffset())*6e4),m=d.getMonth(),t=d.getDate();
-if(!__FORCE__&&!((m===11&&t>=20)||(m===0&&t<=1)))return;
+if(!__FORCE__&&!((m===11&&t>=20)||(m===0&&t<=2)))return;
 var ART=__ART__;
 function start(){var b=document.body;if(!b||document.getElementById('xtree'))return;
- var RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches,off=false;try{off=localStorage.getItem('lge_xmas_off')==='1'}catch(e){}
+ var RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches,off=false;try{if(/[?&]xmas=on/.test(location.search))localStorage.removeItem('lge_xmas_off');off=localStorage.getItem('lge_xmas_off')==='1'}catch(e){}
  if(off)b.classList.add('xoff');
  b.insertAdjacentHTML('beforeend','<div id="xglow" aria-hidden="true"></div><canvas id="xsnow" aria-hidden="true"></canvas><svg id="xlights" aria-hidden="true"></svg>'+ART.tree+ART.sled+'<button id="xbtn" type="button">'+(off?'Show Christmas':'Hide Christmas')+'</button>');
  var btn=document.getElementById('xbtn');btn.onclick=function(){off=!off;b.classList.toggle('xoff',off);btn.textContent=off?'Show Christmas':'Hide Christmas';try{localStorage.setItem('lge_xmas_off',off?'1':'0')}catch(e){}};
@@ -135,11 +135,12 @@ function start(){var b=document.body;if(!b||document.getElementById('xtree'))ret
     k++}}
   L.innerHTML=o.join('')}
  lights();var rz;addEventListener('resize',function(){clearTimeout(rz);rz=setTimeout(lights,150)});
- if(RM)return;
  var cv=document.getElementById('xsnow'),x=cv.getContext('2d'),W=0,H=0,F=[];
  function size(){W=cv.width=innerWidth;H=cv.height=innerHeight;var n=Math.min(110,Math.round(W/13));while(F.length<n)F.push(flake(true));F.length=n}
  function flake(any){var bk=Math.random()<.1;return{x:Math.random()*W,y:any?Math.random()*H:-10,r:bk?Math.random()*3+3.5:Math.random()*1.7+.7,s:bk?Math.random()*.35+.5:Math.random()*.55+.3,w:Math.random()*6.28,a:bk?Math.random()*.12+.1:Math.random()*.45+.35}}
  size();addEventListener('resize',size);
+ function still(){x.clearRect(0,0,W,H);x.fillStyle='#fff';for(var i=0;i<F.length;i++){var f=F[i];x.globalAlpha=f.a;x.beginPath();x.arc(f.x,f.y,f.r,0,6.283);x.fill()}x.globalAlpha=1}
+ if(RM){still();addEventListener('resize',still);return}
  var run=true;document.addEventListener('visibilitychange',function(){run=!document.hidden;if(run)requestAnimationFrame(tick)});
  function tick(){if(!run)return;if(!off){x.clearRect(0,0,W,H);x.fillStyle='#fff';for(var i=0;i<F.length;i++){var f=F[i];f.y+=f.s;f.w+=.011;f.x+=Math.sin(f.w)*.35;
   if(f.y>H+10){F[i]=flake(false);continue}x.globalAlpha=f.a;x.beginPath();x.arc(f.x,f.y,f.r,0,6.283);x.fill()}x.globalAlpha=1}
@@ -153,7 +154,7 @@ SNIPPET = CSS + JS.replace("__ART__", json.dumps({"tree": TREE, "sled": SLED, "g
 
 def in_season(now=None) -> bool:
     t = time.gmtime((now or time.time()) + 19800)          # India time
-    return (t.tm_mon == 12 and t.tm_mday >= 20) or (t.tm_mon == 1 and t.tm_mday <= 1)
+    return (t.tm_mon == 12 and t.tm_mday >= 20) or (t.tm_mon == 1 and t.tm_mday <= 2)
 
 
 def snippet(now=None) -> str:
