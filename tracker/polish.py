@@ -33,7 +33,8 @@ html:not(.classic) .seg button,html:not(.classic) .seg a,html:not(.classic) .rg 
 
 
 def head() -> str:
-    return CLEAN.replace("__THEME__", "classic" if THEME == "classic" else "clean") + CSS
+    from tracker import xmas          # Christmas layer, in season only (tracker/xmas.py)
+    return CLEAN.replace("__THEME__", "classic" if THEME == "classic" else "clean") + CSS + xmas.snippet()
 
 
 THEME_LINK = ""          # one look for everyone: no switch (owner, 25 Nov)
