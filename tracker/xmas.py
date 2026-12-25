@@ -7,7 +7,7 @@ few out-of-focus flakes, and a faint warm lamp glow. All artwork is original and
 
 Site-wide through tracker/polish.head(), so every page built by web._html gets it; embeds (iframes) and share cards do
 not. It never blocks a click (pointer-events: none), pauses in background tabs, and with prefers-reduced-motion keeps only
-the still tree and lights. Visitors can hide it ("Hide Christmas", remembered on the device). In season only: 20 Dec to
+the still tree and lights. Visitors can hide it ("Hide Christmas", for this visit only: a saved hide kept the owner's phone blank). In season only: 20 Dec to
 2 Jan (India time), gone from 3 Jan 00:00 IST, checked on the server and again in the browser. XMAS=0 turns it off, XMAS=1 forces it on (testing)."""
 import json
 import math
@@ -119,10 +119,10 @@ JS = r'''<script>(function(){try{if(window.top!==window.self)return;var d=new Da
 if(!__FORCE__&&!((m===11&&t>=20)||(m===0&&t<=2)))return;
 var ART=__ART__;
 function start(){var b=document.body;if(!b||document.getElementById('xtree'))return;
- var RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches,off=false;try{if(/[?&]xmas=on/.test(location.search))localStorage.removeItem('lge_xmas_off');off=localStorage.getItem('lge_xmas_off')==='1'}catch(e){}
+ var RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches,off=false;try{localStorage.removeItem('lge_xmas_off')}catch(e){}try{if(/[?&]xmas=on/.test(location.search))sessionStorage.removeItem('lge_xmas_off');off=sessionStorage.getItem('lge_xmas_off')==='1'}catch(e){}
  if(off)b.classList.add('xoff');
  b.insertAdjacentHTML('beforeend','<div id="xglow" aria-hidden="true"></div><canvas id="xsnow" aria-hidden="true"></canvas><svg id="xlights" aria-hidden="true"></svg>'+ART.tree+ART.sled+'<button id="xbtn" type="button">'+(off?'Show Christmas':'Hide Christmas')+'</button>');
- var btn=document.getElementById('xbtn');btn.onclick=function(){off=!off;b.classList.toggle('xoff',off);btn.textContent=off?'Show Christmas':'Hide Christmas';try{localStorage.setItem('lge_xmas_off',off?'1':'0')}catch(e){}};
+ var btn=document.getElementById('xbtn');btn.onclick=function(){off=!off;b.classList.toggle('xoff',off);btn.textContent=off?'Show Christmas':'Hide Christmas';try{sessionStorage.setItem('lge_xmas_off',off?'1':'0')}catch(e){}};
  var L=document.getElementById('xlights');
  var BC=['#ff4a4a','#ffb03a','#45c96a','#4aa3ff','#fff0c4'],BD=['#a3191c','#b0620c','#1b7536','#1a5cab','#c99d4c'],GD='';
  for(var g=0;g<5;g++)GD+='<radialGradient id="xb'+g+'" cx="36%" cy="28%" r="80%"><stop offset="0" stop-color="#fffdf2"/><stop offset=".3" stop-color="'+BC[g]+'"/><stop offset="1" stop-color="'+BD[g]+'"/></radialGradient><radialGradient id="xg'+g+'"><stop offset="0" stop-color="'+BC[g]+'" stop-opacity=".75"/><stop offset=".45" stop-color="'+BC[g]+'" stop-opacity=".22"/><stop offset="1" stop-color="'+BC[g]+'" stop-opacity="0"/></radialGradient>';
