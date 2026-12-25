@@ -94,7 +94,7 @@ CSS = r'''<style id="lgexmas">
 :root{--xt:clamp(58px,calc((100vw - 1190px)/2),150px)}
 #xglow{position:fixed;inset:0;pointer-events:none;z-index:23;background:radial-gradient(ellipse 460px 340px at 0% 100%,rgba(255,168,80,.11),transparent 70%),linear-gradient(180deg,rgba(255,196,120,.07),transparent 110px)}
 #xsnow{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:24}
-#xlights{position:fixed;top:0;left:0;width:100vw;height:36px;z-index:27;pointer-events:none;overflow:visible}
+#xlights{position:fixed;top:0;left:0;width:100vw;height:44px;z-index:101;pointer-events:none;overflow:visible}
 #xtree{position:fixed;left:2px;bottom:0;z-index:25;width:var(--xt);height:calc(var(--xt)*1.3125);pointer-events:none;filter:drop-shadow(0 8px 14px rgba(0,0,0,.5))}
 .tw{animation:xtw 2.2s ease-in-out infinite}.tw2{animation:xtw 3s ease-in-out infinite}
 @keyframes xtw{50%{opacity:.3}}
@@ -111,7 +111,7 @@ body.xoff #xsnow,body.xoff #xtree,body.xoff #xsled,body.xoff #xlights,body.xoff 
 #xsled .rn{animation:xtw .9s ease-in-out infinite}
 #xsled .sp{animation:xsp 1.1s ease-out infinite}
 @keyframes xsp{0%{opacity:0;transform:translateX(-10px)}30%{opacity:1}100%{opacity:0;transform:translateX(14px)}}
-@media(max-width:600px){:root{--xt:46px}#xbtn{left:52px;bottom:8px;font-size:10px;padding:3px 8px;min-height:24px}body.xoff #xbtn{left:8px}#xsled{top:230px;width:180px;height:50px}#xlights{height:28px}}
+@media(max-width:600px){:root{--xt:46px}#xbtn{left:52px;bottom:8px;font-size:10px;padding:3px 8px;min-height:24px}body.xoff #xbtn{left:8px}#xsled{top:230px;width:180px;height:50px}#xlights{height:32px}}
 @media(prefers-reduced-motion:reduce){#xsnow,#xsled{display:none}.tw,.tw2,.lb{animation:none!important}}
 </style>'''
 
@@ -124,14 +124,14 @@ function start(){var b=document.body;if(!b||document.getElementById('xtree'))ret
  b.insertAdjacentHTML('beforeend','<div id="xglow" aria-hidden="true"></div><canvas id="xsnow" aria-hidden="true"></canvas><svg id="xlights" aria-hidden="true"></svg>'+ART.tree+ART.sled+'<button id="xbtn" type="button">'+(off?'Show Christmas':'Hide Christmas')+'</button>');
  var btn=document.getElementById('xbtn');btn.onclick=function(){off=!off;b.classList.toggle('xoff',off);btn.textContent=off?'Show Christmas':'Hide Christmas';try{localStorage.setItem('lge_xmas_off',off?'1':'0')}catch(e){}};
  var L=document.getElementById('xlights');
- function lights(){var w=innerWidth,mob=w<600,sp=mob?64:104,h=mob?28:36,sag=mob?12:16,n=Math.ceil(w/sp)+1,o=['<defs>'+ART.grads+'</defs>'],k=0;
+ function lights(){var w=innerWidth,mob=w<600,sp=mob?60:96,h=mob?32:44,sag=mob?12:17,n=Math.ceil(w/sp)+1,o=['<defs>'+ART.grads+'</defs>'],k=0;
   L.setAttribute('viewBox','0 0 '+w+' '+h);
   for(var i=0;i<n;i++){var x0=i*sp-sp/3,xm=x0+sp/2;o.push('<path d="M'+x0+' 1 Q'+xm+' '+(sag*2)+' '+(x0+sp)+' 1" stroke="#2c2a22" stroke-width="1.4" fill="none"/>');
    for(var j=0;j<2;j++){var tt=j?0.72:0.3,x=x0+sp*tt,y=(1-tt)*(1-tt)*1+2*(1-tt)*tt*sag*2+tt*tt*1,c=k%5,star=(k%4===3),dl=((k*0.53)%2.4).toFixed(2),du=(1.8+(k%3)*0.6).toFixed(1);
-    o.push('<g class="lb" style="animation:xtw '+du+'s ease-in-out '+dl+'s infinite"><circle cx="'+x+'" cy="'+(y+8)+'" r="'+(mob?8:11)+'" fill="url(#xl'+c+')"/></g>');
-    if(star){var s='',R=mob?5.5:7,r=R*0.42;for(var q=0;q<10;q++){var a=-Math.PI/2+q*Math.PI/5,rr=q%2?r:R;s+=(x+rr*Math.cos(a)).toFixed(1)+','+(y+8+rr*Math.sin(a)).toFixed(1)+' '}
+    o.push('<g class="lb" style="animation:xtw '+du+'s ease-in-out '+dl+'s infinite"><circle cx="'+x+'" cy="'+(y+8)+'" r="'+(mob?10:14)+'" fill="url(#xl'+c+')"/></g>');
+    if(star){var s='',R=mob?6.5:8.5,r=R*0.42;for(var q=0;q<10;q++){var a=-Math.PI/2+q*Math.PI/5,rr=q%2?r:R;s+=(x+rr*Math.cos(a)).toFixed(1)+','+(y+8+rr*Math.sin(a)).toFixed(1)+' '}
      o.push('<rect x="'+(x-1.5)+'" y="'+(y-1)+'" width="3" height="3.5" fill="#3b3a30"/><polygon points="'+s+'" fill="#ffd54a" stroke="#fff1b0" stroke-width=".6"/>')}
-    else o.push('<rect x="'+(x-1.8)+'" y="'+(y-1)+'" width="3.6" height="4" rx=".8" fill="#3b3a30"/><ellipse cx="'+x+'" cy="'+(y+7.5)+'" rx="'+(mob?2.6:3.3)+'" ry="'+(mob?3.8:4.8)+'" fill="'+ART.lc[c]+'"/><ellipse cx="'+(x-1)+'" cy="'+(y+6)+'" rx=".9" ry="1.5" fill="#fff" opacity=".6"/>');
+    else o.push('<rect x="'+(x-1.8)+'" y="'+(y-1)+'" width="3.6" height="4" rx=".8" fill="#3b3a30"/><ellipse cx="'+x+'" cy="'+(y+7.5)+'" rx="'+(mob?3:4.2)+'" ry="'+(mob?4.4:6)+'" fill="'+ART.lc[c]+'"/><ellipse cx="'+(x-1)+'" cy="'+(y+6)+'" rx=".9" ry="1.5" fill="#fff" opacity=".6"/>');
     k++}}
   L.innerHTML=o.join('')}
  lights();var rz;addEventListener('resize',function(){clearTimeout(rz);rz=setTimeout(lights,150)});
