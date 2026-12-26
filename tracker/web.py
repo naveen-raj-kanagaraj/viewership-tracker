@@ -317,7 +317,7 @@ document.addEventListener('click',function(e){var a=e.target.closest&&e.target.c
 WIP = """<div id="wip" style="background:#ffd23f;color:#0b0b12;font:600 11px/1.2 'Barlow',system-ui,sans-serif;text-align:center;padding:3px 10px;position:relative;z-index:80;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="font-family:'Barlow Condensed',sans-serif;letter-spacing:.08em">BETA</b> &middot; Live numbers are exact. History and rankings still filling in.</div><script>if(/[?&]embed=/.test(location.search)){var w=document.getElementById('wip');w&&w.remove()}</script>"""
 
 SITE = "https://live.letsgrowesports.com"
-ICONS = '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="/icon.png" sizes="192x192"><link rel="apple-touch-icon" href="/icon.png">'
+ICONS = '<link rel="icon" href="/favicon.ico?v=2" sizes="48x48"><link rel="icon" type="image/png" href="/icon.png?v=2" sizes="192x192"><link rel="apple-touch-icon" href="/icon.png?v=2">'
 
 
 LEGAL = """<div id="legal" style="max-width:1100px;margin:0 auto;padding:14px 16px 64px;font:12px/1.6 system-ui,sans-serif;color:#8d8ca3;text-align:center">Uses <a href="https://www.youtube.com/t/terms" style="color:inherit">YouTube API Services</a> &middot; <a href="/terms" style="color:inherit">Terms</a> &middot; <a href="/privacy" style="color:inherit">Privacy</a> &middot; <a href="https://policies.google.com/privacy" style="color:inherit">Google Privacy Policy</a> &middot; Not affiliated with YouTube, Twitch or Kick</div><script>if(/[?&]embed=/.test(location.search)){var l=document.getElementById('legal');l&&l.remove()}</script>"""
@@ -3254,7 +3254,7 @@ LISTED = ["/", "/india", "/global/rankings", "/india/rankings", "/map"]
 
 @app.route("/robots.txt")
 def robots():
-    ok = "".join(f"Allow: {p}$\n" for p in LISTED + ["/global", "/favicon.ico", "/icon.png", "/og.png", "/sitemap.xml", "/" + GOOGLE_FILE])
+    ok = "Allow: /favicon.ico\nAllow: /icon.png\n" + "".join(f"Allow: {p}$\n" for p in LISTED + ["/global", "/og.png", "/sitemap.xml", "/" + GOOGLE_FILE])
     return Response("".join(f"User-agent: {b}\n" for b in CRAWLERS) + ok + "Disallow: /\n\nUser-agent: *\nDisallow: /\n\n"
                     f"Sitemap: {SITE}/sitemap.xml\n", mimetype="text/plain")
 
