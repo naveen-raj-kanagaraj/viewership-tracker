@@ -3168,6 +3168,13 @@ def cycle(now: float = None) -> dict:
                 rows += platforms._by_ids(p, [x.lower() for x in sd[p]])
             except Exception as e:
                 errors[f"{p} channels"] = str(e)[:120]
+        if p == "kick":                       # every Indian Kick channel live in the last 30 days (tracker/coverage.py)
+            try:
+                from tracker import coverage
+                have_ = {r["vid"] for r in rows}
+                rows += [r for r in coverage.kick_rows() if r["vid"] not in have_]
+            except Exception as e:
+                errors["kick known channels"] = str(e)[:120]
         if p == "twitch" and rows:
             try:
                 platforms._tw_logos(sorted({platforms.split(r["vid"])[1] for r in rows}))
@@ -3270,6 +3277,13 @@ def cycle(now: float = None) -> dict:
             _STATE["watch_found"] = yt_watch_once(found, errors)
         except Exception as e:
             errors["youtube watch list"] = str(e)[:120]
+    try:                                      # every Indian YouTube channel live in the last 30 days (tracker/coverage.py)
+        from tracker import coverage
+        for s_ in coverage.yt_found():
+            if f"yt:{s_['channel_id']}" not in found or s_["vid"] not in found[f"yt:{s_['channel_id']}"]["streams"]:
+                _yt_add(found, s_)
+    except Exception as e:
+        errors["youtube known channels"] = str(e)[:120]
     try:                                      # live streams found by the API searches (tracker/orgs.py, spare quota)
         from tracker import orgs
         _STATE["api_found"] = orgs.api_merge(found, _yt_add)
@@ -3530,6 +3544,11 @@ def _store(rows, now, last):
         _SWITCH.clear()
     vpk = dict(_VPEAK)
     _VPEAK.clear()
+    try:                                      # every title every Indian stream had (tracker/coverage.py)
+        from tracker import coverage
+        coverage.add(rows, now, day)
+    except Exception as e:
+        print(f"Title history: {str(e)[:100]}")
     try:
         _ct_add(rows, now, dt, fpk, dts)
     except Exception as e:
@@ -3580,6 +3599,11 @@ def _store(rows, now, last):
         if now - _DBUF.get("at", 0) >= DAILY_FLUSH or _DBUF.get("day") not in (None, day):
             _flush_daily(c)
             _DBUF.update(at=now, day=day)
+        try:
+            from tracker import coverage
+            coverage.flush(c, now, day)
+        except Exception as e:
+            print(f"Title history write: {str(e)[:100]}")
         for x in rows:                        # each YouTube stream on its own: peak CCV, hours watched, duration
             if not x["sid"].startswith("yt:"):
                 continue

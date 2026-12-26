@@ -273,7 +273,7 @@ PRESETS = {
         "title_required": True,
         "match_only": True,
         "match": [],                            # by title_rx only (the game decides which tracker)
-        "title_rx": r"^(?=.*goo?gle\s*play\s*arena|.*\bgpa\s*(2026|bgmi)\b)(?!.*(free\s*fire|\bff\b|\bffm\b|mlbb|\bmlms\b|\bmoba\b|mobile\s*legends|real\s*cricket|\bchess\b|fc\s*mobile|ea\s*sports\s*fc|\beafc\b))",
+        "title_rx": r"^(?=.*goo?gle\s*play\s*arena|.*\bgpa\s*(2026|bgmi)\b|.*\bgpa\b.*\b(grand|finals?|watch\s*party|watchparty|day\s*\d|lan)\b)(?!.*(free\s*fire|\bff\b|\bffm\b|mlbb|\bmlms\b|\bmoba\b|mobile\s*legends|real\s*cricket|\bchess\b|fc\s*mobile|ea\s*sports\s*fc|\beafc\b))",
         "scene_match": r"goo?gle\s*play\s*arena",
         "all_watch": True,
         "verify": True,
@@ -2504,6 +2504,11 @@ def run_fast_forever():
                     gpaffadd.run_once()    # GPA Free Fire: the Finals Day 3 watch parties the PUBG-only check left out (once)
                 except Exception as e:
                     print(f"GPA Free Fire add: {str(e)[:150]}")
+                try:
+                    from tracker import evfix
+                    evfix.run_once()       # 24 Dec GPA corrections (tracker/evfix.py), each once
+                except Exception as e:
+                    print(f"Tracker fixes: {str(e)[:150]}")
                 try:
                     admin_apply()          # the owner's event settings from /admin/tools
                 except Exception as e:

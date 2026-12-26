@@ -955,6 +955,7 @@ def _health() -> dict:
         "memory_mb": mem, "load": os.getloadavg(), "open_files": _open_files(),
         "youtube_2s": sc_._YTF.get("last"),
         "video_index": __import__("tracker.vsearch", fromlist=["x"]).health(),
+        "coverage": __import__("tracker.coverage", fromlist=["x"]).health(),
         "search_index": {"channels": len(__import__("tracker.scene", fromlist=["x"])._SIDX.get("rows") or []),
                          "built_min_ago": round((now - (__import__("tracker.scene", fromlist=["x"])._SIDX.get("ts") or 0)) / 60),
                          "failed": __import__("tracker.scene", fromlist=["x"])._SIDX.get("failed", 0),
@@ -982,7 +983,7 @@ def _health() -> dict:
                   "ffws_plan": store.kv_get(__import__("tracker.scanfix", fromlist=["x"]).PLAN),
                   "ffws_done": store.kv_get(__import__("tracker.scanfix", fromlist=["x"]).DONE),
                   "cegc": store.kv_get("fix_cegc_3nov_v1"), "error": store.kv_get("fix_err"),
-                  "cegc_clean": store.kv_get("fix_cegc_clean_plan2"), "cegc_clean_done": store.kv_get("fix_cegc_clean_v1"), "gpaff_add": store.kv_get("fix_gpaff_add_v1"), "cegc_clean_progress": store.kv_get("fix_cegc_clean_plan2:progress"),
+                  "cegc_clean": store.kv_get("fix_cegc_clean_plan2"), "cegc_clean_done": store.kv_get("fix_cegc_clean_v1"), "gpaff_add": store.kv_get("fix_gpaff_add_v1"), "evfix": __import__("tracker.evfix", fromlist=["x"]).health(), "cegc_clean_progress": store.kv_get("fix_cegc_clean_plan2:progress"),
                   "jobs": __import__("tracker.scanfix", fromlist=["x"]).jobs_status()},
         "lifetime_videos": __import__("tracker.deep", fromlist=["x"]).LIFE,
         "platform_probe": store.kv_get("plat_probe"),
@@ -1835,6 +1836,27 @@ def rankings_page():
 @app.route("/india/rankings")
 def rankings_page_india():
     return _rank_page("in")
+
+
+@app.route("/api/titles")
+def api_titles():
+    """Every title Indian live streams had (full access): /api/titles?q=google play arena&from=2026-12-15&to=2026-12-20"""
+    from tracker import coverage
+    if not _auth.full():
+        return Response('{"locked":true}', mimetype="application/json")
+    return _json({"titles": coverage.titles(request.args.get("q", ""), request.args.get("from", ""), request.args.get("to", ""),
+                                            int(request.args.get("limit", "500") or 500))})
+
+
+@app.route("/api/coverage/audit")
+def api_cov_audit():
+    """What a tracked event may have missed (full access): /api/coverage/audit?key=gpa (run=1: now)"""
+    from tracker import coverage
+    if not _auth.full():
+        return Response('{"locked":true}', mimetype="application/json")
+    key = request.args.get("key", "")
+    a = coverage.audit(key) if request.args.get("run") == "1" else (store.kv_get(f"cov_audit:{key}") or coverage.audit(key))
+    return _json(a)
 
 
 @app.route("/api/lookup")
@@ -2952,6 +2974,7 @@ __import__("tracker.platprobe", fromlist=["x"]).start()      # can the server re
 __import__("tracker.tiktok", fromlist=["x"]).start()         # TikTok Live accounts for the whole site (own thread)
 threading.Thread(target=__import__("tracker.scene", fromlist=["scene"]).search_index_loop, daemon=True).start()   # search in memory
 threading.Thread(target=__import__("tracker.vsearch", fromlist=["vsearch"]).loop, daemon=True, name="video-index").start()  # video titles
+threading.Thread(target=__import__("tracker.coverage", fromlist=["coverage"]).loop, daemon=True, name="coverage").start()  # known streamers, audits
 threading.Thread(target=__import__("tracker.scene", fromlist=["scene"]).game_hw_loop, daemon=True, name="game-hw").start()   # games' day totals
 threading.Thread(target=__import__("tracker.scene", fromlist=["scene"]).mem_loop, daemon=True, name="mem").start()   # memory guard
 
