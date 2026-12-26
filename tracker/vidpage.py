@@ -144,17 +144,29 @@ def curve_once(limit: int = 300) -> int:
     return len(done)
 
 
-def prune_once():
-    with store._lock:
-        c = _db()
-        c.execute("DELETE FROM yt_vhist WHERE ts < ?", (time.time() - HIST_KEEP_DAYS * 86400,))
-        c.commit()
+def prune_once(n: int = 2000) -> int:
+    """Old view checks out. The old rows are found on a read connection and deleted in slices: one DELETE scanned the
+    whole table inside the write lock (93 s, 26 Dec) and every scan and page waited."""
+    cut, last, done = time.time() - HIST_KEEP_DAYS * 86400, ("", 0), 0
+    while True:
+        with store.reading():
+            old = _db().execute("SELECT vid, ts FROM yt_vhist WHERE (vid, ts) > (?, ?) AND ts < ? ORDER BY vid, ts LIMIT ?",
+                                (*last, cut, n)).fetchall()
+        if old:
+            with store._lock:
+                c = _db()
+                c.executemany("DELETE FROM yt_vhist WHERE vid=? AND ts=?", [tuple(r) for r in old])
+                c.commit()
+            last, done = tuple(old[-1]), done + len(old)
+        if len(old) < n:
+            return done
+        time.sleep(0.2)
 
 
 def run():
     """Background: stream lines every 10 minutes, old checks pruned daily, yesterday's charts frozen."""
     time.sleep(240)
-    last_prune = 0
+    last_prune = store.kv_get("vhist_pruned_at") or 0        # kept over restarts
     while True:
         try:
             _db()
@@ -163,6 +175,7 @@ def run():
             if time.time() - last_prune > 86400:
                 prune_once()
                 last_prune = time.time()
+                store.kv_set("vhist_pruned_at", last_prune)
             warm_once()
             freeze_once()
         except Exception as e:

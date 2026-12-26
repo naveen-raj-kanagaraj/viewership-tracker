@@ -157,7 +157,7 @@ def _url() -> str:
 def _env() -> dict:
     e = dict(os.environ)
     e["GIT_SSH_COMMAND"] = (f"ssh -i {KEY} -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile={KNOWN} "
-                            "-o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o ConnectTimeout=20")
+                            "-o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=10")
     e.update(GIT_AUTHOR_NAME="letsgrowesports tracker", GIT_AUTHOR_EMAIL="tracker@letsgrowesports.com",
              GIT_COMMITTER_NAME="letsgrowesports tracker", GIT_COMMITTER_EMAIL="tracker@letsgrowesports.com",
              GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1")
@@ -167,7 +167,7 @@ def _env() -> dict:
 def _git(*a, cwd=None, env=None, timeout=3600) -> str:
     r = subprocess.run(["git", *a], cwd=cwd or WORK, env=env or _env(), capture_output=True, text=True, timeout=timeout)
     if r.returncode:
-        raise RuntimeError(f"git {a[0]}: {(r.stderr or r.stdout).strip()[-300:]}")
+        raise RuntimeError(f"git {a[0]}: {(r.stderr or r.stdout).strip()[:700]}")   # the first lines say why
     return r.stdout.strip()
 
 
@@ -185,6 +185,8 @@ def push(files: dict, msg: str, url: str = None) -> str:
         _git("config", "remote.origin.partialclonefilter", "blob:none")
         _git("config", "core.repositoryformatversion", "1")
         _git("config", "extensions.partialClone", "origin")
+        _git("config", "core.bigFileThreshold", "1m")        # the files are gzipped already: comparing them with each
+        _git("config", "pack.threads", "1")                  # other only costs the server memory and time
         parent = None
         try:
             _git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", "main")
@@ -607,7 +609,8 @@ def _run(now: float = None, batch: int = None, full: bool = None) -> dict:
         out = {"result": "ok", "commit": commit[:10], "rows": rows, "mb": round(mb, 1), "files": len(files),
                "behind": behind, "full": full, "secs": round(time.time() - t0), "ts": int(now)}
     except Exception as e:
-        out = {"result": "failed: " + str(e)[:200], "ts": int(now), "secs": round(time.time() - t0)}
+        fails = ((store.kv_get("datarepo_last") or {}).get("fails") or 0) + 1
+        out = {"result": "failed: " + str(e)[:700], "ts": int(now), "secs": round(time.time() - t0), "fails": fails}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     store.kv_set("datarepo_last", out)
@@ -638,7 +641,11 @@ def due(now: float = None):
     n = datetime.fromtimestamp(now, IST)
     last = store.kv_get("datarepo_last") or {}
     gap = now - (last.get("ts") or 0)
-    if not store.kv_get("datarepo_daily") and not (last and last.get("result") != "ok" and gap < 900):
+    # a failed run reads for up to an hour: failures in a row wait longer each time (15 min, 30 min ... 6 h), 26 Dec
+    wait = min(6 * 3600, 900 * 2 ** min(10, max(0, (last.get("fails") or 1) - 1)))
+    if last and last.get("result") != "ok" and gap < wait + (last.get("secs") or 0):
+        return None
+    if not store.kv_get("datarepo_daily"):
         return "catchup"                          # never pushed yet: start now, any hour (owner, 19 Dec: "you can do it now")
     if not (1 <= n.hour < 12):
         return None
