@@ -208,7 +208,9 @@ def push(files: dict, msg: str, url: str = None) -> str:
         if parent and tree == _git("rev-parse", parent + "^{tree}"):
             return ""
         commit = _git("commit-tree", tree, *(["-p", parent] if parent else []), "-m", msg)
-        _git("push", "-q", "origin", f"{commit}:refs/heads/main")
+        # --no-thin: a thin pack stores a replaced file (reference/channels.csv) as changes to GitHub's old copy, which
+        # this folder never downloads, so every push that updated a list failed (26 Dec; the first push had none)
+        _git("push", "-q", "--no-thin", "origin", f"{commit}:refs/heads/main")
         return commit
     finally:
         shutil.rmtree(WORK, ignore_errors=True)

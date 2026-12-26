@@ -109,7 +109,13 @@ for g in (g1, g2):
 assert open(g1 + "/reference__x.csv.gz", "rb").read() == open(g2 + "/reference__x.csv.gz", "rb").read()
 assert datarepo.free_name("a/b.csv", {"a/b.csv", "a/b-2.csv"}) == "a/b-3.csv"
 assert datarepo.folder("2026-10-05") == "2026/10-October/05"
-# 7) the schedule: 01:00-12:00 IST, daily once after 04:30
+# 7) a list that changed is replaced, although this folder never has GitHub's old copy (26 Dec: every such push failed)
+for extra in ("", "new channel\n", "one more\n"):
+    f = os.path.join(tmpd, "big.csv")
+    open(f, "w").write("".join(f"{i},{i * 7919 % 10007},channel {i}\n" for i in range(3000)) + extra)
+    assert datarepo.push({"reference/big.csv": (f, "put")}, "list")
+    assert show("reference/big.csv") == open(f, "rb").read()
+# 8) the schedule: 01:00-12:00 IST, daily once after 04:30
 store.kv_set("datarepo_behind", False)
 store.kv_set("datarepo_daily", "2026-12-12")
 store.kv_set("datarepo_last", {"result": "ok", "ts": 0})
