@@ -13,6 +13,7 @@ store.kv_set("lp_tours", {"ts": 1, "tours": [T("FFWS Global Finals 2026", "ongoi
                                              T("No Dates Cup", "ongoing", None, None)]})
 liquipedia._today = lambda: date(2026, 12, 20)
 liquipedia._CACHE["ts"] = 0
+liquipedia.HAND_FILE = ""          # only this test's own tournaments
 st = {t["name"]: t["status"] for t in liquipedia.tours()}
 assert st == {"FFWS Global Finals 2026": "completed", "LAFF 2026 Split 2": "ongoing", "Yesterday Cup": "completed",
               "Next Week Cup": "upcoming", "No Dates Cup": "ongoing"}, st

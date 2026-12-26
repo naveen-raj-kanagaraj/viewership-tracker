@@ -13,9 +13,49 @@ from datetime import datetime, timedelta, timezone
 
 from tracker import events, store
 
-UA = "letsgrowesports-live/1.0 (https://live.letsgrowesports.com; live viewership tracker)"
+UA = "letsgrowesports-live/1.1 (https://live.letsgrowesports.com; mail2lge@gmail.com)"
 EVERY = 6 * 3600
-GAP = 4
+GAP = 6
+
+
+class Busy(Exception):
+    """The source asked us to slow down (HTTP 429)."""
+
+
+def cool_left() -> float:
+    """Seconds left of the rest they asked for. 26 Dec: every list had answered 429 for a week because each round kept
+    asking the other 25 after the first refusal, again after 30 minutes, three times over."""
+    return max(0.0, ((store.kv_get("lp_cool") or {}).get("until") or 0) - time.time())
+
+
+def _refused(r):
+    """Rest: what Retry-After says, else 1 h, doubling to 24 h while they keep refusing."""
+    last = store.kv_get("lp_cool") or {}
+    step = min(24 * 3600, max(3600, (last.get("step") or 1800) * 2))
+    try:
+        step = max(step, min(48 * 3600, int((getattr(r, "headers", None) or {}).get("Retry-After") or 0)))
+    except ValueError:
+        pass
+    store.kv_set("lp_cool", {"until": time.time() + step, "step": step})
+
+
+def page(wiki: str, title: str) -> str:
+    """One page's wikitext, through the documented API. Raises Busy when resting or refused."""
+    if cool_left() > 0:
+        raise Busy("resting")
+    r = events._http.get(f"https://liquipedia.net/{wiki}/api.php", timeout=20,
+                         params={"action": "query", "prop": "revisions", "rvprop": "content", "rvslots": "main", "titles": title,
+                                 "redirects": 1, "format": "json", "formatversion": 2},
+                         headers={"User-Agent": UA, "Accept-Encoding": "gzip"})
+    if r.status_code == 429:
+        _refused(r)
+        raise Busy("HTTP 429")
+    if r.status_code != 200:
+        raise RuntimeError(f"HTTP {r.status_code}")
+    if store.kv_get("lp_cool"):
+        store.kv_set("lp_cool", None)
+    pg = ((r.json().get("query") or {}).get("pages") or [{}])[0]
+    return ((((pg.get("revisions") or [{}])[0]).get("slots") or {}).get("main") or {}).get("content") or ""
 
 # Liquipedia wiki -> (game name used on this site, other names the platforms use for it)
 WIKIS = {
@@ -121,22 +161,25 @@ def fetch_once(only=None) -> int:
     n = 0
     for wiki in (only or WIKIS):
         try:
-            r = events._http.get(f"https://liquipedia.net/{wiki}/Liquipedia:Tournaments", params={"action": "raw"},
-                                 headers={"User-Agent": UA, "Accept-Encoding": "gzip"}, timeout=20)
-            if r.status_code == 200 and "*" in r.text:
-                by_wiki[wiki] = parse(wiki, r.text)
+            text = page(wiki, "Liquipedia:Tournaments")
+            if "*" in text:
+                by_wiki[wiki] = parse(wiki, text)
                 n += 1
                 STATUS[wiki] = {"ts": int(time.time()), "tours": len(by_wiki[wiki])}
             else:
-                print(f"Liquipedia {wiki}: HTTP {r.status_code}")
-                STATUS[wiki] = {"ts": int(time.time()), "error": f"HTTP {r.status_code}", "bytes": len(r.text or "")}
+                STATUS[wiki] = {"ts": int(time.time()), "error": "empty list"}
+        except Busy as e:                      # refused: nobody else is asked until the rest is over
+            STATUS[wiki] = {"ts": int(time.time()), "error": str(e)}
+            print(f"Tournament lists: {e}, next try in {cool_left() / 3600:.1f} h")
+            break
         except Exception as e:
             print(f"Liquipedia {wiki}: {str(e)[:100]}")
             STATUS[wiki] = {"ts": int(time.time()), "error": str(e)[:100]}
         time.sleep(GAP)
     tours = [t for w in by_wiki.values() for t in w]
     if tours:
-        store.kv_set("lp_tours", {"ts": have.get("ts") or time.time() if only else time.time(), "tours": tours})
+        done = not only and n == len(WIKIS)    # a round cut short is not a round: the rest are read after the rest
+        store.kv_set("lp_tours", {"ts": time.time() if done or (not only and not cool_left()) else have.get("ts") or time.time(), "tours": tours})
         _CACHE["ts"] = 0
         try:
             from tracker import autoev
@@ -153,8 +196,11 @@ def fetch_once(only=None) -> int:
 
 def loop():
     time.sleep(20)
-    tried, again = set(), {}
+    tried = set()
     while True:
+        if cool_left() > 0:
+            time.sleep(600)
+            continue
         have = store.kv_get("lp_tours") or {}
         new = [w for w in WIKIS if w not in {t["wiki"] for t in have.get("tours") or []} and w not in tried]
         if time.time() - (have.get("ts") or 0) > EVERY - 60:
@@ -162,17 +208,48 @@ def loop():
         elif new and have.get("tours"):
             tried.update(new)                 # once per start: a wiki that has no list stays quiet until the 6-hour read
             fetch_once(only=new)
-        else:                                 # Liquipedia said 'too many requests' (29 Nov, after restarts): those wikis
-            busy = [w for w, v in STATUS.items() if str(v.get("error", "")).startswith("HTTP 429")   # again after 30
-                    and time.time() - v.get("ts", 0) > 1800 and again.get(w, 0) < 3]                 # min, 3 times at most
-            if busy:
-                for w in busy:
-                    again[w] = again.get(w, 0) + 1
-                fetch_once(only=busy)
         time.sleep(600)
 
 
 _CACHE = {"ts": 0, "all": [], "active": []}
+HAND_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "live", "tours.json")
+
+
+def _words(t: dict) -> set:
+    return set(re.findall(r"[a-z0-9]+", f"{t.get('name', '')} {t.get('full', '')}".lower())) - \
+        {"2025", "2026", "2027", "season", "championship", "world", "the", "of", "series", "league", "cup", "international", "s1", "finals"}
+
+
+def _merge_hand(allt: list) -> list:
+    """The hand-kept tournaments (tracker/live/tours.json) join the automatic lists; when both know one (the same game,
+    dates within 3 days, a word of its own in common), the automatic row stays and takes the hand-kept channels."""
+    try:
+        with open(HAND_FILE, encoding="utf-8") as f:
+            hand = json.load(f).get("tours") or []
+    except (OSError, ValueError):
+        return allt
+    def near(a, b):
+        try:
+            return abs((datetime.fromisoformat(a) - datetime.fromisoformat(b)).days) <= 3
+        except (TypeError, ValueError):
+            return False
+    for h in hand:
+        same = [t for t in allt if not t.get("hand") and (t["name"].lower() == h["name"].lower() or t.get("game") == h["game"] and
+                near(t.get("start"), h.get("start")) and (near(t.get("end"), h.get("end")) or not h.get("end")) and _words(t) & _words(h))]
+        extra = {k: h[k] for k in ("alias", "youtube", "twitch", "queries", "gl", "games") if h.get(k)}
+        if same:
+            for k, v in extra.items():
+                same[0].setdefault(k, v)
+            if h.get("start") and same[0]["name"].lower() == h["name"].lower():
+                same[0]["start"], same[0]["end"] = h["start"], h.get("end") or same[0].get("end")
+            continue
+        end = h.get("end")
+        if not end and h.get("start"):          # not announced: open_days after the start (the page shows the start only)
+            extra["open_end"] = (datetime.fromisoformat(h["start"]) + timedelta(days=h.get("open_days") or 7)).date().isoformat()
+        allt.append({"id": "hand/" + h["name"], "wiki": h.get("wiki") or "", "game": h["game"], "page": "", "name": h["name"],
+                     "full": h.get("full") or h["name"], "series": h.get("series") or h["name"], "status": "ongoing",
+                     "start": h.get("start"), "end": end, "url": "", "hand": True, **extra})
+    return allt
 
 
 def _today():
@@ -185,7 +262,7 @@ def tours() -> list:
     if time.time() - _CACHE["ts"] > 60:
         with _LOCK:
             have = store.kv_get("lp_tours") or {}
-            allt = [dict(t) for t in have.get("tours") or []]
+            allt = _merge_hand([dict(t) for t in have.get("tours") or []])
             fix = _dates_by_hand()
             for t in allt:                 # dates Liquipedia's list leaves out, given by hand (tracker/live/tour_dates.json)
                 if t.get("wiki") == "pubgmobile" and t.get("game") == "PUBG Mobile" and \
@@ -199,7 +276,8 @@ def tours() -> list:
             for t in allt:
                 try:
                     s = datetime.fromisoformat(t["start"]).date() if t.get("start") else None
-                    e = datetime.fromisoformat(t["end"]).date() if t.get("end") else s
+                    last = t.get("end") or t.get("open_end")
+                    e = datetime.fromisoformat(last).date() if last else s
                 except ValueError:
                     continue
                 if s and e:                # the dates decide, not the status last read (19 Dec: Liquipedia answering 429
@@ -239,6 +317,7 @@ def game_ok(t: dict, game: str) -> bool:
     if t["game"] == "BGMI":
         return g in ("bgmi", "pubg mobile")
     _, names = WIKIS.get(t["wiki"], ("", []))
+    names = names + (t.get("games") or [])
     return g == t["game"].lower() or any(g == n or g.startswith(n) for n in names)
 
 

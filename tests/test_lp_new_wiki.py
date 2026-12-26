@@ -11,7 +11,10 @@ asked = []
 
 
 class R:
-    status_code, text = 200, "*"
+    status_code = 200
+
+    def json(self):
+        return {"query": {"pages": [{"revisions": [{"slots": {"main": {"content": "*"}}}]}]}}
 
 
 def get(url, **k):
@@ -30,8 +33,13 @@ liquipedia.fetch_once()
 assert len(asked) == len(liquipedia.WIKIS) and store.kv_get("lp_tours")["ts"] > 1000
 # a wiki Liquipedia refused with 429 shows on health with its error, and the 6-hour list keeps its last good copy
 class R429:
-    status_code, text = 429, "slow down"
-events._http.get = lambda url, **k: R429()
-liquipedia.fetch_once(only=["crossfire"])
+    status_code, headers = 429, {}
+tries = []
+events._http.get = lambda url, **k: tries.append(url) or R429()
+liquipedia.fetch_once()
+assert len(tries) == 1 and liquipedia.cool_left() > 3000            # one refusal: nobody else is asked, an hour's rest
+STEP = store.kv_get("lp_cool")["step"]
+store.kv_set("lp_cool", {"until": 0, "step": STEP}); liquipedia.fetch_once(only=["crossfire"])
+assert store.kv_get("lp_cool")["step"] == 2 * STEP                   # refused again: twice as long
 assert liquipedia.STATUS["crossfire"]["error"] == "HTTP 429" and any(t["wiki"] == "crossfire" for t in store.kv_get("lp_tours")["tours"])
 print("LP NEW WIKI OK")

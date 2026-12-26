@@ -160,6 +160,8 @@ def _headers(resp):
     secs = CACHE.get(path)
     if resp.headers.pop("X-Short-Cache", None):
         secs = 3
+    if resp.headers.get("X-Partial"):
+        secs = None
     if request.path.startswith("/predict/api/profile/") and request.method == "GET":
         secs = 15
     if request.method != "GET" or resp.status_code >= 400 or request.args.get("auth") == "1":
@@ -500,6 +502,47 @@ def _memo(key, ttl, build, mimetype):
         r.headers["Vary"] = "Accept-Encoding"
         return r
     return Response(body, mimetype=mimetype)
+
+
+QUICK_WAIT = float(os.getenv("QUICK_WAIT", "1.5"))
+
+
+def _memo_quick(key, ttl, build, quick):
+    """_memo for a slow JSON answer: when there is no copy under 30 minutes old the build goes to the background and,
+    if it isn't done in QUICK_WAIT seconds, quick(old copy or None) answers. That answer is never cached."""
+    hit = _MEMO.get(key)
+    if _is_warm() or hit and time.time() - hit[0] < _STALE_PAGE:
+        return _memo(key, ttl, build, "application/json")
+    _MEMO_TTL[key] = ttl
+    lock = _MLOCK.setdefault(key, threading.Lock())
+    if lock.acquire(blocking=False):
+        def bg():
+            try:
+                _memo_build(key, build)
+            except Exception as e:
+                print(f"Build {key[:60]}: {str(e)[:120]}")
+            finally:
+                lock.release()
+        _SLOW_POOL.submit(bg)
+    t0 = time.time()
+    while time.time() - t0 < QUICK_WAIT:
+        new = _MEMO.get(key)
+        if new and new is not hit:
+            return _memo(key, ttl, build, "application/json")
+        time.sleep(0.05)
+    old = None
+    if hit:
+        try:
+            old = json.loads(hit[1])
+        except ValueError:
+            pass
+    body = json.dumps(quick(old), separators=(",", ":")).encode()
+    gz = "gzip" in request.headers.get("Accept-Encoding", "")
+    r = Response(gzip.compress(body, 3) if gz else body, mimetype="application/json", headers={"X-Partial": "1"})
+    if gz:
+        r.headers["Content-Encoding"] = "gzip"
+        r.headers["Vary"] = "Accept-Encoding"
+    return r
 
 
 def _jdump(fn):
@@ -912,6 +955,7 @@ def _health() -> dict:
         "memory_mb": mem, "load": os.getloadavg(), "open_files": _open_files(),
         "youtube_2s": sc_._YTF.get("last"),
         "video_index": __import__("tracker.vsearch", fromlist=["x"]).health(),
+        "coverage": __import__("tracker.coverage", fromlist=["x"]).health(),
         "search_index": {"channels": len(__import__("tracker.scene", fromlist=["x"])._SIDX.get("rows") or []),
                          "built_min_ago": round((now - (__import__("tracker.scene", fromlist=["x"])._SIDX.get("ts") or 0)) / 60),
                          "failed": __import__("tracker.scene", fromlist=["x"])._SIDX.get("failed", 0),
@@ -939,13 +983,15 @@ def _health() -> dict:
                   "ffws_plan": store.kv_get(__import__("tracker.scanfix", fromlist=["x"]).PLAN),
                   "ffws_done": store.kv_get(__import__("tracker.scanfix", fromlist=["x"]).DONE),
                   "cegc": store.kv_get("fix_cegc_3nov_v1"), "error": store.kv_get("fix_err"),
-                  "cegc_clean": store.kv_get("fix_cegc_clean_plan2"), "cegc_clean_done": store.kv_get("fix_cegc_clean_v1"), "gpaff_add": store.kv_get("fix_gpaff_add_v1"), "cegc_clean_progress": store.kv_get("fix_cegc_clean_plan2:progress"),
+                  "cegc_clean": store.kv_get("fix_cegc_clean_plan2"), "cegc_clean_done": store.kv_get("fix_cegc_clean_v1"), "gpaff_add": store.kv_get("fix_gpaff_add_v1"), "evfix": __import__("tracker.evfix", fromlist=["x"]).health(), "cegc_clean_progress": store.kv_get("fix_cegc_clean_plan2:progress"),
                   "jobs": __import__("tracker.scanfix", fromlist=["x"]).jobs_status()},
         "lifetime_videos": __import__("tracker.deep", fromlist=["x"]).LIFE,
         "platform_probe": store.kv_get("plat_probe"),
         "tiktok": __import__("tracker.tiktok", fromlist=["x"]).status(),
         "liquipedia": {w: v for w, v in __import__("tracker.liquipedia", fromlist=["x"]).STATUS.items()
                        if w in ("crossfire", "deltaforce") or v.get("error")},
+        "tour_lists_rest_h": round(__import__("tracker.liquipedia", fromlist=["x"]).cool_left() / 3600, 1),
+        "tour_search": __import__("tracker.scene", fromlist=["x"])._TOURQ["stats"],     # channels found per tournament
         "tour_fix": store.kv_get("scene_fix_tours_28nov_c") or store.kv_get("scene_fix_tours_err"),   # one-time tournament clean-up   # channels whose every past video is in   # the last weekly / monthly data zip: size, parts, result   # the last daily CSV to the owner's Telegram bot: file and result
         "on_air": [{"event": k, "vid": v, "channel": x.get("channel"), "title": (x.get("title") or "")[:80]}   # what
                    for k, d in list(__import__("tracker.events", fromlist=["x"])._LIVE.items())      # holds the
@@ -1149,8 +1195,8 @@ def india_data():
     per = request.args.get("period", "today")
     per = per if per in scene.PERIODS else "today"
     cat, region, sec = _scene_args()
-    return _memo(f"/api/scene:{region}:{sec}:{per}:{cat}", 20, _jdump(lambda: scene.data(per, cat, region, sec)),
-                 "application/json")
+    return _memo_quick(f"/api/scene:{region}:{sec}:{per}:{cat}", 20, _jdump(lambda: scene.data(per, cat, region, sec)),
+                       lambda old: scene.quick_data(per, cat, region, sec, old))
 
 
 @app.route("/api/search")
@@ -1792,6 +1838,27 @@ def rankings_page_india():
     return _rank_page("in")
 
 
+@app.route("/api/titles")
+def api_titles():
+    """Every title Indian live streams had (full access): /api/titles?q=google play arena&from=2026-12-15&to=2026-12-20"""
+    from tracker import coverage
+    if not _auth.full():
+        return Response('{"locked":true}', mimetype="application/json")
+    return _json({"titles": coverage.titles(request.args.get("q", ""), request.args.get("from", ""), request.args.get("to", ""),
+                                            int(request.args.get("limit", "500") or 500))})
+
+
+@app.route("/api/coverage/audit")
+def api_cov_audit():
+    """What a tracked event may have missed (full access): /api/coverage/audit?key=gpa (run=1: now)"""
+    from tracker import coverage
+    if not _auth.full():
+        return Response('{"locked":true}', mimetype="application/json")
+    key = request.args.get("key", "")
+    a = coverage.audit(key) if request.args.get("run") == "1" else (store.kv_get(f"cov_audit:{key}") or coverage.audit(key))
+    return _json(a)
+
+
 @app.route("/api/lookup")
 def scene_lookup():
     """Channels on YouTube, Twitch and Kick for a name, for channels this site hasn't seen live: /api/lookup?q="""
@@ -2191,9 +2258,10 @@ def api_home():
     cat = request.args.get("cat", "")
     topic = request.args.get("topic", "") if request.args.get("topic") in ytextra.CATEGORIES else ""
     game = None if topic else scene.category_name(cat) if __import__("re").fullmatch(r"[a-z0-9-]{1,40}", cat or "") else None
-    return _memo(f"/api/home:{region}:{game}:{topic}", 120, _jdump(lambda: {
+    return _memo_quick(f"/api/home:{region}:{game}:{topic}", 120, _jdump(lambda: {
         **ytextra.home_lists(region, game or "", 50, topic), "topics": ytextra.CATEGORIES,
-        "channels": ytextra.category_channels(game or "", region, 50, topic) if (game or topic) else []}), "application/json")
+        "channels": ytextra.category_channels(game or "", region, 50, topic) if (game or topic) else []}),
+        lambda old: {**(old or {}), "topics": ytextra.CATEGORIES, "building": True, "have": bool(old)})
 
 
 @app.route("/badge/<path:sid>.svg")
@@ -2906,6 +2974,7 @@ __import__("tracker.platprobe", fromlist=["x"]).start()      # can the server re
 __import__("tracker.tiktok", fromlist=["x"]).start()         # TikTok Live accounts for the whole site (own thread)
 threading.Thread(target=__import__("tracker.scene", fromlist=["scene"]).search_index_loop, daemon=True).start()   # search in memory
 threading.Thread(target=__import__("tracker.vsearch", fromlist=["vsearch"]).loop, daemon=True, name="video-index").start()  # video titles
+threading.Thread(target=__import__("tracker.coverage", fromlist=["coverage"]).loop, daemon=True, name="coverage").start()  # known streamers, audits
 threading.Thread(target=__import__("tracker.scene", fromlist=["scene"]).game_hw_loop, daemon=True, name="game-hw").start()   # games' day totals
 threading.Thread(target=__import__("tracker.scene", fromlist=["scene"]).mem_loop, daemon=True, name="mem").start()   # memory guard
 
