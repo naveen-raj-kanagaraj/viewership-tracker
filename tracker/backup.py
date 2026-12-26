@@ -127,13 +127,15 @@ def make() -> str:
 
 GUARD_GB = float(os.getenv("DISK_GUARD_GB", "4"))     # under this, free the disk
 FLOOR_GB = float(os.getenv("DISK_FLOOR_GB", "1.5"))   # under this, even the last backup goes (the live site first)
+TELL = os.getenv("DISK_GUARD_TELEGRAM", "false").lower() == "true"
 _GUARD = {"last": 0, "freed": []}
 
 
 def disk_guard():
     """Every minute: a full disk stops every write (13 Dec 05:40 IST: 0 GB free, live numbers frozen, no update could
     even download). Under GUARD_GB free: half-made copies, then old nightly backups (newest kept), then under FLOOR_GB
-    the newest too. Telegram is told what went."""
+    the newest too. What went is in the log and on /api/health; Telegram only with DISK_GUARD_TELEGRAM=true (owner, 26 Dec:
+    "i dont need this")."""
     import shutil
     free = shutil.disk_usage(folder()).free / 1e9
     if free >= GUARD_GB:
@@ -160,7 +162,7 @@ def disk_guard():
     msg = f"Disk guard: {free:.1f} GB free" + (f" after removing {', '.join(gone)}" if gone else " (nothing left to remove)")
     print(msg, flush=True)
     _GUARD.update(last=int(time.time()), freed=gone[-6:], free_gb=round(free, 1))
-    if gone or time.time() - _GUARD.get("told", 0) > 3600:
+    if TELL and (gone or time.time() - _GUARD.get("told", 0) > 3600):
         _GUARD["told"] = time.time()
         try:
             from tracker import eventlog

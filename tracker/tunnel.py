@@ -1,7 +1,8 @@
 """Public https link for the event dashboard via a free Cloudflare quick tunnel (no account needed).
 
 Uses `cloudflared` if installed; otherwise downloads Cloudflare's official binary once into data/bin.
-The link changes when the tunnel restarts; every new link is sent to the owner on Telegram.
+The link changes when the tunnel restarts; a new link is printed in the log, and sent to the owner on Telegram
+only with TUNNEL_TELEGRAM=true (owner, 26 Dec: "i dont need this").
 """
 import os
 import platform
@@ -63,6 +64,8 @@ def _download() -> str:
 
 
 def _notify(text: str):
+    if os.getenv("TUNNEL_TELEGRAM", "false").lower() != "true":
+        return
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     chat = (os.getenv("OWNER_TELEGRAM_ID") or "").split(",")[0].strip()
     if not (token and chat):
