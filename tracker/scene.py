@@ -860,7 +860,8 @@ def platform_global(p: str, errors: dict) -> list:
                 after = (j.get("pagination") or {}).get("cursor")
                 if not after or (j.get("data") and j["data"][-1].get("viewer_count", 0) < GLOBAL_MIN):
                     break
-            rows += platforms._tw_logins(ESPORTS_TWITCH)
+            from tracker import liquipedia
+            rows += platforms._tw_logins(list(dict.fromkeys(ESPORTS_TWITCH + [x_ for t_ in liquipedia.active() for x_ in t_.get("twitch") or []])))
         else:
             top = _kick_live({})
             rows += top
@@ -1161,6 +1162,10 @@ GAMES = [
     # PLAYERUNKNOWN'S BATTLEGROUNDS on PC, and BGMI streamers write BGMI
     ("PUBG: Battlegrounds", ["pubg", "pubg india cup", " pic 2026", "|pic 2026", "pic26"]),
     ("Mobile Legends", ["mobile legends", "mlbb", "mpl ", "msc "]),
+    # YouTube shows 'Honor of Kings' under Arena of Valor streams, and Garena publishes it (26 Dec: AIC, 150K watching,
+    # was the Honor of Kings page). Vietnamese, Thai and Chinese names of the game.
+    ("Arena of Valor", ["arena of valor", "liên quân", "lien quan mobile", "garena rov", "rov thailand", "傳說對決"]),
+    ("Honor of Kings", ["honor of kings", "honour of kings", "王者荣耀", "王者榮耀"]),
     ("Rocket League", ["rocket league", "rlcs"]),
     ("Overwatch 2", ["overwatch", "owcs"]),
     ("Free Fire", ["free fire", "freefire", "ff max", "garena"]),
@@ -1290,6 +1295,7 @@ def _lp_matchers():
         for p_, w in ((nm, 4), (noyear, 3), (_norm(t["series"]), 3), (_norm(t["full"]), 4)):
             if len(p_.strip()) >= 6 and (p_, w) not in ph:
                 ph.append((p_, w))
+        ph += [(_norm(a_), 4) for a_ in t.get("alias") or []]
         tag = t["name"].split()[0] if t["name"].split() else ""
         if re.fullmatch(r"[A-Z0-9]{3,8}", tag) and not tag.isdigit():
             ph.append((_norm(tag), 1))
@@ -1637,6 +1643,7 @@ MOMENTS_ON = os.getenv("MOMENTS", "0") == "1"
 _SCANMEM = {"ts": 0, "rows": None}
 _FASTAT = [0.0]      # when the last 2-second round started        # the latest scan, as stored (pages read it from here, not the database)
 SAMPLE_MIN = int(os.getenv("SCENE_SAMPLE_MIN", "10"))   # swept streams below this aren't written to the per-scan table
+_TPOOL = ThreadPoolExecutor(max_workers=6)   # tournament searches
 _SPOOL = ThreadPoolExecutor(max_workers=4)   # the launch-game sweep (its own threads, so scans don't wait)
 
 
@@ -3066,6 +3073,69 @@ def yt_watch_once(found: dict, errors: dict) -> int:
     return n
 
 
+_AOV_HOK = {"Arena of Valor", "Honor of Kings"}
+TOUR_YT_SEC = int(os.getenv("SCENE_TOUR_YT_SEC", "300"))
+TOUR_YT_JOBS = int(os.getenv("SCENE_TOUR_YT_JOBS", "40"))     # searches + channel checks per round
+_TOURQ = {"at": 0.0, "done": {}, "stats": {}}
+
+
+def tour_jobs(now: float) -> list:
+    """What to ask YouTube this round, for every tournament that is on: each one's official channels and searches, the
+    longest unasked first, so none waits long however many are on. [(tournament, kind, text, country)]"""
+    from tracker import liquipedia
+    today = liquipedia._today().isoformat()
+    jobs = []
+    for t in liquipedia.active():
+        if t.get("status") != "ongoing" or (t.get("start") or "") > today:
+            continue
+        for c_ in t.get("youtube") or []:
+            jobs.append((t["name"], "channel", c_, ""))
+        qs = t.get("queries") or [t["name"], f"{t.get('full') or t['name']} live"]
+        gl = t.get("gl") or ["US"]
+        for i, q in enumerate(qs):              # the main name everywhere, the rest spread over its countries
+            for g in (gl if i == 0 else [gl[i % len(gl)]]):
+                jobs.append((t["name"], "search", q, g))
+    jobs = list(dict.fromkeys(jobs))
+    jobs.sort(key=lambda j: _TOURQ["done"].get(j, 0))
+    return jobs[:TOUR_YT_JOBS]
+
+
+def tour_youtube(found: dict, errors: dict, now: float = None) -> int:
+    """Owner, 26 Dec: "based on tournaments i told you to check all the channels". YouTube is searched for every
+    tournament on now and its official channels are read; a stream found once is counted every scan after that. Only
+    streams whose title names a tournament that is on are added from searches."""
+    now = now or time.time()
+    jobs = tour_jobs(now)
+
+    def one(j):
+        _, kind, x, g = j
+        if kind == "search":
+            return yt_search(x, g)
+        s = events.check_channel(x)
+        return [s] if s and s.get("channel_id") else []
+    n, bad, per = 0, 0, {}
+    for j, res in zip(jobs, _TPOOL.map(lambda j: _try(one, j), jobs)):
+        _TOURQ["done"][j] = now
+        if res == "err":
+            bad += 1
+            continue
+        for s in res:
+            hit = tournament(s.get("title") or "", classify("", s.get("title") or ""))
+            if j[1] == "search" and not hit:
+                continue
+            sid = f"yt:{s['channel_id']}"
+            if sid not in found or s["vid"] not in found[sid]["streams"]:
+                _yt_add(found, s)
+                n += 1
+            per.setdefault(hit or j[0], set()).add(sid)
+    if bad > len(jobs) // 2:
+        errors["youtube tournaments"] = f"{bad}/{len(jobs)} failed"
+    for k in [k for k, v in _TOURQ["done"].items() if now - v > 86400]:
+        _TOURQ["done"].pop(k, None)
+    _TOURQ["stats"] = {"at": int(now), "asked": len(jobs), "failed": bad, "new": n, "channels": {k: len(v) for k, v in per.items()}}
+    return n
+
+
 def _event_on_kick() -> bool:
     """A tracked tournament has a live stream on Kick right now (its 2-second counts come first)."""
     return any(str(v).startswith("kick:") for d in events._LIVE.values() for v in d)
@@ -3188,6 +3258,12 @@ def cycle(now: float = None) -> dict:
                           "logo": platforms.logo(sid), "title": r["title"], "category": r.get("category", ""),
                           "streams": {sid: r["viewers"]}, "language": r.get("language", ""), "tags": r.get("tags", ""),
                           "seeded": (found.get(sid) or {}).get("seeded", False) or sid.split(":", 1)[1] in _KSEED}
+    if now - _TOURQ["at"] >= TOUR_YT_SEC:
+        _TOURQ["at"] = now
+        try:
+            tour_youtube(found, errors, now)
+        except Exception as e:
+            errors["youtube tournaments"] = str(e)[:120]
     if now - _STATE.get("watch", 0) >= WATCH_SEC:
         _STATE["watch"] = now
         try:
@@ -3253,6 +3329,8 @@ def cycle(now: float = None) -> dict:
             lp = tournament_info(x["tour"])           # a Liquipedia tournament's game, for streams with no category
             if lp and lp["game"] != "Fighting games":
                 x["game"] = "BGMI" if lp["game"] == "BGMI" else lp["game"]
+        elif x["tour"] and x["game"] in _AOV_HOK:     # one game to YouTube, two here: the tournament says which
+            x["game"] = (tournament_info(x["tour"]) or {}).get("game") or x["game"]
         if pubg_is_bgmi(x):
             x["game"] = "BGMI"                        # PUBG Mobile is banned in India; Indian streams of it are BGMI
         if not x.get("logo"):                 # the channel's real picture: YouTube channel page / Kick / Twitch
@@ -4037,18 +4115,53 @@ def _events() -> list:
     return sorted(out, key=lambda e: (order[e["state"]], (e["next_start"] or 9e18) if e["state"] == "upcoming" else 0))   # soonest first
 
 
+_CATN = {"ts": 0.0, "m": {}}
+_CATN_LOCK = threading.Lock()
+
+
 def category_name(cat: str):
-    """Display name for a category slug, or None if nothing in it has ever been seen."""
+    """Display name for a category slug, or None if nothing in it has ever been seen. 26 Dec: the names of everything
+    ever seen were read from the database (3 to 9 s) on every request for a game not in GAMES; now kept for an hour."""
     for g, _ in GAMES:
         if slug(g) == cat:
             return g
+    if cat in _CATN["m"]:
+        return _CATN["m"][cat]
+    for r in _SCANMEM.get("rows") or []:
+        if r.get("game") and slug(r["game"]) == cat:
+            return r["game"]
+    with _CATN_LOCK:
+        if time.time() - _CATN["ts"] > 3600:
+            m = {}
+            _category_names(m)
+            _CATN.update(ts=time.time(), m=m)
+    return _CATN["m"].get(cat)
+
+
+def _category_names(m: dict):
     with store.reading():
         c = _db()
         for (g,) in c.execute("SELECT DISTINCT game FROM sc_cat WHERE game != ? UNION SELECT DISTINCT game FROM sc_reg "
                               "WHERE region='global' AND game != ?", (ALL, ALL)):
-            if slug(g) == cat:
-                return g
-    return None
+            m.setdefault(slug(g), g)
+
+
+def quick_data(period: str = "today", cat: str = "", region: str = "in", sec: str = "", old: dict = None) -> dict:
+    """What a page can show at once while data() builds (26 Dec: the first visitor to a game page waited 25-60 s): who is
+    live now, from the scan in memory, over the last full copy if there is one. The 24-hour numbers are left out, not
+    guessed; "building" makes the page ask again."""
+    region, sec = _region(region), _sec(sec)
+    game = category_name(cat) if cat else None
+    lv = _live_part(game, region, sec)
+    k = {**((old or {}).get("kpis") or {}), "watching": lv["live_total"], "live_channels": len(lv["_live"])}
+    if old:
+        k["peak_today"] = max(k.get("peak_today") or 0, lv["live_total"])
+    base = {"peak": None, "peak_all": None, "series": [], "daily": [], "board": [], "tour_day": [], "games": [], "events": [],
+            "history": [], "history_game": "", "cat_period": [], "tracked": 0}
+    return _with_full({**base, **(old or {}), **_common(lv, region), "kpis": k, "building": True, "period": period, "every": SCENE_SEC,
+                       "region": region, "sec": sec, "sec_name": SECTION_NAMES.get(sec, ""), "cat": cat if game else "", "cat_name": game or "",
+                       "langs": LANGS, "min": MIN_VIEWERS if region == "in" else GLOBAL_MIN,
+                       "keys": {p: bool(platforms._keys(p)) for p in ("kick", "twitch")}}, region, game, sec)
 
 
 _SCAN = {"ts": None, "rows": []}
@@ -4394,7 +4507,7 @@ def tours_overview(region: str = "global") -> dict:
                      "streams": len(t["streams"]) if t else 0, "live": bool(t),
                      "peak": max(r[1] if r else 0, t["viewers"] if t else 0), "peak_at": r[2] if r else None,
                      "hw": round(r[5]) if r else 0, "start": info.get("start"), "end": info.get("end"),
-                     "done": bool(info.get("end") and info["end"] < today and not t), "liquipedia": info.get("url")})
+                     "done": bool(info.get("end") and info["end"] < today and not t)})
     have0 = {x["name"] for x in rows}
     with store.reading():
         allt = {r[0]: r for r in _db().execute("SELECT tour, peak, peak_at, first_ts, last_ts, hw FROM sc_tour WHERE region=?", (region,))}
@@ -4456,7 +4569,7 @@ def tours_overview(region: str = "global") -> dict:
         if t["name"] in have or tour_tag(t["name"]) in tags or not tour_show(t["name"], region, t["game"]):
             continue
         row = {"name": t["name"], "slug": slug(t["name"]), "game": t["game"], "art": tour_art(t["game"]), "start": t["start"],
-               "end": t["end"], "liquipedia": t["url"]}
+               "end": t["end"]}
         if t["id"] in act and t["status"] == "ongoing" and not (t.get("end") and t["end"] < today):
             other.append(row)
         elif t["status"] == "upcoming" and t.get("start") and today < t["start"] <= soon:
@@ -4587,7 +4700,7 @@ def tour_data(name: str, region: str = "global") -> dict:
             if tser and covers:
                 today, step = tser, max(1, len(tser) // 600)
     return tour_fix(name, {"name": name, "slug": slug(name), "region": region, "game": g, "art": cat_art(g) if g else "",
-            "liquipedia": info.get("url"), "start": info.get("start"), "end": info.get("end"),
+            "start": info.get("start"), "end": info.get("end"),
             "status": "completed" if info.get("status") == "ongoing" and tour_over(name) else info.get("status"),
             "now": nowv, "live_count": len(live), "peak": pk, "peak_at": tot[1] if tot else None,
             "peak_today": max([v for _, v in today] + [nowv]) if today or nowv else 0,

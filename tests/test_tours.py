@@ -23,6 +23,7 @@ for w, raw in RAW.items():
     T += liquipedia.parse(w, raw % {"a": a, "b": b, "u0": (d + timedelta(days=12)).strftime("%b %d"),   # upcoming: dates
                                     "u1": (d + timedelta(days=20)).strftime("%b %d")} if "%(" in raw else raw)   # move with today
 store.kv_set("lp_tours", {"ts": time.time(), "tours": T})
+liquipedia.HAND_FILE = ""; liquipedia._CACHE["ts"] = 0          # only this test's own tournaments
 assert {t["name"] for t in liquipedia.active()} == {"FFWS Global Finals 2026", "BLAST R6 Major Osaka 2026"}
 
 tm = scene.tournament

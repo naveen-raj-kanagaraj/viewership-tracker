@@ -160,6 +160,8 @@ def _headers(resp):
     secs = CACHE.get(path)
     if resp.headers.pop("X-Short-Cache", None):
         secs = 3
+    if resp.headers.get("X-Partial"):
+        secs = None
     if request.path.startswith("/predict/api/profile/") and request.method == "GET":
         secs = 15
     if request.method != "GET" or resp.status_code >= 400 or request.args.get("auth") == "1":
@@ -500,6 +502,47 @@ def _memo(key, ttl, build, mimetype):
         r.headers["Vary"] = "Accept-Encoding"
         return r
     return Response(body, mimetype=mimetype)
+
+
+QUICK_WAIT = float(os.getenv("QUICK_WAIT", "1.5"))
+
+
+def _memo_quick(key, ttl, build, quick):
+    """_memo for a slow JSON answer: when there is no copy under 30 minutes old the build goes to the background and,
+    if it isn't done in QUICK_WAIT seconds, quick(old copy or None) answers. That answer is never cached."""
+    hit = _MEMO.get(key)
+    if _is_warm() or hit and time.time() - hit[0] < _STALE_PAGE:
+        return _memo(key, ttl, build, "application/json")
+    _MEMO_TTL[key] = ttl
+    lock = _MLOCK.setdefault(key, threading.Lock())
+    if lock.acquire(blocking=False):
+        def bg():
+            try:
+                _memo_build(key, build)
+            except Exception as e:
+                print(f"Build {key[:60]}: {str(e)[:120]}")
+            finally:
+                lock.release()
+        _SLOW_POOL.submit(bg)
+    t0 = time.time()
+    while time.time() - t0 < QUICK_WAIT:
+        new = _MEMO.get(key)
+        if new and new is not hit:
+            return _memo(key, ttl, build, "application/json")
+        time.sleep(0.05)
+    old = None
+    if hit:
+        try:
+            old = json.loads(hit[1])
+        except ValueError:
+            pass
+    body = json.dumps(quick(old), separators=(",", ":")).encode()
+    gz = "gzip" in request.headers.get("Accept-Encoding", "")
+    r = Response(gzip.compress(body, 3) if gz else body, mimetype="application/json", headers={"X-Partial": "1"})
+    if gz:
+        r.headers["Content-Encoding"] = "gzip"
+        r.headers["Vary"] = "Accept-Encoding"
+    return r
 
 
 def _jdump(fn):
@@ -946,6 +989,8 @@ def _health() -> dict:
         "tiktok": __import__("tracker.tiktok", fromlist=["x"]).status(),
         "liquipedia": {w: v for w, v in __import__("tracker.liquipedia", fromlist=["x"]).STATUS.items()
                        if w in ("crossfire", "deltaforce") or v.get("error")},
+        "tour_lists_rest_h": round(__import__("tracker.liquipedia", fromlist=["x"]).cool_left() / 3600, 1),
+        "tour_search": __import__("tracker.scene", fromlist=["x"])._TOURQ["stats"],     # channels found per tournament
         "tour_fix": store.kv_get("scene_fix_tours_28nov_c") or store.kv_get("scene_fix_tours_err"),   # one-time tournament clean-up   # channels whose every past video is in   # the last weekly / monthly data zip: size, parts, result   # the last daily CSV to the owner's Telegram bot: file and result
         "on_air": [{"event": k, "vid": v, "channel": x.get("channel"), "title": (x.get("title") or "")[:80]}   # what
                    for k, d in list(__import__("tracker.events", fromlist=["x"])._LIVE.items())      # holds the
@@ -1149,8 +1194,8 @@ def india_data():
     per = request.args.get("period", "today")
     per = per if per in scene.PERIODS else "today"
     cat, region, sec = _scene_args()
-    return _memo(f"/api/scene:{region}:{sec}:{per}:{cat}", 20, _jdump(lambda: scene.data(per, cat, region, sec)),
-                 "application/json")
+    return _memo_quick(f"/api/scene:{region}:{sec}:{per}:{cat}", 20, _jdump(lambda: scene.data(per, cat, region, sec)),
+                       lambda old: scene.quick_data(per, cat, region, sec, old))
 
 
 @app.route("/api/search")
@@ -2191,9 +2236,10 @@ def api_home():
     cat = request.args.get("cat", "")
     topic = request.args.get("topic", "") if request.args.get("topic") in ytextra.CATEGORIES else ""
     game = None if topic else scene.category_name(cat) if __import__("re").fullmatch(r"[a-z0-9-]{1,40}", cat or "") else None
-    return _memo(f"/api/home:{region}:{game}:{topic}", 120, _jdump(lambda: {
+    return _memo_quick(f"/api/home:{region}:{game}:{topic}", 120, _jdump(lambda: {
         **ytextra.home_lists(region, game or "", 50, topic), "topics": ytextra.CATEGORIES,
-        "channels": ytextra.category_channels(game or "", region, 50, topic) if (game or topic) else []}), "application/json")
+        "channels": ytextra.category_channels(game or "", region, 50, topic) if (game or topic) else []}),
+        lambda old: {**(old or {}), "topics": ytextra.CATEGORIES, "building": True, "have": bool(old)})
 
 
 @app.route("/badge/<path:sid>.svg")

@@ -106,7 +106,7 @@ h = sc.data("today"); assert h["series"] and {c["slug"] for c in h["categories"]
 c = web.app.test_client()
 for u, code in [("/", 200), ("/global", 200), ("/categories", 301), ("/global/categories", 200), ("/global/c/bgmi", 200), ("/global/c/free-fire", 200), ("/global/c/nonexistent", 404), ("/global/c/../x", 404), ("/api/scene?cat=bgmi", 200), ("/india", 200)]:
     r = c.get(u); assert r.status_code == code, (u, r.status_code)
-assert b"Live Streaming Worldwide" in c.get("/global").data and b"Live Streaming in India" in c.get("/india").data
+assert b"Channel and Live Stats" in c.get("/global").data and b"Kick &amp; Twitch Stats" in c.get("/india").data
 store.kv_set("site_home", "nope"); assert c.get("/").status_code == 200
 print("HUB OK")
 # Kick/Twitch India detection: Hindi-language streams plus Indian-titled streams from top/category lists

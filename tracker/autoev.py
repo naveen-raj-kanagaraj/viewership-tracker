@@ -119,11 +119,12 @@ def links(text: str) -> dict:
 
 def _page(t: dict) -> str:
     from tracker import liquipedia
+    if t.get("hand") or not t.get("page"):
+        return ""
     try:
-        r = events._http.get(t["url"], params={"action": "raw"}, timeout=20,
-                             headers={"User-Agent": liquipedia.UA, "Accept-Encoding": "gzip"})
+        text = liquipedia.page(t["wiki"], t["page"])
         time.sleep(liquipedia.GAP)
-        return r.text if r.status_code == 200 else ""
+        return text
     except Exception as e:
         print(f"Liquipedia page {t['id']}: {str(e)[:100]}")
         return ""
@@ -139,6 +140,8 @@ def build(t: dict, page: str) -> dict:
     short = next((nm for rx, nm, _ in scene._T_RX if rx.search(name)), None)
     off = links(page)
     k_cat, t_cat = CATS.get(game, ([], []))
+    for p_ in ("youtube", "twitch"):
+        off[p_] = list(dict.fromkeys((t.get(p_) or []) + off.get(p_, [])))
     has_off = any(off.values())
     q = [name, f"{short or name} live", f"{short or name} watch party", f"{short or name} watchparty"]
     if t.get("series") and t["series"].lower() != name.lower():
@@ -196,7 +199,7 @@ def candidates(tours: list, today: date, peaks: dict) -> list:
         if not s or s > today + timedelta(days=2) or (e and e < today):
             continue
         pk = peaks.get(t["name"], 0)
-        if t["game"] not in GAMES and pk < IN_PEAK:
+        if (t["game"] not in GAMES or t.get("hand")) and pk < IN_PEAK:   # added by hand: listed anyway, a tracker if India watches
             continue
         nm = f"{t.get('name', '')} {t.get('full', '')}"
         india = t["game"] == "BGMI" or bool(INDIA_RX.search(nm))

@@ -417,7 +417,7 @@ const hGame=()=>{const sl=HM.slug;if(!sl||hTopic())return '';return CAT?CATNAME:
 async function homeLoad(){const sl=HM.slug,tp=hTopic(),gn=hGame();
  try{const [a,b]=await Promise.all([fetch('/api/home?region='+REGION+(tp?'&topic='+encodeURIComponent(tp):sl?'&cat='+encodeURIComponent(sl):'')).then(r=>r.json()),
    fetch('/api/moments?region='+REGION+'&period=today&sort=views'+(gn?'&game='+encodeURIComponent(gn):'')).then(r=>r.json())]);
-  if(sl!==HM.slug)return;HM.j=a;HM.m=b;renderHome()}catch(e){}}
+  if(sl!==HM.slug)return;if(a.building){clearTimeout(HM.t);HM.t=setTimeout(homeLoad,4000)}if(!a.building||a.have)HM.j=a;HM.m=b;renderHome()}catch(e){}}
 function hcard(id,title,cap,L,fn,empty,link){const n=L.length,o=HM.open[id],show=o?L.slice(0,50):L.slice(0,5);
  // "See all" scrolls inside the card, so the cards next to it keep their size
  return `<div class="list${o?' open':''}"><div class="lh"><h2>${title}</h2>${link?`<div class="r"><a class="hopen" href="${link}">ALL</a></div>`:''}<div class="cap">${cap}</div></div><div class="hrows">${show.map(fn).join('')||`<div class="empty">${empty}</div>`}</div>${n>5?`<button class="more" data-hm="${id}">${o?'Show top 5':'See all '+Math.min(n,50)}</button>`:''}</div>`}
@@ -560,9 +560,9 @@ function render(){if(!D)return;const K=D.kpis||{};
  const tot=K.watching||1;setH('pbar',(D.platforms||[]).map(p=>`<div style="width:${100*p.viewers/tot}%;background:${COL[p.platform]}"></div>`).join(''));
  setH('pleg',(D.platforms||[]).map(p=>`<span title="${p.platform==='twitch'&&D.twitch_full?'Every live Twitch stream ('+full(D.twitch_full.streams)+'), counted every 5 minutes':''}"><span class="sw" style="background:${COL[p.platform]}"></span>${p.name.toUpperCase()} <b>${fmt(p.viewers)}</b>${p.platform==='twitch'&&D.twitch_full?` <small style="opacity:.7">ALL ${fmt(D.twitch_full.streams)} STREAMS</small>`:''}</span>`).join(''));
  if(D.fresh)tw('k2',K.live_channels,full);else setT('k2','-');setT('k2s',CAT||SEC?`${D.india_total?(100*K.watching/D.india_total).toFixed(1):0}% of everyone watching ${WHERE}`:'streaming right now');
- tw('k3',K.peak_today,fmt);setT('k3s',K.peak_today_at?'at '+ctm(K.peak_today_at,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+' '+CZ.lb:'');
+ if(K.peak_today==null)setT('k3','...');else tw('k3',K.peak_today,fmt);setT('k3s',K.peak_today_at?'at '+ctm(K.peak_today_at,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+' '+CZ.lb:'');
  {const p=K.peak_lead;setH('k3p',p?`led by <a href="${esc(p.url)}" target="_blank" rel="noopener"><b style="color:${COL[p.platform]||'inherit'}">${esc(p.name)}</b></a> ${fmt(p.viewers)}`:'')}
- tw('k4',K.hw_today,v=>fmt(v)+'h');setT('k4s',SEC==='esports'?`${full(K.channels_today||0)} tournaments today`:`${full(K.channels_today||0)} channels streamed today`);
+ if(K.hw_today==null)setT('k4','...');else tw('k4',K.hw_today,v=>fmt(v)+'h');setT('k4s',SEC==='esports'?`${full(K.channels_today||0)} tournaments today`:K.channels_today==null&&D.building?'loading the last 24 hours':`${full(K.channels_today||0)} channels streamed today`);
  renderEvents();renderHist();renderHome();
  setH('secs',S.slice().sort((a,b)=>b.viewers-a.viewers).map(s=>`<a class="sc${s.viewers?'':' zero'}" href="${SU(s.key)}"><div class="n">${svg(s.key)}${esc(s.name)}</div><div class="v">${fmt(s.viewers)}</div><div class="s">${s.channels} live${s.items&&s.items.length?' · '+s.items.map(i=>esc(i.name)).join(', '):''}</div></a>`).join(''));
  const C=(D.categories||[]);
@@ -580,10 +580,10 @@ function render(){if(!D)return;const K=D.kpis||{};
  setT('bh',(SEC==='esports'?'Biggest tournaments ':'Top streamers ')+PERB[per]);setT('bm',SEC==='esports'?'PEAK VIEWERS':{hw:'HOURS WATCHED',peak:'PEAK VIEWERS',avg:'AVERAGE VIEWERS'}[sort]);
  {const rl=document.getElementById('rlink');rl.style.display=SEC==='esports'?'none':'block';rl.href=RP+'/rankings?period='+({today:'day','7d':'week','30d':'month'}[per])+(CAT?'&cat='+CAT:'')+(SEC?'&sec='+SEC:'');rl.textContent='Full rankings: any day, week or month, by category and country'}
  if(SEC==='esports'){const TD=D.tour_day||[];
-  setH('board',TD.slice(0,bAll?50:10).map((x,i)=>`<div class="row"><span class="rk${i<3?' t':''}">${i+1}</span><span class="av"><span class="ph">${svg('esports',16)}</span></span><span style="min-width:0"><div class="nm">${x.named?`<a href="${RP}/t/${esc(x.tslug)}" style="text-decoration:none">${esc(x.name)} &rsaquo;</a>`:esc(x.name)}</div><div class="ds">peak at ${when(x.at)}</div></span><span class="vv">${fmt(x.peak)}</span></div>`).join('')||'<div class="empty">No tournaments seen yet in this period.</div>');
+  setH('board',TD.slice(0,bAll?50:10).map((x,i)=>`<div class="row"><span class="rk${i<3?' t':''}">${i+1}</span><span class="av"><span class="ph">${svg('esports',16)}</span></span><span style="min-width:0"><div class="nm">${x.named?`<a href="${RP}/t/${esc(x.tslug)}" style="text-decoration:none">${esc(x.name)} &rsaquo;</a>`:esc(x.name)}</div><div class="ds">peak at ${when(x.at)}</div></span><span class="vv">${fmt(x.peak)}</span></div>`).join('')||'<div class="empty">'+(D.building?'Loading the last 24 hours...':'No tournaments seen yet in this period.')+'</div>');
   const bm=document.getElementById('bmore');bm.style.display=TD.length>10?'block':'none';bm.textContent=bAll?'Show top 10':`Show all ${TD.length}`;bm.onclick=()=>{bAll=!bAll;render()}}
  else{const B=boardList(),bb=bAll?B.slice(0,300):B.slice(0,10);
-  flipH('board',bb.map((x,i)=>rowX('b',x,`<span class="rk${i<3?' r'+(i+1):''}">${i+1}</span>${av(x)}<span style="min-width:0"><div class="nm">${esc(x.name)}<span class="pf">${({youtube:'YouTube',kick:'Kick',twitch:'Twitch',tiktok:'TikTok'})[x.platform]||''}</span>${dl(x.delta)}<span class="car">&#9654;</span></div><div class="ds">${x.now?`<span class="lv">LIVE</span>${full(x.now)} watching`:x.last_live?'Last live '+ago(x.last_live):''}${CAT?'':' · '+esc(x.game)} · peak ${fmt(x.peak)}</div></span><span class="vv">${sort==='hw'?fmt(x.hw)+'h':fmt(x[sort])}<small>${sort==='hw'?'avg '+fmt(x.avg):fmt(x.hw)+'h watched'}</small></span>`)).join('')||'<div class="empty">No streamers recorded in this period yet.</div>');
+  flipH('board',bb.map((x,i)=>rowX('b',x,`<span class="rk${i<3?' r'+(i+1):''}">${i+1}</span>${av(x)}<span style="min-width:0"><div class="nm">${esc(x.name)}<span class="pf">${({youtube:'YouTube',kick:'Kick',twitch:'Twitch',tiktok:'TikTok'})[x.platform]||''}</span>${dl(x.delta)}<span class="car">&#9654;</span></div><div class="ds">${x.now?`<span class="lv">LIVE</span>${full(x.now)} watching`:x.last_live?'Last live '+ago(x.last_live):''}${CAT?'':' · '+esc(x.game)} · peak ${fmt(x.peak)}</div></span><span class="vv">${sort==='hw'?fmt(x.hw)+'h':fmt(x[sort])}<small>${sort==='hw'?'avg '+fmt(x.avg):fmt(x.hw)+'h watched'}</small></span>`)).join('')||'<div class="empty">'+(D.building?'Loading the last 24 hours...':'No streamers recorded in this period yet.')+'</div>');
   document.getElementById('bmore').style.display='none'}
 
  if(SEC==='esports'&&!window._otL){window._otL=1;otLoad();setInterval(otLoad,30000)}
@@ -626,7 +626,7 @@ __PANEL_JS__
 function drawChart(){const cv=document.getElementById('cv'),dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;if(!W)return;
  cv.width=W*dpr;cv.height=H*dpr;const x=cv.getContext('2d');x.scale(dpr,dpr);x.clearRect(0,0,W,H);if(cmode==='days')plotDays(x,W,H,D.daily||[],1);else plot(x,W,H,D.series||[],1)}
 function plotDays(x,W,H,S,fs){const pl=8*fs,pr=58*fs,pt=22*fs,pb=40*fs;x.font=`${11*fs}px "Barlow Condensed",sans-serif`;x.fillStyle='#8d8ca3';x.textAlign='left';
- if(!S.length){x.fillText('Fills in from the first full day of readings.',pl,H/2);return}
+ if(!S.length){x.fillText(D.building?'Loading...':'Fills in from the first full day of readings.',pl,H/2);return}
  const n=Math.max(S.length,7),mx=Math.max(...S.map(d=>d.peak))*1.15||1,bw=(W-pl-pr)/n,Y=v=>pt+(H-pt-pb)*(1-v/mx),best=S.reduce((a,d,i)=>d.peak>S[a].peak?i:a,0);
  x.strokeStyle='#262636';x.lineWidth=1;for(let i=0;i<=4;i++){const y=pt+(H-pt-pb)*i/4;x.beginPath();x.moveTo(pl,y);x.lineTo(W-pr,y);x.stroke();x.fillText(fmt(mx*(1-i/4)),W-pr+6*fs,y+4*fs)}
  const every=Math.ceil(S.length/(W/fs<500?6:12));
@@ -841,17 +841,19 @@ async function shareTo(app){if(!cur)return;const f=new File([cur.blob],cur.name,
  else{window.open('https://www.instagram.com/','_blank','noopener');setT('mhint','Image downloaded. Upload it as a post or story on Instagram.')}}
 document.getElementById('mig').onclick=()=>shareTo('ig');document.getElementById('mxb').onclick=()=>shareTo('x');
 const QS=()=>'region='+REGION+(SEC?'&sec='+SEC:'')+(CAT?'&cat='+CAT:'');
-async function load(){if(window.__F&&per==='today'){const f=window.__F;window.__F=null;const d=await f;if(d){D=d;LASTOK=Date.now();render();return}}try{const r=await fetch('/api/scene?'+QS()+'&period='+per+'&t='+Math.floor(Date.now()/20000),{cache:'no-store'});D=await r.json();LASTOK=Date.now();render()}catch(e){}}
+async function load(){if(window.__F&&per==='today'){const f=window.__F;window.__F=null;const d=await f;if(d){D=d;LASTOK=Date.now();render();again();return}}try{const r=await fetch('/api/scene?'+QS()+'&period='+per+'&t='+Math.floor(Date.now()/20000),{cache:'no-store'});D=await r.json();LASTOK=Date.now();render();again()}catch(e){}}
+// the first answer to a slow page is live data only (building): ask again until the 24-hour numbers are in
+let AG=0,AGN=0;function again(){clearTimeout(AG);if(D&&D.building&&AGN<40){AGN++;AG=setTimeout(load,2500)}else AGN=0}
 let LASTOK=0;function updLabel(){const a=LASTOK?Math.round((Date.now()-LASTOK)/1000):null,old=D&&D.updated&&Date.now()/1000-D.updated>600;
  setT('upd',old?'paused '+Math.round((Date.now()/1000-D.updated)/60)+' min':a===null?'-':a+'s ago')}
 // lite=1 (24 Dec, speed): streams the page already has come as numbers only; name, title and logo are kept from
 // before. A stream it doesn't have yet without them: the full list once (at most every 5 s).
-let FULLAT=0;
-async function loadLive(){if(!D||document.hidden)return;try{const r=await fetch('/api/scene/live?'+QS()+'&lite=1&t='+Math.floor(Date.now()/2000),{cache:'no-store'});const j=await r.json();
+let FULLAT=0,LBUSY=0;
+async function loadLive(){if(!D||document.hidden||Date.now()-LBUSY<20000)return;LBUSY=Date.now();try{const r=await fetch('/api/scene/live?'+QS()+'&lite=1&t='+Math.floor(Date.now()/2000),{cache:'no-store'});const j=await r.json();
  if(j.lite){const old=new Map((D.live||[]).map(x=>[x.sid,x]));let miss=0;
   j.live=(j.live||[]).map(x=>{if(x.name!==undefined)return x;const o=old.get(x.sid);if(!o){miss++;return null}return {...o,...x}}).filter(Boolean);
   if(miss&&Date.now()-FULLAT>5000){FULLAT=Date.now();load()}}
- ['updated','fresh','india_total','live_total','live_count','kpis','sections','platforms','categories','tournaments','live'].forEach(k=>D[k]=j[k]);LASTOK=Date.now();render()}catch(e){}}
+ ['updated','fresh','india_total','live_total','live_count','kpis','sections','platforms','categories','tournaments','live'].forEach(k=>D[k]=j[k]);LASTOK=Date.now();render()}catch(e){}LBUSY=0}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&D&&Date.now()-LASTOK>60000)load()});
 load();setInterval(load,30000);setInterval(loadLive,2000);
 setInterval(()=>{if(!D)return;updLabel();
