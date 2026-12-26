@@ -316,6 +316,10 @@ document.addEventListener('click',function(e){var a=e.target.closest&&e.target.c
 # Site-wide notice while the data is still being built up (owner, 29 Oct). Hidden in embeds.
 WIP = """<div id="wip" style="background:#ffd23f;color:#0b0b12;font:600 11px/1.2 'Barlow',system-ui,sans-serif;text-align:center;padding:3px 10px;position:relative;z-index:80;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="font-family:'Barlow Condensed',sans-serif;letter-spacing:.08em">BETA</b> &middot; Live numbers are exact. History and rankings still filling in.</div><script>if(/[?&]embed=/.test(location.search)){var w=document.getElementById('wip');w&&w.remove()}</script>"""
 
+SITE = "https://live.letsgrowesports.com"
+ICONS = '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="/icon.png" sizes="192x192"><link rel="apple-touch-icon" href="/icon.png">'
+
+
 LEGAL = """<div id="legal" style="max-width:1100px;margin:0 auto;padding:14px 16px 64px;font:12px/1.6 system-ui,sans-serif;color:#8d8ca3;text-align:center">Uses <a href="https://www.youtube.com/t/terms" style="color:inherit">YouTube API Services</a> &middot; <a href="/terms" style="color:inherit">Terms</a> &middot; <a href="/privacy" style="color:inherit">Privacy</a> &middot; <a href="https://policies.google.com/privacy" style="color:inherit">Google Privacy Policy</a> &middot; Not affiliated with YouTube, Twitch or Kick</div><script>if(/[?&]embed=/.test(location.search)){var l=document.getElementById('legal');l&&l.remove()}</script>"""
 
 # India visitors land on /india (device time zone = India, unless they chose Global on the site). Runs before the page
@@ -324,13 +328,46 @@ REGIONJS = """<script>(function(){try{if(location.pathname==='/'&&!location.sear
 var z=Intl.DateTimeFormat().resolvedOptions().timeZone||'';if(z==='Asia/Kolkata'||z==='Asia/Calcutta')location.replace('/india')}catch(e){}})()</script>"""
 
 
+# Search and share text for the listed pages, the owner's wording (25 Dec)
+META = {
+    "/": ("YouTube, Twitch & Kick Channel and Live Stats | letsgrowesports",
+          "Subscribers, views gained, rankings and live viewer counts for YouTube, Twitch and Kick channels. See who's growing and who's live right now."),
+    "/india": ("India's YouTube, Kick & Twitch Stats | letsgrowesports",
+               "Top Indian YouTube, Kick and Twitch channels by subscribers gained, views, Super Chats and hours watched, plus who's live and how many are watching right now."),
+    "/global/rankings": ("Top YouTube, Twitch & Kick Channels | letsgrowesports",
+                         "Rank channels by subscribers gained, views gained, hours watched, peak and average viewers and Super Chats. By day, week or month, worldwide or by country."),
+    "/india/rankings": ("Top Indian YouTube, Kick & Twitch Channels | letsgrowesports",
+                        "India's top channels by subscribers gained, views gained, hours watched, peak viewers and Super Chats. By day, week or month."),
+    "/map": ("Live Viewers Around the World, Right Now | letsgrowesports",
+             "A live 3D globe of where streams are coming from right now, with viewer counts by country across YouTube, Twitch and Kick."),
+}
+
+
+def _meta(path, h):
+    """Swap the page's own title, description and Open Graph tags for META's, with the canonical address and share image."""
+    import html as _h
+    import re as _re
+    if isinstance(h, bytes):
+        h = h.decode()
+    cut = h.find("</head>")
+    head = _re.sub(r'<title>[^<]*</title>|<meta (?:name="description"|property="og:[a-z:_]+"|name="twitter:[a-z:_]+")[^>]*>', "", h[:cut])
+    t, d = (_h.escape(x, quote=True).replace("&#x27;", "'") for x in META[path])
+    url, img = SITE + path, SITE + "/og.png"
+    return (head + f'<title>{t}</title><meta name="description" content="{d}"><link rel="canonical" href="{url}">'
+            f'<meta property="og:type" content="website"><meta property="og:site_name" content="letsgrowesports"><meta property="og:url" content="{url}">'
+            f'<meta property="og:title" content="{t}"><meta property="og:description" content="{d}"><meta property="og:image" content="{img}">'
+            '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'
+            f'<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{t}">'
+            f'<meta name="twitter:description" content="{d}"><meta name="twitter:image" content="{img}">' + h[cut:])
+
+
 def _html(build):
     def b():
         h = build()
         if isinstance(h, bytes):
             h = h.decode()
         if "<head>" in h:
-            h = h.replace("<head>", "<head>" + REGIONJS, 1)
+            h = h.replace("<head>", "<head>" + REGIONJS + ("" if 'rel="icon"' in h else ICONS), 1)
         if "</head>" in h and 'id="lgepolish"' not in h:
             from tracker import polish
             h = h.replace("</head>", polish.head() + _auth.page_js() + "</head>", 1)
@@ -696,13 +733,13 @@ def ev_elogo(key, name):
 @app.route("/india")
 def india():
     from tracker import scenepage
-    return _memo("/india", 300, scenepage.build_html, "text/html")
+    return _memo("/india", 300, lambda: _meta("/india", scenepage.build_html()), "text/html")
 
 
 def global_hub():
     """Everything live worldwide on YouTube, Kick and Twitch (the front page)."""
     from tracker import scenepage
-    return _memo("/global", 300, lambda: scenepage.build_html(region="global"), "text/html")
+    return _memo("/global", 300, lambda: _meta("/", scenepage.build_html(region="global")), "text/html")          # "/" and "/global" are one page
 
 
 def _cat_page(cat, region):
@@ -1741,7 +1778,7 @@ def scene_rank():
 
 def _rank_page(region):
     from tracker import rankpage
-    return _memo(f"/rankings:{region}", 300, lambda: rankpage.build_html(region), "text/html")
+    return _memo(f"/rankings:{region}", 300, lambda: _meta("/india/rankings" if region == "in" else "/global/rankings", rankpage.build_html(region)), "text/html")
 
 
 @app.route("/rankings")
@@ -2318,7 +2355,7 @@ def scene_geo():
 def world_map():
     from tracker import mappage
     embed = request.args.get("embed") == "1"
-    return _memo(f"/map:{embed}", 300, lambda: mappage.build_html(embed), "text/html")
+    return _memo(f"/map:{embed}", 300, lambda: _meta("/map", mappage.build_html(embed)), "text/html")
 
 
 @app.route("/india/map")
@@ -3207,9 +3244,35 @@ def tlogo(name):
     return r
 
 
+# Google and Bing may list these pages only (owner, 25 Dec: the Google result said "No information is available for this
+# page"). Everything else (API, events, channels, reports, admin) and every other crawler stays out (owner, 14 Dec).
+CRAWLERS = ["Googlebot", "Bingbot",                      # search; the rest only build the preview of a shared link
+            "Twitterbot", "facebookexternalhit", "LinkedInBot", "WhatsApp", "TelegramBot", "Discordbot", "Slackbot-LinkExpanding"]
+LISTED = ["/", "/india", "/global/rankings", "/india/rankings", "/map"]
+
+
 @app.route("/robots.txt")
 def robots():
-    return Response("User-agent: *\nDisallow: /\n", mimetype="text/plain")
+    ok = "".join(f"Allow: {p}$\n" for p in LISTED + ["/global", "/favicon.ico", "/icon.png", "/og.png", "/sitemap.xml"])
+    return Response("".join(f"User-agent: {b}\n" for b in CRAWLERS) + ok + "Disallow: /\n\nUser-agent: *\nDisallow: /\n\n"
+                    f"Sitemap: {SITE}/sitemap.xml\n", mimetype="text/plain")
+
+
+@app.route("/sitemap.xml")
+def sitemap():
+    return Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                    + "".join(f"<url><loc>{SITE}{p}</loc></url>" for p in LISTED) + "</urlset>\n", mimetype="application/xml")
+
+
+@app.route("/favicon.ico")
+@app.route("/icon.png")
+@app.route("/og.png")
+def site_icon():
+    ico = request.path.endswith(".ico")
+    p = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "brand", request.path[1:])
+    r = _memo(p, 3600, _file(p), "image/x-icon" if ico else "image/png")
+    r.headers["Cache-Control"] = "public, max-age=86400"
+    return r
 
 
 WARM = ["/global", "/india", "/api/cats?region=global&range=24h", "/api/cats?region=in&range=24h", "/global/categories", "/india/categories", "/api/home?region=global", "/api/home?region=in", "/api/scene?region=global&period=today", "/api/scene?region=in&period=today",
