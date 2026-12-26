@@ -374,10 +374,11 @@ def _html(build):
         h = __import__("re").sub(r"(<body[^>]*>)", lambda m: m.group(1) + WIP, h, count=1)
         from tracker import polish as _p
         legal = LEGAL.replace(" &middot; Not affiliated", _p.THEME_LINK + " &middot; Not affiliated", 1)
-        return h.replace("</body>", legal + FASTNAV + "</body>", 1) if "</body>" in h else h
+        return h.replace("</body>", legal + FASTNAV + _iconblink.JS + "</body>", 1) if "</body>" in h else h
     return b
 
 
+from tracker import iconblink as _iconblink
 from concurrent.futures import ThreadPoolExecutor as _TPE
 _LIVE_POOL = _TPE(max_workers=6, thread_name_prefix="memo-live")
 _FAST_POOL = _TPE(max_workers=4, thread_name_prefix="memo-fast")      # 2-second answers never queue behind page builds
