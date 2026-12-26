@@ -3246,16 +3246,23 @@ def tlogo(name):
 
 # Google and Bing may list these pages only (owner, 25 Dec: the Google result said "No information is available for this
 # page"). Everything else (API, events, channels, reports, admin) and every other crawler stays out (owner, 14 Dec).
-CRAWLERS = ["Googlebot", "Bingbot",                      # search; the rest only build the preview of a shared link
+GOOGLE_FILE = "google7e45e5642a19373a.html"
+CRAWLERS = ["Googlebot", "Google-Site-Verification", "Bingbot",                      # search; the rest only build the preview of a shared link
             "Twitterbot", "facebookexternalhit", "LinkedInBot", "WhatsApp", "TelegramBot", "Discordbot", "Slackbot-LinkExpanding"]
 LISTED = ["/", "/india", "/global/rankings", "/india/rankings", "/map"]
 
 
 @app.route("/robots.txt")
 def robots():
-    ok = "".join(f"Allow: {p}$\n" for p in LISTED + ["/global", "/favicon.ico", "/icon.png", "/og.png", "/sitemap.xml"])
+    ok = "".join(f"Allow: {p}$\n" for p in LISTED + ["/global", "/favicon.ico", "/icon.png", "/og.png", "/sitemap.xml", "/" + GOOGLE_FILE])
     return Response("".join(f"User-agent: {b}\n" for b in CRAWLERS) + ok + "Disallow: /\n\nUser-agent: *\nDisallow: /\n\n"
                     f"Sitemap: {SITE}/sitemap.xml\n", mimetype="text/plain")
+
+
+@app.route("/" + GOOGLE_FILE)
+def google_verify():
+    """Search Console ownership file (owner, 25 Dec). Keep it: removing it drops the verification."""
+    return Response("google-site-verification: " + GOOGLE_FILE, mimetype="text/html")
 
 
 @app.route("/sitemap.xml")
