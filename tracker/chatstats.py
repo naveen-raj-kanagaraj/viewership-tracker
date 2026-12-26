@@ -221,10 +221,14 @@ def overlap_once() -> int:
     of chatters) it held the lock for over 10 minutes and every scan, count and page write waited ("paused")."""
     from tracker import ytextra
     since = ytextra._day(time.time() - AUD_DAYS * 86400)
-    with store._lock:
-        c = _db()
-        c.execute("DELETE FROM chat_aud WHERE day<?", (since,))
-        c.commit()
+    with store.reading():                     # found outside the write lock, deleted in slices: the one DELETE scanned
+        old = [r[0] for r in _db().execute("SELECT rowid FROM chat_aud WHERE day<?", (since,))]   # the table inside it
+    for i in range(0, len(old), 2000):        # and held it 143 s (26 Dec: the site did not answer meanwhile)
+        with store._lock:
+            c = _db()
+            c.executemany("DELETE FROM chat_aud WHERE rowid=? AND day<?", [(r, since) for r in old[i:i + 2000]])
+            c.commit()
+        time.sleep(0.2)
     with store.reading():
         c = _db()
         top = [r[0] for r in c.execute("SELECT sid FROM chat_aud GROUP BY sid ORDER BY COUNT(*) DESC LIMIT ?", (OVERLAP_TOP,))]
@@ -290,7 +294,7 @@ def summary(sid: str, days: int = 30) -> dict:
 
 
 def run_forever():
-    last_overlap = 0
+    last_overlap = store.kv_get("chat_overlap_at") or 0      # kept over restarts: it ran 5 minutes after every update
     while True:
         time.sleep(300)
         try:
@@ -301,6 +305,7 @@ def run_forever():
             try:
                 overlap_once()
                 last_overlap = time.time()
+                store.kv_set("chat_overlap_at", last_overlap)
             except Exception as e:
                 print(f"Chat overlap: {str(e)[:150]}")
 

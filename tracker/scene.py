@@ -3128,8 +3128,9 @@ def tour_youtube(found: dict, errors: dict, now: float = None) -> int:
                 _yt_add(found, s)
                 n += 1
             per.setdefault(hit or j[0], set()).add(sid)
-    if bad > len(jobs) // 2:
-        errors["youtube tournaments"] = f"{bad}/{len(jobs)} failed"
+    if bad > len(jobs) // 2:                  # YouTube is refusing (403): rest 15 minutes instead of asking 40 more times
+        errors["youtube tournaments"] = f"{bad}/{len(jobs)} failed; resting 15 minutes"
+        _TOURQ["at"] = max(_TOURQ["at"], now + 900 - TOUR_YT_SEC)
     for k in [k for k, v in _TOURQ["done"].items() if now - v > 86400]:
         _TOURQ["done"].pop(k, None)
     _TOURQ["stats"] = {"at": int(now), "asked": len(jobs), "failed": bad, "new": n, "channels": {k: len(v) for k, v in per.items()}}

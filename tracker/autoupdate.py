@@ -294,7 +294,9 @@ def guard():
 
 
 def _not_running(f: str) -> bool:
-    return f.startswith(("docs/", "tests/")) or (f.endswith(".md") and "/" not in f.strip("/").replace("docs/", ""))
+    # overrides.json: the server reads it from GitHub by itself every 10 minutes (tracker/overrides.py). 26 Dec: the daily
+    # review's commit restarted the site and pages timed out for minutes while everything was built again
+    return f == "overrides.json" or f.startswith(("docs/", "tests/", "tracker/live/")) or (f.endswith(".md") and "/" not in f.strip("/").replace("docs/", ""))
 
 
 def _restart(why: str):

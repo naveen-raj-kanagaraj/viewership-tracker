@@ -296,10 +296,15 @@ def kick_rows() -> list:
 
 
 def loop():
+    from tracker import scene
     time.sleep(int(os.getenv("COV_DELAY", "300")))
     last_k = 0
     while True:
         t0 = time.time()
+        if scene.overloaded():                 # the scan and visitors' pages first
+            STATE["waits"] = STATE.get("waits", 0) + 1
+            time.sleep(60)
+            continue
         try:
             yt_round()
         except Exception as e:

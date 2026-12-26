@@ -952,6 +952,7 @@ def _health() -> dict:
         "wal_emergency": __import__("tracker.store", fromlist=["x"]).EMERG,
         "wal_mb": round(wal / 1e6), "db_mb": round(os.path.getsize(db) / 1e6) if os.path.exists(db) else 0,
         "disk_free_gb": round(du.free / 1e9, 1), "disk_used_pct": round(100 * du.used / du.total), "disk_guard": __import__("tracker.backup", fromlist=["x"])._GUARD,
+        "disk_use_mb": __import__("tracker.backup", fromlist=["x"]).usage(),
         "memory_mb": mem, "load": os.getloadavg(), "open_files": _open_files(),
         "youtube_2s": sc_._YTF.get("last"),
         "video_index": __import__("tracker.vsearch", fromlist=["x"]).health(),

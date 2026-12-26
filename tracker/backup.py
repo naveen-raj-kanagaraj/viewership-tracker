@@ -170,6 +170,37 @@ def disk_guard():
     return free
 
 
+_USE = {"at": 0, "v": {}}
+
+
+def usage() -> dict:
+    """What this tracker keeps on the disk, in MB, for /api/health (at most every 10 minutes): the nightly copies, the
+    data folder's biggest entries, exports. Names and sizes only."""
+    if time.time() - _USE["at"] < 600:
+        return _USE["v"]
+
+    def size(p):
+        if not os.path.isdir(p):
+            return os.path.getsize(p) if os.path.isfile(p) else 0
+        n = 0
+        for d, _, fs in os.walk(p):
+            for f in fs:
+                try:
+                    n += os.lstat(os.path.join(d, f)).st_size
+                except OSError:
+                    pass
+        return n
+    mb = lambda b: round(b / 1e6)
+    out = {"backups": {os.path.basename(f): mb(size(f)) for f in sorted(glob.glob(os.path.join(folder(), "*")))}}
+    data = os.path.dirname(os.path.abspath(store.DB_PATH))
+    big = sorted(((size(f), os.path.basename(f)) for f in glob.glob(os.path.join(data, "*"))), reverse=True)
+    out["data"] = {n: mb(b) for b, n in big[:12] if b > 5e6}
+    for n in ("exports", ".git"):
+        out[n] = mb(size(os.path.join(ROOT, n)))
+    _USE.update(at=time.time(), v=out)
+    return out
+
+
 def start_guard():
     def loop():
         while True:

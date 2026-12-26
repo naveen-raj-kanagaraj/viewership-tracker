@@ -19,6 +19,8 @@ for title, game, want in [
     ("2026 Honor of Kings International Championship | NAVI vs GEEKAY", "Honor of Kings", "KIC 2026"),
     ("S8UL vs DOMINATOR WATCH PARTY | KIC 2026", "Honor of Kings", "KIC 2026"),
     ("TRỰC TIẾP: ANK GAMING vs FPT POLYTECHNIC | AIC 2026", "Honor of Kings", "AIC 2026"),
+    ("[LIVE] M8 WILD CARD Hari ke-4| ID", "Mobile Legends", "M8 World Championship"),        # MPL Indonesia's own title
+    ("M80 vs Wildcard | BLAST R6 Day 8", "Rainbow Six Siege", None), ("M8 competition BMW race", "Other", None),
     ("Honor of Kings Live GRAND BOUNTY DAY! Rank Challenge", "Honor of Kings", None),
     ("KICK 2 Ravi Teja full movie 2026", "Other", None), ("Rank push chess", "Chess", None),
     ("KIC 2026 highlights", "Honor of Kings", None)]:
@@ -35,6 +37,11 @@ seen = set()
 for i in range(12):
     found = {}; scene.tour_youtube(found, {}, 1000.0 + 300 * i); seen |= set(found)
 assert "yt:UCofficial" in seen and "yt:UCrandom" not in seen and "yt:UC37Te9PzSLOpBHKIM85BZeg" in seen
+_ok = scene.yt_search, events.check_channel
+def _no(*a): raise RuntimeError("403")
+scene.yt_search = events.check_channel = _no; er = {}
+scene.tour_youtube({}, er, 9000.0); assert scene._TOURQ["at"] - 9000.0 + scene.TOUR_YT_SEC == 900 and er      # refused: a rest
+scene.yt_search, events.check_channel = _ok
 on = [t for t in liquipedia.active() if t["status"] == "ongoing"]
 assert all(any(q in asked for q in (t.get("queries") or [t["name"]])) for t in on)           # everyone gets a turn
 ov = scene.tours_overview("global")
