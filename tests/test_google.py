@@ -19,4 +19,5 @@ for u in web.LISTED + ["/global"]:
     assert one("<title>([^<]*)</title>") == T and one('property="og:title" content="([^"]*)"') == T, u
     assert one('name="description" content="([^"]*)"') == D and one('property="og:description" content="([^"]*)"') == D, u
     assert one('rel="canonical" href="([^"]*)"') == web.SITE + k and one('property="og:image" content="([^"]*)"') == web.SITE + "/og.png", u
+assert c.get("/google7e45e5642a19373a.html").get_data(as_text=True).strip() == "google-site-verification: google7e45e5642a19373a.html"
 print("GOOGLE OK")
