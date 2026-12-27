@@ -299,6 +299,30 @@ def _not_running(f: str) -> bool:
     return f == "overrides.json" or f.startswith(("docs/", "tests/", "tracker/live/")) or (f.endswith(".md") and "/" not in f.strip("/").replace("docs/", ""))
 
 
+def _stop_rankings() -> int:
+    """The rankings job is its own process (ranks._compute_separate, up to 5 GB). A restart in place keeps this process
+    id, so the job used to live on and the new code started another next to it: 27 Dec three of them held 12 GB, the
+    server ran low on memory and that restarted the site again. Killed here; the new code starts a fresh one (the
+    rankings file is replaced only when complete)."""
+    import signal
+    n = 0
+    for p in os.listdir("/proc") if os.path.isdir("/proc") else []:
+        if not p.isdigit():
+            continue
+        try:
+            with open(f"/proc/{p}/cmdline", "rb") as f:
+                if b"ranks._child()" not in f.read():
+                    continue
+            with open(f"/proc/{p}/stat") as f:
+                parent = int(f.read().rsplit(")", 1)[1].split()[1])
+            if parent == os.getpid():                 # only this tracker's own
+                os.kill(int(p), signal.SIGKILL)
+                n += 1
+        except (OSError, ValueError, IndexError):
+            continue
+    return n
+
+
 def _restart(why: str):
     print(f"Restarting in place: {why}", flush=True)
     try:
@@ -314,6 +338,10 @@ def _restart(why: str):
         tunnel.stop()
     except Exception:
         pass
+    try:
+        print(f"Rankings jobs stopped: {_stop_rankings()}", flush=True)
+    except Exception as e:
+        print(f"Rankings job not stopped: {str(e)[:100]}", flush=True)
     os.execv(sys.executable, [sys.executable] + sys.argv)
 
 
