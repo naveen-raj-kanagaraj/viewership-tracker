@@ -56,7 +56,7 @@ keeps its region in the address.
 - **Moments:** sudden audience jumps detected from chat speed and viewer counts, each one playable on the site from 30 seconds before the jump.
 - **Search:** any of about 1 million channels, any game or tournament, answered from memory in well under a second (one scan of a pre-joined index). Compare also looks channels up on YouTube, Twitch and Kick at the same time and shows whatever answers within 6 seconds.
 - **Share cards and channel badges:** sized for Instagram and X, each carrying the region link (`live.letsgrowesports.com/global` or `/india`). Global cards use US Central time and US number format; India cards use IST. A live channel badge creators can show on their own pages.
-- **Always counting:** the time between two scans of a live channel is counted in full (up to 30 minutes, covering the slower scans during big tournaments), the last-seen state survives restarts, and the owner gets a Telegram alert if no scan is saved for 45 minutes.
+- **Always counting:** the time between two scans of a live channel is counted in full (up to 30 minutes, covering the slower scans during big tournaments), the last-seen state survives restarts, and `/api/health` shows when the last scan was saved (a Telegram alert after 45 minutes only with `TELEGRAM_ALERTS=true`).
 - **One definition of "today":** every "today" number (peaks, hours watched, top lists, cards) is the last 24 hours, so the overview, rankings and cards always agree.
 - **Predict & Win:** a free prediction game per tournament (Google sign-in plus Instagram ID, every question required, picks editable until the lock). PMGC 2026 Grand Finals: 7 questions with team logos and country flags; at the lock the promos leave the site by themselves and the page shows what everyone predicted. **Season table** (`/predict/season`) across BMSD, BMIC, the PMGC Gauntlet and the Grand Finals, each event scaled to 1,000 for its winner. **Referral links** (`?r=handle`): +10 season points per new friend who plays, up to 10 per event, checked by the owner before they count.
 - **Compare and the world map.**
@@ -127,7 +127,7 @@ The official broadcast and the watch parties rise and fall together with each ma
 | `ASK_MODEL` | `claude-sonnet-5-5` | Or `claude-haiku-4-5-20251001`. `"model"` in `tracker/live/ask.json` overrides it without a restart. |
 | `ASK_ANON_LIMIT` / `ASK_USER_LIMIT` | 1 / 4 | Questions for visitors / signed-in accounts. Only answered questions count. |
 | `ASK_LIMIT_WINDOW` | `lifetime` | Or `daily` (IST day). |
-| `ASK_MONTHLY_USD` | 25 | Spend cap. Telegram alert at 80%; at the cap the box says "Ask is resting until next month". |
+| `ASK_MONTHLY_USD` | 25 | Spend cap. Telegram alert at 80% (only with `TELEGRAM_ALERTS=true`); at the cap the box says "Ask is resting until next month". |
 | `ASK_ENABLED` | 1 | 0 turns it off whatever else says. |
 
 `tracker/live/ask.json` `{"enabled": true}` turns it on for everyone (no restart). Admins can always ask, to test. `/admin/ask` (admin only) shows spend, usage, the question log and failed answers, name collisions, and runs the two accuracy tests: `tests/ask_eval.json` (38 questions, expected answers worked out from the database at run time; release at 90%+) and `tests/ask_holdout.json` (71 real questions, never tuned against). Counts and the log are in `data/ask.db` (git-ignored, in the nightly backups).

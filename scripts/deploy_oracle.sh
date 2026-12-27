@@ -76,7 +76,7 @@ if [ -d "$HOME/.cloudflared" ]; then
     $SSH 'chmod 700 ~/.cloudflared && chmod 600 ~/.cloudflared/*'
     echo "    Tunnel login copied (live.letsgrowesports.com keeps working)."
 else
-    echo "    No ~/.cloudflared on this Mac: the server will use a temporary trycloudflare.com link (sent on Telegram)."
+    echo "    No ~/.cloudflared on this Mac: the server will use a temporary trycloudflare.com link (printed in the log)."
 fi
 # On the server, nightly backups go to a folder on the server; a synced Mac folder in BACKUP_DIR wouldn't exist there.
 $SSH "cd ~/viewership-tracker && sed -i '/^BACKUP_DIR=/d' .env"

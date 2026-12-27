@@ -120,8 +120,15 @@ def check_anomalies(ev: dict):
           xl, f"{key}-anomalies-{datetime.now(events.REPORT_TZ):%Y-%m-%d}.xlsx")
 
 
+def telegram_on() -> bool:
+    """Nothing goes to Telegram unless TELEGRAM_ALERTS=true (owner, 26 Dec: "i dont want any messages on telegram")."""
+    return os.getenv("TELEGRAM_ALERTS", "false").strip().lower() == "true"
+
+
 def _send(text: str, doc: bytes = None, name: str = "") -> str:
-    """'ok', 'no bot' (TELEGRAM_BOT_TOKEN / OWNER_TELEGRAM_ID not set) or the error."""
+    """'ok', 'off' (telegram_on), 'no bot' (TELEGRAM_BOT_TOKEN / OWNER_TELEGRAM_ID not set) or the error."""
+    if not telegram_on():
+        return "off"
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     chat = (os.getenv("OWNER_TELEGRAM_ID") or "").split(",")[0].strip()
     if not (token and chat):

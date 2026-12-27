@@ -133,7 +133,7 @@ _GUARD = {"last": 0, "freed": []}
 def disk_guard():
     """Every minute: a full disk stops every write (13 Dec 05:40 IST: 0 GB free, live numbers frozen, no update could
     even download). Under GUARD_GB free: half-made copies, then old nightly backups (newest kept), then under FLOOR_GB
-    the newest too. Telegram is told what went."""
+    the newest too. What went is in the log and on /api/health (Telegram only with TELEGRAM_ALERTS=true)."""
     import shutil
     free = shutil.disk_usage(folder()).free / 1e9
     if free >= GUARD_GB:
