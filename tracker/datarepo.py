@@ -49,7 +49,7 @@ REPO = os.getenv("DATA_REPO", "naveen-raj-kanagaraj/viewership-data")
 # GitHub's published host key (docs.github.com, "GitHub's SSH key fingerprints"): pinned, never trust-on-first-use
 GH_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
 
-PRIVATE = {"users", "api_keys", "api_use", "kv", "pw_players", "pw_picks", "pg_entries", "pg_refs", "pg_seen",
+PRIVATE = {"users", "api_keys", "api_use", "kv", "pw_players", "pw_picks", "pw_bmsd_picks", "pg_entries", "pg_refs", "pg_seen",
            "stat_req", "log", "usage", "spend", "eval", "eval_runs", "eval_sched", "picks", "sqlite_sequence"}
 APPEND = {"sc_samples", "ev_samples", "ev_fine", "ev_ticks", "ev_anomalies", "sc_cat", "sc_reg", "sc_intra",
           "sc_refile_log", "moments"}          # insert-only, by rowid
@@ -88,6 +88,7 @@ WEEKLY_ROWS = 300_000                           # lists bigger than this go once
 BATCH = int(os.getenv("DATA_REPO_BATCH", "300000"))    # rows per table per run while catching up (20 Dec: 2M made the
 # first run longer than the gaps between the site's restarts, and a cut run saves nothing; small runs push often)
 STEP = 100_000
+SHORT_LIVED = 3                                 # times BATCH for sc_samples: its rows are deleted after 3 days
 DAYS_PER_RUN = int(os.getenv("DATA_REPO_DAYS", "2"))   # day files per run while catching up (20 Dec: the first run wrote
 # every day since October of every day table at once, ran 6+ hours, filled the disk and never pushed)
 PART = 90 * 1024 * 1024                         # GitHub refuses files over 100 MB
@@ -422,7 +423,10 @@ def export_once(tmp: str, now: float = None, batch: int = None, full: bool = Tru
             if kind == "append":
                 lo = int(store.kv_get(f"datarepo_rowid:{t}") or 0)
                 top = c.execute(f"SELECT MAX(rowid) FROM {t}").fetchone()[0] or 0
-                hi = min(top, lo + batch)
+                # Rows the tracker has dropped already (sc_samples keeps SCENE_KEEP_DAYS) are jumped over: counting
+                # through them 300,000 at a time, no live-scan reading had reached GitHub by 27 Dec
+                lo = max(lo, (c.execute(f"SELECT MIN(rowid) FROM {t}").fetchone()[0] or 1) - 1)
+                hi = min(top, lo + batch * (SHORT_LIVED if t == "sc_samples" else 1))
                 if hi <= lo:
                     continue
                 cat, name, gz = _place(t)

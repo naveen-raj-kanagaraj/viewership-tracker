@@ -20,6 +20,7 @@ remote = os.path.join(tmpd, "remote.git")
 subprocess.run(["git", "init", "-q", "--bare", "-b", "main", remote], check=True)
 subprocess.run(["git", "-C", remote, "config", "uploadpack.allowFilter", "true"], check=True)
 subprocess.run(["git", "-C", remote, "config", "uploadpack.allowAnySHA1InWant", "true"], check=True)
+datarepo.SHORT_LIVED = 1                                        # batch sizes below count rows exactly
 datarepo.REPO = "file://" + remote
 DAY = 86400
 now = 1797120000          # 2026-12-13 ~05:30 IST
@@ -126,6 +127,15 @@ assert show("reference/small.csv") == open(g, "rb").read() and show("reference/b
 assert datarepo.push({"reference/big.csv": (f, "put")}, "list") == ""       # nothing changed: no commit
 assert datarepo.push({"reference/copy.csv": (f, "add")}, "list")            # same content under a new name
 assert show("reference/copy.csv") == open(f, "rb").read()
+# 7c) readings the tracker deleted already are jumped over, not counted through batch by batch (27 Dec)
+with store._lock:
+    c = store.conn()
+    c.execute("INSERT INTO sc_samples (rowid, ts, sid, viewers, game) VALUES (90000000,?,?,?,?)", (now - DAY, "yt:UCl", 5, "BGMI"))
+    c.execute("DELETE FROM sc_samples WHERE rowid < 90000000")
+    c.commit()
+out = datarepo.run(now + 2 * DAY, batch=100, full=False)
+assert out["result"] == "ok" and store.kv_get("datarepo_rowid:sc_samples") == 90000000, (out, store.kv_get("datarepo_rowid:sc_samples"))
+assert "pw_bmsd_picks" in datarepo.PRIVATE                       # Predict & Win picks never go to GitHub
 # 8) the schedule: 01:00-12:00 IST, daily once after 04:30
 store.kv_set("datarepo_behind", False)
 store.kv_set("datarepo_daily", "2026-12-12")
