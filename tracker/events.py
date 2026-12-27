@@ -283,6 +283,58 @@ PRESETS = {
         "next_start": None,
         "queries": ["Google Play Arena BGMI", "Google Play Arena watch party", "Google Play Arena"],
     },
+    # Skyesports Championship 2026 (7.0), BGMI, 28 teams, online (owner, 27 Dec: "skyesports championship series starts
+    # today ensure youve added it, and check for all streams related to the tournament on all platforms"). Gauntlet
+    # 27-30 Dec, Vanguard 2-3 Jan, Conquest 4-6 Jan, Final Survival 7 Jan, Grand Finals 11-14 Jan (bgmi.ighub.in, which
+    # says both 3 PM and 5 PM IST for the first match: the search starts for the earlier one). Not on Liquipedia's list.
+    "skychamp": {
+        "name": "Skyesports Championship 2026",
+        "lp_name": "Skyesports Championship 2026",   # the row in live/tours.json: no second automatic tracker
+        "last_day": "2027-01-14",
+        "game": "BGMI",
+        "auto": True,
+        "official_channels": ["UCrsY_XXxKmCI8AI8gRf-0uw"],            # Skyesports (YouTube)
+        # its Kick (kick.com/events/skyesports-championship-bgmi-2026); watch parties: CEGC's and PMGC's Indian
+        # streamers, plus every stream in BGMI's categories whose title names the event
+        "kick": {"official": ["skyesports", "skyesports_2", "skyesports-2"],
+                 "channels": ["sheekgaming", "snaxgaming", "lolzzzgaming", "ravensharplive", "mazyislive", "soulaman",
+                              "vaadhiyaar", "neyoo_gaming", "neyoo-gaming", "sharkshe", "shreemanlegend", "tagkiolmao",
+                              "therawknee", "pardhan", "kushalmahajan", "mizo", "jabakumargaming", "vinogaminglive",
+                              "mrspikeyt", "robinsaa", "soulgoblin", "s8ul_sid", "ghatak", "mortal", "mafianinja",
+                              "regaltos", "dynamo", "3lok", "8bitthug", "jonathangaming", "nobitagaming",
+                              "focusedindian", "imcharlie"],
+                 "category": ["Battlegrounds Mobile India", "PUBG Mobile"]},
+        "twitch": {"category": ["Battlegrounds Mobile India", "PUBG MOBILE"]},
+        "always_check": ["@SnaxGaming", "@LoLzZzGaming", "@NEYOOGAMINGYT", "@Jokerkihavelii", "@mrspike_gaming",
+                         "@sheekgaming", "@S8ULSID", "@SoulAman", "@MortaLyt", "@TheBixiOP", "@ShreemanLegend",
+                         "@VAADHIYAAR", "@MizoPlays", "@IPREEET.69", "@LadyPredatorGaming", "@SHARKSHE",
+                         "UCwFRGieumnh1MrM5F3D65Tg",    # SOUL Regaltos
+                         "UCqNH56x9g4QYVpzmWTzqVYg",    # Dynamo Gaming
+                         "UCDjKNAnpHrYQ5k8hPVhiq-g",    # ROBIN SA
+                         "UC_s5RnQuejJL-1vYyZ1_yqA"],   # T1 ESPORTS
+        "official": ["skyesports", "sky esports"],
+        "official_title": True,                 # Skyesports runs other events (Pokemon Unite, CEGC): this one only
+        "title_required": True,
+        "match_only": True,
+        "match": [],                            # by title_rx only
+        # "Skyesports" alone counts (it runs no other BGMI event now); "Sky Sports" (cricket) does not. Stage names and
+        # "championship" count next to BGMI. Other games and events named in the title: out.
+        "title_rx": r"^(?!.*(pok[eé]mon|\bunite\b|aeos|\bcegc\b|\bpmgc\b|\bbgis\b|\bbmps\b|\bbmsd\b|\bbmic\b|counter-?\s*strike|\bcs\s*2\b))"
+                    r"(?:.*(sky\s*-?e\s*-?sports?\b|skyesports?|\bsky\s*champ|\bsc\s*(20)?26\b|\bsc\s*7(\.0)?\b)"
+                    r"|(?=.*\bbgmi\b).*\b(gauntlet|vanguard|conquest|final\s*survival|champions?(hip)?\s*(series|2026|2027|7\.0|watch|day|finals?|grand))\b)",
+        "scene_match": r"sky\s*-?e\s*-?sports?|\bsky\s*champ|\bsc\s*(20)?26\b|bgmi.*(gauntlet|vanguard|conquest|championship)|(gauntlet|vanguard|conquest|championship).*bgmi",
+        "game_rx": r"vanguard",                 # a stage of this event: the Call of Duty / LoL word must not reject it
+        "all_watch": True,
+        "verify": True,
+        "chat_check": False,                    # the chat reader knows PMGC words only
+        "allowed": [],
+        "ended": False,
+        "next_start": [f"{d} 15:00" for d in ("2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30", "2027-01-02",
+                                              "2027-01-03", "2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07",
+                                              "2027-01-11", "2027-01-12", "2027-01-13", "2027-01-14")],   # IST
+        "queries": ["Skyesports Championship", "Skyesports watch party", "Skyesports Championship BGMI live",
+                    "Skyesports BGMI", "BGMI Gauntlet watch party", "Skyesports Championship 7.0"],
+    },
     "gpaff": {
         "name": "Google Play Arena Free Fire",
         "lp_name": "GPA 2026",                  # Liquipedia's Free Fire page (19-20 Dec): no second automatic tracker
