@@ -124,8 +124,10 @@ def data(key: str = None) -> dict:
     with _cache_lock:
         hit = _cache.get(ev["key"])
         on_air = bool(events._LIVE.get(ev["key"]))   # streams live now: never the 30-minute copy (11 Dec, finals day)
-        ttl = 6 if hit and (hit[1].get("official_live") or on_air) else (STILL_TTL if hit and hit[1].get("_still") else 30)
-        ttl = max(ttl, 3 * _BUILD_S.get(ev["key"], 0))   # 11 Dec: PMGC's full stats (10 days of readings) take long to
+        new = bool(hit) and _has_new(ev["key"], hit)
+        ttl = 6 if hit and (hit[1].get("official_live") or on_air) else (_still_ttl(hit[1]) if hit and hit[1].get("_still") and not new else 30)
+        slow = 3 * _BUILD_S.get(ev["key"], 0)
+        ttl = max(ttl, min(slow, NEW_MAX) if new else slow)   # 11 Dec: PMGC's full stats (10 days of readings) take long to
                                                          # build; rebuilding them back to back kept the server busy and
                                                          # the live numbers slow. Live numbers come from memory anyway.
         if hit and time.time() - hit[0] < ttl:   # live numbers come from memory (_overlay); an event with no new readings
@@ -158,8 +160,27 @@ def _cold_lock(key):
 
 _COLD = {}
 STILL_TTL = 1800
-REBUILD_MAX = threading.BoundedSemaphore(2)   # 9 Dec: 11 event pages rebuilt at once (each reads every sample of its event),
+OLD_TTL = 3 * 3600                  # no reading for a day: a finished event's copy is only rebuilt every 3 hours
+NEW_MAX = 180                       # an event with readings newer than its copy never waits longer than this
+LIVE_SLOTS = threading.BoundedSemaphore(2)    # 27 Dec: rebuilds of finished events (PMGC, CEGC: many minutes each) held both
+                                              # slots all evening and Skyesports Championship's page stood at 17,219 from
+                                              # 5:28 PM while the counter reached 51,798: events with new readings have their own
+REBUILD_MAX = threading.BoundedSemaphore(1)   # 9 Dec: 11 event pages rebuilt at once (each reads every sample of its event),
                                               # with bots walking the event pages: gigabytes held at the same time
+
+
+def _still_ttl(d: dict) -> float:
+    return OLD_TTL if time.time() - (d.get("updated") or 0) > 86400 else STILL_TTL
+
+
+def _has_new(key: str, hit) -> bool:
+    """Readings the copy (made at, stats) doesn't have yet: on air now, counted since, or a recent event's copy from
+    the disk after a restart (the counter's memory is empty then)."""
+    if not hit or events._LIVE.get(key):
+        return True
+    seen = hit[1].get("updated") or 0
+    mt = events._MEMT.get(key)
+    return bool(mt and mt[-1][0] > seen + 5) or (not hit[0] and time.time() - seen < 2 * 86400)
 
 
 def _fixes(key: str) -> list:
@@ -380,7 +401,8 @@ def _disk_save(key: str, out: dict):
 
 
 def _refresh(key):
-    if not REBUILD_MAX.acquire(blocking=False):   # two rebuilds running: keep serving the copy, the next request tries again
+    slot = LIVE_SLOTS if _has_new(key, _cache.get(key)) else REBUILD_MAX
+    if not slot.acquire(blocking=False):         # no slot free: keep serving the copy, the next request tries again
         _REFRESHING.discard(key)
         return
     try:
@@ -390,7 +412,7 @@ def _refresh(key):
     except Exception as e:
         print(f"Event page data {key}: {str(e)[:120]}")
     finally:
-        REBUILD_MAX.release()
+        slot.release()
         _REFRESHING.discard(key)
 
 
