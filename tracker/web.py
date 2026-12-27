@@ -964,6 +964,7 @@ def _health() -> dict:
                          "read": __import__("tracker.scene", fromlist=["x"])._SIDX.get("read", 0)},
         "game_hw": __import__("tracker.scene", fromlist=["x"]).GAME_HW_STATUS,
         "tracker_memory": __import__("tracker.scene", fromlist=["x"]).MEM_STATUS,
+        "mem_restart": store.kv_get("mem_restart_last"),          # the last restart for low memory, and what held it
         "cat_timing": __import__("tracker.scene", fromlist=["x"]).CAT_TIMING,
         "refile": __import__("tracker.scene", fromlist=["x"]).REFILE_STATUS,
         "rank_days_warm": __import__("tracker.ranks", fromlist=["x"]).WARM_STATUS,

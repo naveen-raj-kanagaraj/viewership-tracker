@@ -197,12 +197,18 @@ def push(files: dict, msg: str, url: str = None) -> str:
         env = _env()
         env["GIT_INDEX_FILE"] = os.path.join(WORK, ".git", "dr-index")
         _git("read-tree", parent if parent else "--empty", env=env)
-        taken = set(_git("ls-files", env=env).splitlines()) if parent else set()
+        listed = [x.split("\t", 1) for x in _git("ls-files", "-s", "-z", env=env).split("\0") if x] if parent else []
+        taken = {name for _, name in listed}
+        have = {meta.split()[1] for meta, _ in listed}
         for path, (local, mode) in sorted(files.items()):
             if mode == "add":
                 path = free_name(path, taken)
             taken.add(path)
-            sha = _git("hash-object", "-w", local)
+            # A file GitHub already has (a list that did not change) is only named: writing it makes git look for its
+            # copy here, which the blobless fetch never downloads, and the whole run was lost (27 Dec)
+            sha = _git("hash-object", local)
+            if sha not in have:
+                _git("hash-object", "-w", local)
             _git("update-index", "--add", "--cacheinfo", f"100644,{sha},{path}", env=env)
         tree = _git("write-tree", "--missing-ok", env=env)
         if parent and tree == _git("rev-parse", parent + "^{tree}"):
