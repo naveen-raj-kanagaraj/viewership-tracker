@@ -115,6 +115,17 @@ for extra in ("", "new channel\n", "one more\n"):
     open(f, "w").write("".join(f"{i},{i * 7919 % 10007},channel {i}\n" for i in range(3000)) + extra)
     assert datarepo.push({"reference/big.csv": (f, "put")}, "list")
     assert show("reference/big.csv") == open(f, "rb").read()
+# 7b) a list that did NOT change since the last push, next to one that did (27 Dec: git hash-object -w looks for the
+# old copy, which is not here, and the whole run was lost)
+f, g = os.path.join(tmpd, "big.csv"), os.path.join(tmpd, "small.csv")
+open(f, "w").write("".join(f"{i},{i * 7919 % 10007},channel {i}\n" for i in range(80000)))   # over bigFileThreshold (1 MB)
+assert datarepo.push({"reference/big.csv": (f, "put")}, "list")
+open(g, "w").write("a\n1\n")
+assert datarepo.push({"reference/big.csv": (f, "put"), "reference/small.csv": (g, "put")}, "list")
+assert show("reference/small.csv") == open(g, "rb").read() and show("reference/big.csv") == open(f, "rb").read()
+assert datarepo.push({"reference/big.csv": (f, "put")}, "list") == ""       # nothing changed: no commit
+assert datarepo.push({"reference/copy.csv": (f, "add")}, "list")            # same content under a new name
+assert show("reference/copy.csv") == open(f, "rb").read()
 # 8) the schedule: 01:00-12:00 IST, daily once after 04:30
 store.kv_set("datarepo_behind", False)
 store.kv_set("datarepo_daily", "2026-12-12")

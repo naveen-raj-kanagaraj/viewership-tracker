@@ -5977,6 +5977,24 @@ def game_hw_loop():
 GAME_HW_STATUS = {}
 
 
+def big_processes(min_mb: int = 300) -> list:
+    """[[name, MB]] of the server's processes over min_mb, biggest first. The tracker held 8 of 24 GB while 1 GB was free
+    (27 Dec): this says who has the rest. Program names only, never arguments."""
+    out = []
+    for p in os.listdir("/proc"):
+        if not p.isdigit():
+            continue
+        try:
+            with open(f"/proc/{p}/status") as f:
+                d = dict(x.split(":", 1) for x in f if x.startswith(("Name:", "VmRSS:")))
+            mb = int(d["VmRSS"].split()[0]) // 1024
+        except (OSError, KeyError, ValueError):
+            continue                          # gone meanwhile, or a kernel thread
+        if mb >= min_mb:
+            out.append([d["Name"].strip() + (" (tracker)" if int(p) == os.getpid() else ""), mb])
+    return sorted(out, key=lambda x: -x[1])[:8]
+
+
 def mem_guard() -> dict:
     """The tracker's own memory and the server's free memory. Under 3 GB free, the caches added for speed are emptied
     (9 Dec: the server ran out of memory four times, the OOM killer stopped the tracker and the site went down)."""
@@ -5994,6 +6012,10 @@ def mem_guard() -> dict:
         _CATM.clear()
         _TREV["v"] = None
         out["emptied"] = time.strftime("%H:%M")
+        try:
+            out["biggest"] = big_processes()
+        except Exception:
+            pass
         print(f"Memory low ({out['available_mb']} MB free, tracker {out.get('rss_mb')} MB): speed caches emptied", flush=True)
     if out.get("available_mb") is not None and out["available_mb"] < MEM_RESTART_MB:
         from tracker import autoupdate
@@ -6002,6 +6024,8 @@ def mem_guard() -> dict:
                 with store._lock:
                     _flush_daily(store.main())
                     store.main().commit()
+                    store.kv_set("mem_restart_last", {"ts": int(time.time()), "available_mb": out["available_mb"],
+                                                      "rss_mb": out.get("rss_mb"), "biggest": out.get("biggest")})
             except Exception as e:
                 print(f"Flush before memory restart: {str(e)[:100]}", flush=True)
             autoupdate._restart(f"memory low: {out['available_mb']} MB free, tracker {out.get('rss_mb')} MB")

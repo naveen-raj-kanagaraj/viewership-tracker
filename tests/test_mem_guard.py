@@ -24,3 +24,8 @@ for i in range(30):
     time.sleep(0.001)
 assert len(ranks._RNG) == ranks.RNG_KEEP and ("2026-11-02", "x29") in ranks._RNG
 print("MEM GUARD OK")
+# who holds the memory: this process is listed, by name only
+b = scene.big_processes(min_mb=1)
+assert any(n.endswith("(tracker)") and mb > 0 for n, mb in b), b
+assert all("/" not in n for n, _ in b), b
+print("BIG PROCESSES OK")
