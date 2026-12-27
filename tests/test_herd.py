@@ -24,13 +24,13 @@ ts = [threading.Thread(target=eventpage.data, args=("x",)) for _ in range(5)]
 [t.start() for t in ts]; [t.join() for t in ts]
 assert n["b"] == 1, n
 
-# background rebuilds: at most two at once
+# background rebuilds of finished events: one at a time (27 Dec; events with new readings have their own two)
 n["b"] = 0
 for k in ("a", "b", "c", "d"):
     eventpage._cache[k] = (0, {"key": k, "ticks": 5})
     eventpage.data(k)
 time.sleep(1.2)
-assert n["b"] == 2, n
+assert n["b"] == 1, n
 
 # an event with no new readings is kept 30 minutes
 eventpage._cache["s"] = (time.time() - 60, {"key": "s", "ticks": 5, "_still": True})
