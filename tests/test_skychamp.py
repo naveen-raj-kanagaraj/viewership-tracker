@@ -18,10 +18,12 @@ YES = ["Skyesports Championship 2026 | Watch Party | Day 1", "SKYESPORTS WATCHPA
        "Team IQOOSoul tournament watchparty. Epigrotive.Later Skyesports WatchParty", "WATCH PARTY SOUL vs GODL #skyesports",
        "Skyesports Championship 7.0 The Gauntlet Day 1", "BGMI Gauntlet Day 1 Watch Party Ft SOUL, GODL", "SC 26 DAY 2 WATCHPARTY",
        "Skyesports Championship - The Vanguard Day 1 Watch Party", "BGMI The Vanguard Day 2 | Skyesports", "Skyesports Champions Series - Day 1",
-       "BGMI Conquest Day 3 watchparty", "Skyesports Championship 2027 Grand Finals Day 4", "SKYESPORTS CHAMPIONSHIP FINAL SURVIVAL"]
+       "BGMI Conquest Day 3 watchparty", "SKYESPORTS CHAMPIONSHIOP WATCHPARTY WITH HEAD COACH",
+       "WATCHPARTYSkyesports Championship - The Gauntlet - Day 1 - BGMI [RP GIVEAWAY]", "Skyesports Championship 2027 Grand Finals Day 4", "SKYESPORTS CHAMPIONSHIP FINAL SURVIVAL"]
 NO = ["Pokémon UNITE Aeos Crown 2027 – India Qualifier | Skyesports", "Sky Sports Cricket live IND vs AUS", "CEGC 2026 - Grand Finals Day 5 - BGMI",
       "BGMI rank push with subs", "ISAAC GAUNTLET+ & Making New Isaac MINIGAMES", "PMGC Gauntlet BGMI watch party", "Valorant Vanguard error fix",
-      "Skyesports Championship 2025 Grand Finals replay", "Skyesports watchparty and Valorant ranked", "Epigrotive Christmas Carnival! Watch Party"]
+      "Skyesports Championship 2025 Grand Finals replay", "Skyesports watchparty and Valorant ranked", "Epigrotive Christmas Carnival! Watch Party",
+      "Christmas Carnival Season - 1 | Grand Carnival | Judgement Day Watch Party", "BGMI SCRIMS then WATCHPARTY"]
 for t in YES:
     assert events.relevant(ev, s(t)), (t, events._REJ.get(K))
     assert events.relevant(ev, s(t, "kick:someone", "someone", "kick:someone")), t

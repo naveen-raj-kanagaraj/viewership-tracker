@@ -286,7 +286,7 @@ PRESETS = {
     # Skyesports Championship 2026 (7.0), BGMI, 28 teams, online (owner, 27 Dec: "skyesports championship series starts
     # today ensure youve added it, and check for all streams related to the tournament on all platforms"). Gauntlet
     # 27-30 Dec, Vanguard 2-3 Jan, Conquest 4-6 Jan, Final Survival 7 Jan, Grand Finals 11-14 Jan (bgmi.ighub.in, which
-    # says both 3 PM and 5 PM IST for the first match: the search starts for the earlier one). Not on Liquipedia's list.
+    # says both 3 PM and 5 PM IST for the first match; Day 1 went live at 5 PM). Not on Liquipedia's list.
     "skychamp": {
         "name": "Skyesports Championship 2026",
         "lp_name": "Skyesports Championship 2026",   # the row in live/tours.json: no second automatic tracker
@@ -329,7 +329,7 @@ PRESETS = {
         "chat_check": False,                    # the chat reader knows PMGC words only
         "allowed": [],
         "ended": False,
-        "next_start": [f"{d} 15:00" for d in ("2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30", "2027-01-02",
+        "next_start": [f"{d} 17:00" for d in ("2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30", "2027-01-02",
                                               "2027-01-03", "2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07",
                                               "2027-01-11", "2027-01-12", "2027-01-13", "2027-01-14")],   # IST
         "queries": ["Skyesports Championship", "Skyesports watch party", "Skyesports Championship BGMI live",

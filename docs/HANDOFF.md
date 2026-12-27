@@ -57,6 +57,8 @@ Backups and moving: the database is copied every night to `backups/` (`tracker/b
   index once; fixed with `REINDEX kv`). Give the owner `sqlite3` or `track.py` commands to run on the Mac instead.
 - Test before shipping: `python tests/test_plat.py` and `python tests/test_scene.py` (mocked platforms, temp database), then render pages in headless Chromium (desktop and
   390px phone), check for page errors, then PR and merge. Owner wants it accurate, efficient, no filler.
+- Merging (owner, 27 Dec): Claude merges its own pull requests once the tests pass, without asking. Merge outside a live
+  tournament broadcast unless the fix is for that broadcast (a merge restarts the tracker).
 - WATCH PARTIES ARE NEVER OPTIONAL (owner, 21 Dec, after GPA Free Fire showed 22K while Nonstop Gaming alone had 38K and
   s8ul_sid 11K; fans called it out publicly). Every number for an event, on the site or in a report / post / card, counts
   official streams AND watch parties of THAT event's game together. Before any event number goes out:
@@ -1011,6 +1013,7 @@ As of 26 Oct 2026:
 - 27 Dec (178): GitHub backup works again (two runs ok at 01:05 and 01:27 UTC). The Oracle disk is now 150 GB (112 GB free). Found by listing viewership-data: no live-scan readings had EVER reached it. sc_samples is deleted after SCENE_KEEP_DAYS (3), but the export counted from rowid 0 through the deleted rows, 300,000 a run. It now starts at the oldest row still there and takes 3 batches a run. Live-scan readings from before about 24 Dec are gone for good (daily peaks and tournament readings are separate tables and are kept). pw_bmsd_picks (player numbers and picks, no handles) had gone to the private repo on 20 Dec against the rule: no longer exported; the old file is still there until the owner says to delete it.
 - 27 Dec (179): live-scan readings reach GitHub since 05:58 UTC (178 works). Low-memory restart at 02:34 UTC, mem_restart.biggest: tracker 9.8 GB plus three python processes of 4.7, 4.7 and 2.9 GB. Those are rankings jobs (ranks._child): os.execv keeps the process id, so every restart left the running job alive and started another. autoupdate._restart now kills its own rankings jobs first. tests/test_restart_children.py.
 - 27 Dec (180): owner: "skyesports championship series starts today ensure youve added it, and check for all streams related to the tournament on all platforms". events.PRESETS "skychamp" (/e/skychamp/), BGMI, 27 Dec - 14 Jan, and its row in live/tours.json. Official = Skyesports on Kick and YouTube; watch parties on YouTube, Kick, Twitch by title. The stage "The Vanguard" (2-3 Jan) would have been rejected as Call of Duty: game_rx. tests/test_skychamp.py. After each day check /api/coverage/audit?key=skychamp and the official titles.
+- 27 Dec (181): Skyesports Championship Day 1 checked live at 17:20 IST: official Kick and YouTube plus every stream whose title names the event were counted (peak 9,537 by then); the Christmas Carnival and Honor of Kings watch parties were rightly left out. Broadcast went live at 17:00 IST, so next_start is 17:00 for the remaining days.
 - Not merged: the broadcast-desk theme (midnight ink / petrol blue, 24 Dec), marked local preview only. Its patch conflicts with scenepage.py on main.
 
 ## Ideas not built yet
