@@ -14,7 +14,7 @@ def s(title, vid="abcdefghijk", ch="Some Streamer", cid="UCxxxxxxxxxxxxxxxxxxxxx
     return {"vid": vid, "title": title, "channel": ch, "channel_id": cid, "viewers": 500}
 
 
-YES = ["Skyesports Championship 2026 | Watch Party | Day 1", "SKYESPORTS WATCHPARTY WITH SID", "SKY ESPORTS CHAMPIONSHIP WATCH PARTY",
+YES = ["SKY ESSPORTS WATCHPARTY WITH SID", "Skyesports Championship 2026 | Watch Party | Day 1", "SKYESPORTS WATCHPARTY WITH SID", "SKY ESPORTS CHAMPIONSHIP WATCH PARTY",
        "Team IQOOSoul tournament watchparty. Epigrotive.Later Skyesports WatchParty", "WATCH PARTY SOUL vs GODL #skyesports",
        "Skyesports Championship 7.0 The Gauntlet Day 1", "BGMI Gauntlet Day 1 Watch Party Ft SOUL, GODL", "SC 26 DAY 2 WATCHPARTY",
        "Skyesports Championship - The Vanguard Day 1 Watch Party", "BGMI The Vanguard Day 2 | Skyesports", "Skyesports Champions Series - Day 1",
