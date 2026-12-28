@@ -2591,16 +2591,51 @@ def run_fast_forever():
             MINUTE.update(step="sleep", done=int(time.time()))
             time.sleep(60)
     threading.Thread(target=minutely, daemon=True).start()
+    watch_fast()
+
+
+FASTLOOP = {"beat": 0, "gen": 0, "restarts": 0, "error": None}   # the 2-second counter: last sign of life (health page)
+FAST_STUCK = 60
+
+
+def _fast_round():
+    """One round of the 2-second counter over every active event."""
+    t0 = time.time()
+    _BUDGET["left"] = FAST_BUDGET
+    for ev in sorted(events().values(), key=lambda e: bool(PRESETS.get(e["key"], {}).get("lp"))):   # hand-made first
+        if ev.get("active") and _LIVE.get(ev["key"]):
+            FASTLOOP["beat"] = time.time()
+            try:
+                fast_tick(ev)
+            except Exception as e:
+                print(f"Live counter failed for {ev['key']}: {str(e)[:150]}")
+    return max(0.3, FAST_SEC * 2 ** _FASTSTATE.get("slow", 0) - (time.time() - t0))
+
+
+def _fast_loop(gen: int):
+    while FASTLOOP["gen"] == gen:            # a newer loop took over: this one stops
+        FASTLOOP["beat"] = time.time()
+        pause = FAST_SEC
+        try:
+            pause = _fast_round()
+        except Exception as e:               # e.g. one failed database read: it used to end the counter for good
+            FASTLOOP["error"] = f"{type(e).__name__}: {str(e)[:150]}"
+            print(f"Live counter round failed: {FASTLOOP['error']}", flush=True)
+        time.sleep(pause)
+
+
+def watch_fast(every: float = 15):
+    """Runs the 2-second counter and starts it again when it shows no sign of life for a minute (28 Dec, Skyesports
+    Championship Day 2: the counter was gone since the restart, the page showed DELAYED with one reading a minute)."""
     while True:
-        t0 = time.time()
-        _BUDGET["left"] = FAST_BUDGET
-        for ev in sorted(events().values(), key=lambda e: bool(PRESETS.get(e["key"], {}).get("lp"))):   # hand-made first
-            if ev.get("active") and _LIVE.get(ev["key"]):
-                try:
-                    fast_tick(ev)
-                except Exception as e:
-                    print(f"Live counter failed for {ev['key']}: {str(e)[:150]}")
-        time.sleep(max(0.3, FAST_SEC * 2 ** _FASTSTATE.get("slow", 0) - (time.time() - t0)))
+        if time.time() - FASTLOOP["beat"] > FAST_STUCK:
+            if FASTLOOP["beat"]:
+                FASTLOOP["restarts"] += 1
+                print("Live counter stopped: starting it again", flush=True)
+            FASTLOOP["gen"] += 1
+            FASTLOOP["beat"] = time.time()
+            threading.Thread(target=_fast_loop, args=(FASTLOOP["gen"],), daemon=True, name="live-counter").start()
+        time.sleep(every)
 
 
 def _search(q: str, gl: str = "IN", pages: int = 3) -> list:
