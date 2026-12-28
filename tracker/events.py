@@ -320,9 +320,9 @@ PRESETS = {
         # "Skyesports" alone counts (it runs no other BGMI event now); "Sky Sports" (cricket) does not. Stage names and
         # "championship" count next to BGMI. Other games and events named in the title: out.
         "title_rx": r"^(?!.*(pok[eé]mon|\bunite\b|aeos|\bcegc\b|\bpmgc\b|\bbgis\b|\bbmps\b|\bbmsd\b|\bbmic\b|counter-?\s*strike|\bcs\s*2\b))"
-                    r"(?:.*(sky\s*-?e\s*-?sports?\b|skyesports?|\bsky\s*champ|\bsc\s*(20)?26\b|\bsc\s*7(\.0)?\b)"
+                    r"(?:.*(sky\s*-?e\s*-?s+ports?\b|skyes+ports?|\bsky\s*champ|\bsc\s*(20)?26\b|\bsc\s*7(\.0)?\b)"
                     r"|(?=.*\bbgmi\b).*\b(gauntlet|vanguard|conquest|final\s*survival|champions?(hip)?\s*(series|2026|2027|7\.0|watch|day|finals?|grand))\b)",
-        "scene_match": r"sky\s*-?e\s*-?sports?|\bsky\s*champ|\bsc\s*(20)?26\b|bgmi.*(gauntlet|vanguard|conquest|championship)|(gauntlet|vanguard|conquest|championship).*bgmi",
+        "scene_match": r"sky\s*-?e\s*-?s+ports?|\bsky\s*champ|\bsc\s*(20)?26\b|bgmi.*(gauntlet|vanguard|conquest|championship)|(gauntlet|vanguard|conquest|championship).*bgmi",
         "game_rx": r"vanguard",                 # a stage of this event: the Call of Duty / LoL word must not reject it
         "all_watch": True,
         "verify": True,
