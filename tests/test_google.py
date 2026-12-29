@@ -6,8 +6,10 @@ c = web.app.test_client()
 t = c.get("/robots.txt").get_data(as_text=True)
 g, rest = t.split("User-agent: *", 1)
 assert "Allow: /$" in g and "Allow: /india$" in g and "Disallow: /\n" in g and "Disallow: /" in rest
-assert not any(x in g for x in ("/api", "/e/", "/admin", "/events", "/ch/"))
-assert c.get("/sitemap.xml").get_data(as_text=True).count("<loc>") == len(web.LISTED)
+assert not any(x in g for x in ("/api", "/admin", "/events", "/ch/"))
+from tracker import plaintext
+assert all(f"/e/{k}/" in {f"/e/{x}/" for x in plaintext.EVENTS} for k in __import__("re").findall(r"Allow: /e/([^/]+)/\$", g))
+assert c.get("/sitemap.xml").get_data(as_text=True).count("<loc>") == len(web._listed())
 for u, m in (("/favicon.ico", "image/x-icon"), ("/icon.png", "image/png"), ("/og.png", "image/png")):
     r = c.get(u); assert r.status_code == 200 and r.mimetype == m, u
 import re, html
