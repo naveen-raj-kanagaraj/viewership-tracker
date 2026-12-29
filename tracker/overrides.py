@@ -95,7 +95,10 @@ def admin_set(sid: str, **kw) -> dict:
 
 def get() -> dict:
     if _O["d"] is None or time.time() - _O["at"] > 60:
-        _O["d"] = _admin(_read(LOCAL) or _read(os.path.join(ROOT, "overrides.json")) or _norm({}))
+        from tracker import roster
+        d = _read(LOCAL) or _read(os.path.join(ROOT, "overrides.json")) or _norm({})
+        d["india"] |= roster.sids() - d["not_india"]      # our own roster is Indian (the owner's admin choice still wins)
+        _O["d"] = _admin(d)
         _O["at"] = time.time()
     return _O["d"]
 
