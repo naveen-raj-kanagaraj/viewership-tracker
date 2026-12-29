@@ -136,6 +136,35 @@ with store._lock:
 out = datarepo.run(now + 2 * DAY, batch=100, full=False)
 assert out["result"] == "ok" and store.kv_get("datarepo_rowid:sc_samples") == 90000000, (out, store.kv_get("datarepo_rowid:sc_samples"))
 assert "pw_bmsd_picks" in datarepo.PRIVATE                       # Predict & Win picks never go to GitHub
+# 7d) yt_vhist goes in short reads over several runs, each row once, and the day only counts as saved at the end (29 Dec)
+import csv as _csv, gzip as _gz, io as _io
+n3 = now + 3 * DAY
+with store._lock:
+    c = store.conn()
+    c.execute("CREATE TABLE IF NOT EXISTS yt_vhist (vid TEXT, ts INTEGER, views INTEGER, likes INTEGER, comments INTEGER, PRIMARY KEY (vid, ts)) WITHOUT ROWID")
+    c.execute("DELETE FROM yt_vhist")
+    y = datarepo._start(datarepo._day(n3)) - 3600
+    c.executemany("INSERT INTO yt_vhist VALUES (?,?,?,?,?)", [(f"v{i:03d}", y + j, i, 0, 0) for i in range(25) for j in range(4)])
+    c.execute("INSERT INTO yt_vhist VALUES ('v001', ?, 7777777, 0, 0)", (int(n3),))      # today's: waits for tomorrow
+    c.commit()
+store.kv_set("datarepo_behind", False)
+store.kv_set("datarepo_ts:yt_vhist", y - 10)
+store.kv_set("datarepo_daily", "2026-01-01")
+datarepo.PASS_STEP, datarepo.PASS_SECS, keep = 30, -1, (datarepo.PASS_STEP, datarepo.PASS_SECS)
+runs = 0
+while runs == 0 or store.kv_get("datarepo_behind"):
+    out = datarepo.run(n3 + runs)
+    assert out["result"] == "ok" and runs < 10, out
+    runs += 1
+    assert (store.kv_get("datarepo_daily") == datarepo._day(n3)) is (not store.kv_get("datarepo_behind"))
+assert runs == 4 and store.kv_get("datarepo_pass:yt_vhist") is None and store.kv_get("datarepo_ts:yt_vhist") == datarepo._start(datarepo._day(n3)) - 1
+got = []
+for p in ls():
+    if p.startswith(datarepo.folder(datarepo._day(y))) and "video-stats-history" in p:
+        got += [(r["vid"], int(r["ts"])) for r in _csv.DictReader(_io.StringIO(_gz.decompress(show(p)).decode()))]
+got = [g for g in got if g[1] >= y]
+assert len(got) == 100 and len(set(got)) == 100, len(got)
+datarepo.PASS_STEP, datarepo.PASS_SECS = keep
 # 8) the schedule: 01:00-12:00 IST, daily once after 04:30
 store.kv_set("datarepo_behind", False)
 store.kv_set("datarepo_daily", "2026-12-12")
