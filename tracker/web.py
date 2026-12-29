@@ -37,8 +37,7 @@ def _gate(key, ttl, build, trim, mimetype="application/json"):
         return _memo(key, ttl, _jdump(build), mimetype)
 
     def vis():                             # trimmed from the full answer: one build serves both (single-flight in _memo)
-        _memo(key, ttl, _jdump(build), mimetype)
-        hit = _MEMO.get(key)
+        hit = _memo_full(key, ttl, _jdump(build))
         if hit:
             try:
                 return trim(json.loads(gzip.decompress(hit[1]) if hit[1][:2] == b"\x1f\x8b" else hit[1]))
@@ -511,6 +510,26 @@ def _memo(key, ttl, build, mimetype):
         r.headers["Vary"] = "Accept-Encoding"
         return r
     return Response(body, mimetype=mimetype)
+
+
+def _memo_full(key, ttl, build):
+    """The full answer behind a visitor copy, up to date and without a response (29 Dec: _memo needs a visitor's request
+    to answer, so in the background rebuild it raised, and visitor copies stayed up to 6 hours old). When someone else
+    is already rebuilding the full answer, the copy at hand is used: waiting for a queued rebuild could fill the pool."""
+    _MEMO_TTL[key] = ttl
+    hit = _MEMO.get(key)
+    if hit and time.time() - hit[0] < ttl:
+        return hit
+    lock = _MLOCK.setdefault(key, threading.Lock())
+    if not lock.acquire(blocking=False):
+        if hit and time.time() - hit[0] < _STALE_LONG:
+            return hit
+        lock.acquire()
+    try:
+        hit = _MEMO.get(key)
+        return hit if hit and time.time() - hit[0] < ttl else _memo_build(key, build)
+    finally:
+        lock.release()
 
 
 QUICK_WAIT = float(os.getenv("QUICK_WAIT", "1.5"))
