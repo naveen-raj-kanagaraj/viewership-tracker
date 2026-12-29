@@ -91,6 +91,7 @@ STEP = 100_000
 SHORT_LIVED = 3                                 # times BATCH for sc_samples: its rows are deleted after 3 days
 DAYS_PER_RUN = int(os.getenv("DATA_REPO_DAYS", "2"))   # day files per run while catching up (20 Dec: the first run wrote
 # every day since October of every day table at once, ran 6+ hours, filled the disk and never pushed)
+PASS_STEP, PASS_SECS, PASS_REST = 50_000, 1200, 0.05      # yt_vhist: rows per read, seconds per run, pause between reads
 PART = 90 * 1024 * 1024                         # GitHub refuses files over 100 MB
 MIN_FREE = 6e9
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
@@ -417,7 +418,7 @@ def export_once(tmp: str, now: float = None, batch: int = None, full: bool = Tru
         for t in tables:
             cols = _cols(c, t)
             kind = _kind(t, cols)
-            if not full and kind not in ("append", "day"):
+            if not full and kind not in ("append", "day") and not (kind == "byts" and store.kv_get(f"datarepo_pass:{t}")):
                 continue
             RUN["step"] = f"reading {t} ({run.total:,} rows so far)"
             if kind == "append":
@@ -445,16 +446,32 @@ def export_once(tmp: str, now: float = None, batch: int = None, full: bool = Tru
                     behind |= hi < top
                 marks[f"datarepo_rowid:{t}"] = mark
             elif kind == "byts":
-                if store.kv_get("datarepo_behind") is not False:
-                    continue        # yt_vhist has no ts index: a whole-table read (hours on the server); after catch-up
+                # yt_vhist has no ts index, so new rows are found by going through the whole table. One SELECT for it
+                # ran 4 hours, kept the database log from being reset (6 GB, pages 40-60 s) until the disk emergency cut
+                # it, and the whole run was lost (29 Dec). Now short reads in key order, PASS_SECS a run; the next run
+                # carries on from the saved place.
+                ps = store.kv_get(f"datarepo_pass:{t}") or None
+                if not ps and store.kv_get("datarepo_behind") is not False:
+                    continue                          # a new pass only after catch-up
                 RUN["step"] = f"reading {t}"
-                lo = int(store.kv_get(f"datarepo_ts:{t}") or 0)
-                hi = t_today - 1
+                ps = ps or {"lo": int(store.kv_get(f"datarepo_ts:{t}") or 0), "hi": t_today - 1, "at": ["", 0]}
                 cat, name, gz = _place(t)
-                tsi = cols.index("ts")
-                for r in c.execute(f"SELECT * FROM {t} WHERE ts > ? AND ts <= ?", (lo, hi)):
-                    run.out(f"{folder(_day(r[tsi]))}/{cat}{_event_dir(r, cols, False)}/{name}", cols, gz, "add").row(r)
-                marks[f"datarepo_ts:{t}"] = hi
+                tsi, at, began = cols.index("ts"), tuple(ps["at"]), time.time()
+                while True:
+                    rows = c.execute(f"SELECT * FROM {t} WHERE (vid, ts) > (?, ?) ORDER BY vid, ts LIMIT ?",
+                                     (*at, PASS_STEP)).fetchall()
+                    for r in rows:
+                        if ps["lo"] < r[tsi] <= ps["hi"]:
+                            run.out(f"{folder(_day(r[tsi]))}/{cat}{_event_dir(r, cols, False)}/{name}", cols, gz, "add").row(r)
+                    if len(rows) < PASS_STEP:
+                        marks[f"datarepo_ts:{t}"], marks[f"datarepo_pass:{t}"] = ps["hi"], None
+                        break
+                    at = (rows[-1][cols.index("vid")], rows[-1][tsi])
+                    if time.time() - began > PASS_SECS:
+                        marks[f"datarepo_pass:{t}"] = {**ps, "at": list(at)}
+                        behind = True
+                        break
+                    time.sleep(PASS_REST)             # no read open: the log can be reset
             elif kind == "day":
                 cat, name, gz = _place(t)
                 for d in todo:                            # one day at a time (the daily tables' keys start with day)
@@ -616,7 +633,7 @@ def _run(now: float = None, batch: int = None, full: bool = None) -> dict:
         for k, v in marks.items():
             store.kv_set(k, v)
         store.kv_set("datarepo_behind", behind)
-        if not behind and full:
+        if not behind and (full or store.kv_get("datarepo_full") == _day(now)):   # the lists went out in an earlier run today
             store.kv_set("datarepo_daily", _day(now))
         out = {"result": "ok", "commit": commit[:10], "rows": rows, "mb": round(mb, 1), "files": len(files),
                "behind": behind, "full": full, "secs": round(time.time() - t0), "ts": int(now)}
@@ -657,7 +674,7 @@ def due(now: float = None):
     wait = min(6 * 3600, 900 * 2 ** min(10, max(0, (last.get("fails") or 1) - 1)))
     if last and last.get("result") != "ok" and gap < wait + (last.get("secs") or 0):
         return None
-    if not store.kv_get("datarepo_daily"):
+    if not store.kv_get("datarepo_daily") and not store.kv_get("datarepo_full"):
         return "catchup"                          # never pushed yet: start now, any hour (owner, 19 Dec: "you can do it now")
     if not (1 <= n.hour < 12):
         return None
