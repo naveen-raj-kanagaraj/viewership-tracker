@@ -40,7 +40,7 @@ _GATE.set()
 EMERG = {"at": 0, "result": "", "tries": 0, "freed_mb": 0}
 
 
-def write_slices(sql: str, rows, n: int = 1000):
+def write_slices(sql: str, rows, n: int = 1000, rest: float = 0.3):
     """executemany in slices, taking and releasing the write lock per slice, so a big write never stalls the scans
     (20 Nov: one 'INSERT OR REPLACE' of every channel's period metrics held the lock for 14 minutes)."""
     rows = list(rows)
@@ -50,7 +50,7 @@ def write_slices(sql: str, rows, n: int = 1000):
             c.executemany(sql, rows[i:i + n])
             c.commit()
         if i + n < len(rows):
-            time.sleep(0.3)                     # let the scans and pages in between slices
+            time.sleep(rest)                    # let the scans and pages in between slices
 
 
 def delete_slices(table: str, where: str, args=(), n: int = 2000):
@@ -62,6 +62,16 @@ def delete_slices(table: str, where: str, args=(), n: int = 2000):
             c.commit()
         if k < n:
             return
+
+
+def delete_found(table: str, where: str, args=(), n: int = 2000) -> int:
+    """DELETE ... WHERE on a condition no index helps: the rows are looked up on a read connection first (no write lock
+    while the whole table is read), then deleted by rowid in slices."""
+    with reading():
+        ids = [(r[0],) for r in conn().execute(f"SELECT rowid FROM {table} WHERE {where}", args).fetchall()]
+    if ids:
+        write_slices(f"DELETE FROM {table} WHERE rowid=?", ids, n)
+    return len(ids)
 
 
 class _Lock:

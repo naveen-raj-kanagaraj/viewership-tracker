@@ -3508,14 +3508,23 @@ _DBUF = {}           # sc_daily rows added up in memory between writes
 DAILY_FLUSH = int(os.getenv("SCENE_DAILY_FLUSH", "0"))     # 0 = every scan (boards stay live); raise if writes get slow
 
 
-def _flush_daily(c):
-    """Write the buffered daily totals (caller holds the write lock)."""
+def _flush_daily(c=None):
+    """Write the buffered daily totals: with c the caller holds the write lock, without it in slices, the lock let go
+    between them."""
     buf = _DBUF.pop("rows", {})
     if buf:
-        c.executemany("""INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?) ON CONFLICT(day, sid, game) DO UPDATE SET
+        sql = """INSERT INTO sc_daily VALUES (?,?,?,?,?,?,?) ON CONFLICT(day, sid, game) DO UPDATE SET
                          peak_at=CASE WHEN excluded.peak > sc_daily.peak THEN excluded.peak_at ELSE sc_daily.peak_at END,
-                         peak=MAX(sc_daily.peak, excluded.peak), mins=sc_daily.mins+excluded.mins, hw=sc_daily.hw+excluded.hw""",
-                      [(k[0], k[1], k[2], *v) for k, v in buf.items()])
+                         peak=MAX(sc_daily.peak, excluded.peak), mins=sc_daily.mins+excluded.mins, hw=sc_daily.hw+excluded.hw"""
+        rows = [(k[0], k[1], k[2], *v) for k, v in buf.items()]
+        if c is None:
+            store.write_slices(sql, rows, STORE_N, .1)
+        else:
+            c.executemany(sql, rows)
+
+
+STORE_N = 500        # rows per write while a scan is stored
+_OLD_AT = [0.0]      # when readings past their keep time were last dropped
 
 
 def _store(rows, now, last):
@@ -3554,36 +3563,50 @@ def _store(rows, now, last):
         _ct_add(rows, now, dt, fpk, dts)
     except Exception as e:
         print(f"Central day: {str(e)[:100]}")
-    with store._lock:
+    # Written in parts, each with the write lock on its own (29 Dec: the whole scan under one lock held every other write
+    # for 47-79 s: chat, channel stats, the event counter's readings). The parts' times are on /api/health (scan.parts).
+    parts, t0 = {}, [time.time()]
+
+    def part(name):
+        t = time.time()
+        parts[name], t0[0] = round(t - t0[0], 1), t
+
+    _db()                                     # the tables exist
+    sw = set(sweep_games())                   # a launch game's thousands of tiny streams: counted everywhere (totals, daily
+    samples = [(int(now), x["sid"], x["viewers"], x["game"]) for x in rows   # peaks, live lists) but not kept scan by scan
+               if x["viewers"] >= SAMPLE_MIN or x["game"] not in sw]
+    with store._lock:                         # one write: a chart that adds up a scan never sees half of it
         c = _db()
-        sw = set(sweep_games())               # a launch game's thousands of tiny streams: counted everywhere (totals, daily
-        c.executemany("INSERT INTO sc_samples VALUES (?,?,?,?)",          # peaks, live lists) but not kept scan by scan
-                      [(int(now), x["sid"], x["viewers"], x["game"]) for x in rows if x["viewers"] >= SAMPLE_MIN or x["game"] not in sw])
-        # Channels: only new or changed ones are written, plus everyone's last_live every 10 minutes (with 100,000+
-        # live streams on GTA 6 launch day, rewriting every channel every scan held the write lock for a minute).
-        chg = []
-        for x in rows:
-            sig = (x["name"], x["url"], x.get("logo") or "", x.get("title", ""), x["game"], x.get("country"),
-                   1 if x.get("india", True) else 0, x.get("language") or "", x.get("tags") or "")
-            old_ = _CHSIG.get(x["sid"])
-            if old_ is None or old_[0] != sig or now - old_[1] >= 600:
-                chg.append((x["sid"], x["platform"], x["name"], x["url"], x.get("logo") or "", now, now, x.get("title", ""),
-                            x["game"], x.get("country"), 1 if x.get("india", True) else 0, x.get("language") or "",
-                            x.get("tags") or ""))
-                _CHSIG[x["sid"]] = (sig, now)
-        if len(_CHSIG) > 400000:
-            _CHSIG.clear()
-        if _TSEEN:
-            seen_, _TSEEN[:] = list(_TSEEN), []
-            c.executemany("INSERT OR IGNORE INTO sc_india_title VALUES (?,?,?)", seen_)
-        c.executemany("""INSERT INTO sc_channels (sid, platform, name, url, logo, first_seen, last_live, title, game,
+        c.executemany("INSERT INTO sc_samples VALUES (?,?,?,?)", samples)
+        c.commit()
+    part("samples")
+    # Channels: only new or changed ones are written, plus everyone's last_live every 10 minutes (with 100,000+
+    # live streams on GTA 6 launch day, rewriting every channel every scan held the write lock for a minute).
+    chg = []
+    for x in rows:
+        sig = (x["name"], x["url"], x.get("logo") or "", x.get("title", ""), x["game"], x.get("country"),
+               1 if x.get("india", True) else 0, x.get("language") or "", x.get("tags") or "")
+        old_ = _CHSIG.get(x["sid"])
+        if old_ is None or old_[0] != sig or now - old_[1] >= 600:
+            chg.append((x["sid"], x["platform"], x["name"], x["url"], x.get("logo") or "", now, now, x.get("title", ""),
+                        x["game"], x.get("country"), 1 if x.get("india", True) else 0, x.get("language") or "",
+                        x.get("tags") or ""))
+            _CHSIG[x["sid"]] = (sig, now)
+    if len(_CHSIG) > 400000:
+        _CHSIG.clear()
+    store.write_slices("""INSERT INTO sc_channels (sid, platform, name, url, logo, first_seen, last_live, title, game,
                          country, india, language, tags) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(sid) DO UPDATE SET
                          name=excluded.name, url=excluded.url,
                          logo=CASE WHEN excluded.logo!='' THEN excluded.logo ELSE sc_channels.logo END,
                          last_live=excluded.last_live, title=excluded.title, game=excluded.game,
                          country=COALESCE(excluded.country, sc_channels.country), india=excluded.india,
-                         language=excluded.language, tags=excluded.tags""", chg)
-        # Daily totals: added up in memory and written every DAILY_FLUSH seconds (and at the day's change)
+                         language=excluded.language, tags=excluded.tags""", chg, STORE_N, .1)
+    if _TSEEN:
+        seen_, _TSEEN[:] = list(_TSEEN), []
+        store.write_slices("INSERT OR IGNORE INTO sc_india_title VALUES (?,?,?)", seen_, STORE_N, .1)
+    part("channels")
+    # Daily totals: added up in memory and written every DAILY_FLUSH seconds (and at the day's change)
+    with store._lock:                         # _flush_daily elsewhere takes the buffer under the lock
         buf = _DBUF.setdefault("rows", {})
         for x in rows:
             k = (day, x["sid"], x["game"])
@@ -3597,72 +3620,85 @@ def _store(rows, now, last):
                     e[0], e[1] = pk, int(now)
                 e[2] += d_ / 60
                 e[3] += x["viewers"] * d_ / 3600
-        if now - _DBUF.get("at", 0) >= DAILY_FLUSH or _DBUF.get("day") not in (None, day):
-            _flush_daily(c)
-            _DBUF.update(at=now, day=day)
-        try:
-            from tracker import coverage
+    if now - _DBUF.get("at", 0) >= DAILY_FLUSH or _DBUF.get("day") not in (None, day):
+        _flush_daily()
+        _DBUF.update(at=now, day=day)
+    part("daily")
+    try:
+        from tracker import coverage
+        with store._lock:
+            c = _db()
             coverage.flush(c, now, day)
-        except Exception as e:
-            print(f"Title history write: {str(e)[:100]}")
-        for x in rows:                        # each YouTube stream on its own: peak CCV, hours watched, duration
-            if not x["sid"].startswith("yt:"):
-                continue
-            for vid, v in (x.get("streams") or {}).items():
-                pk = max(int(v or 0), vpk.get(vid, 0))
-                if pk <= 0:
-                    continue
-                c.execute("""INSERT INTO sc_vstreams VALUES (?,?,?,?,?,?,?,1) ON CONFLICT(vid) DO UPDATE SET
+            c.commit()
+    except Exception as e:
+        print(f"Title history write: {str(e)[:100]}")
+    part("titles")
+    vs = []
+    for x in rows:                            # each YouTube stream on its own: peak CCV, hours watched, duration
+        if not x["sid"].startswith("yt:"):
+            continue
+        for vid, v in (x.get("streams") or {}).items():
+            pk = max(int(v or 0), vpk.get(vid, 0))
+            if pk > 0:
+                vs.append((vid, x["sid"], int(now), int(now), pk, int(now), int(v or 0) * dts.get(x["sid"], dt) / 3600))
+    store.write_slices("""INSERT INTO sc_vstreams VALUES (?,?,?,?,?,?,?,1) ON CONFLICT(vid) DO UPDATE SET
                              last_ts=excluded.last_ts, n=sc_vstreams.n+1, hw=sc_vstreams.hw+excluded.hw,
                              peak_at=CASE WHEN excluded.peak > sc_vstreams.peak THEN excluded.peak_at ELSE sc_vstreams.peak_at END,
-                             peak=MAX(sc_vstreams.peak, excluded.peak)""",
-                          (vid, x["sid"], int(now), int(now), pk, int(now), int(v or 0) * dts.get(x["sid"], dt) / 3600))
-        def totals(rs, key):
-            out = {}
-            for x in rs:
-                k = x.get(key)
-                if k:
-                    a = out.setdefault(k, [0, 0])
-                    a[0] += x["viewers"]
-                    a[1] += 1
-            return out
-        ind = [x for x in rows if x.get("india", True)]
-        cats = totals(ind, "game")
-        cats[ALL] = [sum(x["viewers"] for x in ind), len(ind)]
+                             peak=MAX(sc_vstreams.peak, excluded.peak)""", vs, STORE_N, .1)
+    part("streams")
+
+    def totals(rs, key):
+        out = {}
+        for x in rs:
+            k = x.get(key)
+            if k:
+                a = out.setdefault(k, [0, 0])
+                a[0] += x["viewers"]
+                a[1] += 1
+        return out
+    ind = [x for x in rows if x.get("india", True)]
+    cats = totals(ind, "game")
+    cats[ALL] = [sum(x["viewers"] for x in ind), len(ind)]
+    reg = [("global", g, v, n) for g, (v, n) in totals(rows, "game").items()]
+    reg.append(("global", ALL, sum(x["viewers"] for x in rows), len(rows)))
+    reg += [("tour:global", t, v, n) for t, (v, n) in totals(rows, "tour").items()]
+    for x in rows:
+        x["section"] = section_of(x["game"], x.get("tour"))
+    reg += [("sec:global", t, v, n) for t, (v, n) in totals(rows, "section").items()]
+    reg += [("sec:in", t, v, n) for t, (v, n) in totals(ind, "section").items()]
+    reg += [("tour:in", t, v, n) for t, (v, n) in totals(ind, "tour").items()]
+    with store._lock:                         # the scan's totals: a few hundred rows, together
+        c = _db()
         c.executemany("INSERT OR REPLACE INTO sc_cat VALUES (?,?,?,?)", [(int(now), g, v, n) for g, (v, n) in cats.items()])
-        reg = [("global", g, v, n) for g, (v, n) in totals(rows, "game").items()]
-        reg.append(("global", ALL, sum(x["viewers"] for x in rows), len(rows)))
-        reg += [("tour:global", t, v, n) for t, (v, n) in totals(rows, "tour").items()]
-        for x in rows:
-            x["section"] = section_of(x["game"], x.get("tour"))
-        reg += [("sec:global", t, v, n) for t, (v, n) in totals(rows, "section").items()]
-        reg += [("sec:in", t, v, n) for t, (v, n) in totals(ind, "section").items()]
-        reg += [("tour:in", t, v, n) for t, (v, n) in totals(ind, "tour").items()]
         c.executemany("INSERT OR REPLACE INTO sc_reg VALUES (?,?,?,?,?)", [(int(now), *r_) for r_ in reg])
         c.executemany("""INSERT INTO sc_reg_day VALUES (?,?,?,?) ON CONFLICT(region, game, day) DO UPDATE SET
                          peak=MAX(sc_reg_day.peak, excluded.peak)""",      # each day's peak: the category page's bars
                       [(r_[0], r_[1], day, r_[2]) for r_ in reg if r_[0] == "global"] +
                       [("in", g, day, v) for g, (v, n) in cats.items()])
-        for x in rows:                        # each channel's part in each tournament, per day
-            if x.get("tour"):
-                c.execute("""INSERT INTO sc_tour_ch (tour, sid, day, peak, peak_at, mins, hw, india, title)
-                             VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(tour, sid, day) DO UPDATE SET
-                             peak_at=CASE WHEN excluded.peak > sc_tour_ch.peak THEN excluded.peak_at ELSE sc_tour_ch.peak_at END,
-                             peak=MAX(sc_tour_ch.peak, excluded.peak), mins=sc_tour_ch.mins+excluded.mins,
-                             hw=sc_tour_ch.hw+excluded.hw, title=excluded.title""",
-                          (x["tour"], x["sid"], day, max(x["viewers"], fpk.get(x["sid"], 0)), int(now), dt / 60,
-                           x["viewers"] * dt / 3600, 1 if x.get("india", True) else 0, (x.get("title") or "")[:200]))
         for region, t, v, n in reg:           # each tournament's all-time numbers (all channels together)
             if region.startswith("tour:"):
                 c.execute("""INSERT INTO sc_tour VALUES (?,?,?,?,?,?,?) ON CONFLICT(tour, region) DO UPDATE SET
                              peak_at=CASE WHEN excluded.peak > sc_tour.peak THEN excluded.peak_at ELSE sc_tour.peak_at END,
                              peak=MAX(sc_tour.peak, excluded.peak), last_ts=excluded.last_ts, hw=sc_tour.hw+excluded.hw""",
                           (t, region[5:], v, int(now), int(now), int(now), v * dt / 3600))
-        if int(now) % 3600 < SCENE_SEC:          # about once an hour: drop raw readings older than KEEP_DAYS
-            c.execute("DELETE FROM sc_samples WHERE ts < ?", (now - KEEP_DAYS * 86400,))
-            c.execute("DELETE FROM sc_reg WHERE ts < ? AND region LIKE 'tour:%' AND game LIKE '% tournaments'", (now - 30 * 86400,))
-            c.execute("DELETE FROM sc_reg WHERE ts < ? AND region LIKE 'tour:%'", (now - 400 * 86400,))
         c.commit()
+    part("totals")
+    store.write_slices("""INSERT INTO sc_tour_ch (tour, sid, day, peak, peak_at, mins, hw, india, title)
+                             VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(tour, sid, day) DO UPDATE SET
+                             peak_at=CASE WHEN excluded.peak > sc_tour_ch.peak THEN excluded.peak_at ELSE sc_tour_ch.peak_at END,
+                             peak=MAX(sc_tour_ch.peak, excluded.peak), mins=sc_tour_ch.mins+excluded.mins,
+                             hw=sc_tour_ch.hw+excluded.hw, title=excluded.title""",      # each channel's part in each tournament, per day
+                       [(x["tour"], x["sid"], day, max(x["viewers"], fpk.get(x["sid"], 0)), int(now), dt / 60,
+                         x["viewers"] * dt / 3600, 1 if x.get("india", True) else 0, (x.get("title") or "")[:200])
+                        for x in rows if x.get("tour")], STORE_N, .1)
+    part("tournaments")
+    if now - _OLD_AT[0] >= 3600:              # once an hour: drop raw readings older than KEEP_DAYS
+        _OLD_AT[0] = now
+        store.delete_found("sc_samples", "ts < ?", (now - KEEP_DAYS * 86400,))
+        store.delete_found("sc_reg", "ts < ? AND region LIKE 'tour:%' AND game LIKE '% tournaments'", (now - 30 * 86400,))
+        store.delete_found("sc_reg", "ts < ? AND region LIKE 'tour:%'", (now - 400 * 86400,))
+        part("old")
+    CYCLE["parts"] = parts
 
 
 FAST_SEC = float(os.getenv("SCENE_FAST_SEC", "2"))
