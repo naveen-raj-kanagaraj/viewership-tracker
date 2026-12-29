@@ -3403,6 +3403,12 @@ def _warm_more():
             time.sleep(60)
             continue
         try:
+            from tracker import plaintext
+            for u in plaintext.listed():          # few people open these, so a crawler's visit was always a slow build
+                try:
+                    c.get(u, headers=H)
+                except Exception:
+                    pass
             for region, rp in (("in", "/india"), ("global", "/global")):
                 lv = scene._live_part(None, region)
                 cats = sorted(lv["_by_game"].values(), key=lambda g: -g["viewers"])[:15 if region == "in" else 10]

@@ -23,6 +23,10 @@ assert s.startswith("BMIC 2026 peaked at 4,69,200 viewers watching at once on 1 
 assert "1,97,571" in s and "2,72,344" in s and "180" not in s
 assert pt.sentence("bmic", {}) == "" and "13 Dec 2026," in pt.sentence("bmic", {"peak": 5, "peak_when": "Sun 13 Dec"})
 
+os.makedirs(eventpage.DISK, exist_ok=True)          # a finished event's saved copy is used at any age, a running one's is not
+for k in ("bmic", "skychamp"):
+    open(eventpage._disk_path(k), "w").write('{"ticks": 1}'); os.utime(eventpage._disk_path(k), (time.time() - 3 * 86400,) * 2)
+assert eventpage._disk_load("bmic") == {"ticks": 1} and eventpage._disk_load("skychamp") is None
 eventpage.data = lambda key=None: dict(DATA)
 LIVE = {"updated": 1798542736, "kpis": {"watching": 706811, "live_channels": 581, "peak_today": 1016886},
         "platforms": [{"name": "YouTube", "viewers": 604283}],

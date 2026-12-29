@@ -362,6 +362,7 @@ def _settled_live(d: dict, key: str) -> dict:
 _REFRESHING = set()
 DISK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "evcache")
 DISK_MAX_AGE = 6 * 3600
+DISK_ENDED = 90 * 86400
 _DISK_AT = {}
 
 
@@ -372,7 +373,9 @@ def _disk_path(key: str) -> str:
 def _disk_load(key: str):
     p = _disk_path(key)
     try:
-        if time.time() - os.path.getmtime(p) > DISK_MAX_AGE:
+        # a finished event's numbers don't change: its copy is good at any age while the rebuild runs (29 Dec: after a
+        # restart PGC's page answered nobody for minutes, and crawlers give up long before that)
+        if time.time() - os.path.getmtime(p) > (DISK_ENDED if _ended(key) else DISK_MAX_AGE):
             return None
         with open(p) as f:
             return json.load(f)
