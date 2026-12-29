@@ -5,7 +5,7 @@ already gets (the free part of the rankings, the open top of an event page).
 
 EVENTS: finished events a crawler may read. An event goes in only after step 3 of the watch-party rule (docs/HANDOFF.md):
 every Indian channel live on its broadcast days checked against the tracker's own streams. Checked 29 Dec from
-viewership-data (channels/daily-peaks, tournament-streams). Left out, and why: docs/HANDOFF.md, entry 188."""
+viewership-data (channels/daily-peaks, tournament-streams). Left out, and why: docs/HANDOFF.md, entry 189."""
 import html
 import re
 import time
