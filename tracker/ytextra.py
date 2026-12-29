@@ -1590,11 +1590,11 @@ def _refresh_videos(sid: str, full: bool, since_ts: float = None):
         rows = [(v["id"], sid, v["ts"], v["title"], v.get("views"), v.get("likes"), v.get("comments"), v.get("secs") or 0,
                  v.get("live", 0), v.get("approx", 1), now, v.get("short", 0), v.get("url") or "",
                  scene.classify("", v.get("title") or ""), v.get("cat")) for v in vids if v.get("id")]
-        with store._lock:
-            c = _db()
-            if rows:
-                # without the API a date is only "3 days ago": keep the first (closer) estimate once we have one
-                c.executemany("""INSERT INTO yt_videos (vid, sid, ts, title, views, likes, comments, secs, live, approx, updated, short, url, game, cat)
+        # In pieces, the write lock let go between them, and the reads outside it: a channel's whole history (up to 3,000
+        # videos) in one go held every other write, the live scan's too, for up to 43 s (29 Dec)
+        if rows:
+            # without the API a date is only "3 days ago": keep the first (closer) estimate once we have one
+            store.write_slices("""INSERT INTO yt_videos (vid, sid, ts, title, views, likes, comments, secs, live, approx, updated, short, url, game, cat)
                                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(vid) DO UPDATE SET game=excluded.game,
                                  cat=COALESCE(excluded.cat, yt_videos.cat),
                                  title=excluded.title, views=excluded.views,
@@ -1604,15 +1604,18 @@ def _refresh_videos(sid: str, full: bool, since_ts: float = None):
                                  short=CASE WHEN excluded.approx=0 THEN excluded.short ELSE yt_videos.short END,
                                  ts=CASE WHEN excluded.approx=0 OR yt_videos.ts IS NULL THEN excluded.ts ELSE yt_videos.ts END,
                                  approx=MIN(excluded.approx, yt_videos.approx), updated=excluded.updated,
-                                 url=CASE WHEN excluded.url!='' THEN excluded.url ELSE yt_videos.url END""", rows)
-            # what the channel makes: the game of most of its last 40 posts (for uploaders never seen live)
-            gs = [g for (g,) in c.execute("SELECT game FROM yt_videos WHERE sid=? ORDER BY ts DESC LIMIT 40", (sid,))]
-            named = [g for g in gs if g and g != "Other"]
-            if named:
-                top = max(set(named), key=named.count)
-                if named.count(top) >= .3 * len(gs):
-                    c.execute("UPDATE sc_channels SET game=? WHERE sid=? AND (COALESCE(game,'') IN ('', 'Other') OR last_live IS NULL)", (top, sid))
-            cs = [k for (k,) in c.execute("SELECT cat FROM yt_videos WHERE sid=? AND cat IS NOT NULL ORDER BY ts DESC LIMIT 40", (sid,))]
+                                 url=CASE WHEN excluded.url!='' THEN excluded.url ELSE yt_videos.url END""", rows, 100)
+        # what the channel makes: the game of most of its last 40 posts (for uploaders never seen live)
+        with store.reading():
+            c = _db()
+            gs = [g for (g,) in c.execute("SELECT game FROM yt_videos WHERE sid=? ORDER BY ts DESC LIMIT 40", (sid,)).fetchall()]
+            cs = [k for (k,) in c.execute("SELECT cat FROM yt_videos WHERE sid=? AND cat IS NOT NULL ORDER BY ts DESC LIMIT 40", (sid,)).fetchall()]
+        named = [g for g in gs if g and g != "Other"]
+        top = max(set(named), key=named.count) if named else None
+        with store._lock:
+            c = _db()
+            if top and named.count(top) >= .3 * len(gs):
+                c.execute("UPDATE sc_channels SET game=? WHERE sid=? AND (COALESCE(game,'') IN ('', 'Other') OR last_live IS NULL)", (top, sid))
             if len(cs) >= 3:
                 c.execute("UPDATE sc_channels SET ytcat=? WHERE sid=?", (YT_CATS.get(max(set(cs), key=cs.count), ""), sid))
             c.commit()
