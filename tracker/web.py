@@ -363,6 +363,15 @@ def _meta(path, h):
             f'<meta name="twitter:description" content="{d}"><meta name="twitter:image" content="{img}">' + h[cut:])
 
 
+def _event_page(key):
+    """An event page; the finished ones crawlers may read also get their address and a plain-text summary."""
+    from tracker import plaintext
+    h, path = eventpage.build_html(key, live=True), f"/e/{key}/"
+    if path in plaintext.listed():
+        h = plaintext.add(path, h.replace("</head>", f'<link rel="canonical" href="{SITE}{path}"></head>', 1))
+    return h
+
+
 def _html(build):
     def b():
         h = build()
@@ -632,7 +641,7 @@ def ev_bare(key):
 def ev_index(key):
     if not _ev(key):
         return Response("Not found", status=404, mimetype="text/plain")
-    return _memo(f"/e/{key}/", 5, lambda: eventpage.build_html(key, live=True), "text/html")
+    return _memo(f"/e/{key}/", 5, lambda: _event_page(key), "text/html")
 
 
 _EVD, _EVDL = {}, {}
@@ -776,14 +785,14 @@ def ev_elogo(key, name):
 
 @app.route("/india")
 def india():
-    from tracker import scenepage
-    return _memo("/india", 300, lambda: _meta("/india", scenepage.build_html()), "text/html")
+    from tracker import plaintext, scenepage
+    return _memo("/india", 300, lambda: plaintext.add("/india", _meta("/india", scenepage.build_html())), "text/html")
 
 
 def global_hub():
     """Everything live worldwide on YouTube, Kick and Twitch (the front page)."""
-    from tracker import scenepage
-    return _memo("/global", 300, lambda: _meta("/", scenepage.build_html(region="global")), "text/html")          # "/" and "/global" are one page
+    from tracker import plaintext, scenepage
+    return _memo("/global", 300, lambda: plaintext.add("/", _meta("/", scenepage.build_html(region="global"))), "text/html")          # "/" and "/global" are one page
 
 
 def _cat_page(cat, region):
@@ -1830,8 +1839,9 @@ def scene_rank():
 
 
 def _rank_page(region):
-    from tracker import rankpage
-    return _memo(f"/rankings:{region}", 300, lambda: _meta("/india/rankings" if region == "in" else "/global/rankings", rankpage.build_html(region)), "text/html")
+    from tracker import plaintext, rankpage
+    path = "/india/rankings" if region == "in" else "/global/rankings"
+    return _memo(f"/rankings:{region}", 300, lambda: plaintext.add(path, _meta(path, rankpage.build_html(region))), "text/html")
 
 
 @app.route("/rankings")
@@ -2428,9 +2438,9 @@ def scene_geo():
 
 @app.route("/map")
 def world_map():
-    from tracker import mappage
+    from tracker import mappage, plaintext
     embed = request.args.get("embed") == "1"
-    return _memo(f"/map:{embed}", 300, lambda: _meta("/map", mappage.build_html(embed)), "text/html")
+    return _memo(f"/map:{embed}", 300, lambda: plaintext.add("" if embed else "/map", _meta("/map", mappage.build_html(embed))), "text/html")
 
 
 @app.route("/india/map")
@@ -3321,16 +3331,25 @@ def tlogo(name):
 
 
 # Google and Bing may list these pages only (owner, 25 Dec: the Google result said "No information is available for this
-# page"). Everything else (API, events, channels, reports, admin) and every other crawler stays out (owner, 14 Dec).
+# page"). Owner, 29 Dec: AI search tools too, plus the finished events in plaintext.EVENTS. Everything else (API, other
+# events, channels, reports, admin) and every other crawler, AI training ones included (GPTBot, ClaudeBot, CCBot,
+# Google-Extended ...), stays out (owner, 14 Dec).
 GOOGLE_FILE = "google7e45e5642a19373a.html"
-CRAWLERS = ["Googlebot", "Google-Site-Verification", "Bingbot",                      # search; the rest only build the preview of a shared link
+CRAWLERS = ["Googlebot", "Google-Site-Verification", "Bingbot",                      # search (Google's AI answers and Copilot read through these)
+            "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "Perplexity-User", "Claude-SearchBot", "Claude-User",   # AI search and answers
+            # the rest only build the preview of a shared link
             "Twitterbot", "facebookexternalhit", "LinkedInBot", "WhatsApp", "TelegramBot", "Discordbot", "Slackbot-LinkExpanding"]
 LISTED = ["/", "/india", "/global/rankings", "/india/rankings", "/map"]
 
 
+def _listed() -> list:
+    from tracker import plaintext
+    return LISTED + plaintext.listed()
+
+
 @app.route("/robots.txt")
 def robots():
-    ok = "Allow: /favicon.ico\nAllow: /icon.png\n" + "".join(f"Allow: {p}$\n" for p in LISTED + ["/global", "/og.png", "/sitemap.xml", "/" + GOOGLE_FILE])
+    ok = "Allow: /favicon.ico\nAllow: /icon.png\n" + "".join(f"Allow: {p}$\n" for p in _listed() + ["/global", "/og.png", "/sitemap.xml", "/" + GOOGLE_FILE])
     return Response("".join(f"User-agent: {b}\n" for b in CRAWLERS) + ok + "Disallow: /\n\nUser-agent: *\nDisallow: /\n\n"
                     f"Sitemap: {SITE}/sitemap.xml\n", mimetype="text/plain")
 
@@ -3344,7 +3363,7 @@ def google_verify():
 @app.route("/sitemap.xml")
 def sitemap():
     return Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-                    + "".join(f"<url><loc>{SITE}{p}</loc></url>" for p in LISTED) + "</urlset>\n", mimetype="application/xml")
+                    + "".join(f"<url><loc>{SITE}{p}</loc></url>" for p in _listed()) + "</urlset>\n", mimetype="application/xml")
 
 
 @app.route("/favicon.ico")
