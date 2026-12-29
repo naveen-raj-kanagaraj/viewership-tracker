@@ -667,12 +667,34 @@ def _wget(url, params=None, **k):
                               "liveStreamingDetails": {"actualStartTime": _now_iso, "concurrentViewers": "4321"}},
                              {"id": "OLDupload01", "snippet": {"title": "x"}}]})
     return _og(url, params=params, **k)
+_wl0 = sc.watch_list
 sc.watch_list = lambda: ["UClolzz00000000000000000"]
 os.environ["YOUTUBE_API_KEY"] = "k"
 events._http.get = _wget
 fd = {}
 assert sc.yt_watch_once(fd, {}) == 1 and fd["yt:UClolzz00000000000000000"]["streams"] == {"LIVEvid0001": 4321}, fd
 assert sc._WSEEN["OLDupload01"][0] == "done"
+# our roster (29 Dec): always first on the list, followed, Indian; its whole feed is read, so a stream under Shorts is found
+from tracker import roster, overrides as _ov
+assert len(roster.YOUTUBE) == 43 and len(set(roster.KICK)) == len(roster.KICK) and all(len(x) == 24 for x in roster.YOUTUBE)
+assert set(roster.KICK) <= set(sc.seeds()["kick"]) and roster.sids() <= _ov.india()
+assert _wl0()[:43] == list(roster.YOUTUBE)
+roster._ST["at"] = 0; roster.ensure()
+_rq = "SELECT COUNT(*) FROM sc_channels WHERE tracked=1 AND india=1 AND sid IN (%s)" % ",".join("?" * len(roster.sids()))
+assert sc._db().execute(_rq, list(roster.sids())).fetchone()[0] == len(roster.sids())
+roster._ST["at"] = 0; assert roster.ensure() == 0
+_rc = next(iter(roster.YOUTUBE))
+_e = "<entry><yt:videoId>%s</yt:videoId><published>" + _now_iso + "</published></entry>"
+def _rget(url, params=None, **k):
+    if "feeds/videos.xml" in url:
+        return RJ(t="".join(_e % f"short{i:06d}" for i in range(9)) + _e % "ROSTERlive1")
+    if url.endswith("/videos") and "googleapis" in url:
+        return RJ({"items": [{"id": v, "snippet": {"title": "t", "channelTitle": "x"}, **({"liveStreamingDetails": {"actualStartTime": _now_iso, "concurrentViewers": "77"}} if v == "ROSTERlive1" else {})}
+                             for v in params["id"].split(",")]})
+    return _og(url, params=params, **k)
+events._http.get = _rget
+sc.watch_list = lambda: [_rc]; fd = {}
+assert sc.yt_watch_once(fd, {}) == 1 and fd["yt:" + _rc]["streams"] == {"ROSTERlive1": 77}, fd
 events._http.get = _og
 os.environ.pop("YOUTUBE_API_KEY", None)
 print("WATCH OK")

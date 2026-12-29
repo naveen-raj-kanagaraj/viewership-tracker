@@ -2143,7 +2143,8 @@ def seeds() -> dict:
     if s is None:
         s = {k: list(v) for k, v in SEEDS.items()}
     out = {k: list(s.get(k, [])) for k in ("youtube", "kick", "twitch")}
-    for k, v in ALWAYS.items():
+    from tracker import roster
+    for k, v in [*ALWAYS.items(), ("kick", roster.KICK)]:
         out[k] += [x for x in v if x.lower() not in [y.lower() for y in out[k]]]
     return out
 
@@ -2990,14 +2991,14 @@ WATCH_SEC = int(os.getenv("SCENE_WATCH_SEC", "240"))
 _WSEEN = {}           # vid -> (state "live"/"done", ts)
 
 
-def _rss(cid: str) -> list:
+def _rss(cid: str, n: int = 4) -> list:
     try:
         r = events._http.get(f"https://www.youtube.com/feeds/videos.xml?channel_id={cid}", timeout=8,
                              headers={"User-Agent": events._UA})
         if r.status_code != 200:
             return []
         out = []
-        for e in re.findall(r"<entry>(.*?)</entry>", r.text, re.S)[:4]:
+        for e in re.findall(r"<entry>(.*?)</entry>", r.text, re.S)[:n]:
             v = re.search(r"<yt:videoId>([\w-]{11})</yt:videoId>", e)
             pub = re.search(r"<published>([^<]+)</published>", e)
             name = re.search(r"<name>([^<]+)</name>", e)
@@ -3011,7 +3012,8 @@ def _rss(cid: str) -> list:
 
 def watch_list() -> list:
     """Channel ids whose feeds are read: tournament rosters, followed channels, Indian channels live lately."""
-    ids = []
+    from tracker import roster
+    ids = list(roster.YOUTUBE)                # our own roster, never cut by the limits below (29 Dec)
     try:                                      # organisers and official esports channels first (owner, 14 Dec)
         from tracker import orgs
         ids += orgs.yt_ids()
@@ -3034,10 +3036,13 @@ def yt_watch_once(found: dict, errors: dict) -> int:
     for v in [v for v, (st, t) in _WSEEN.items() if now - t > 3 * 86400]:
         _WSEEN.pop(v, None)
     cand = {}
-    ids = watch_list()
-    for cid, items in zip(ids, _pool.map(_rss, ids)):
+    from tracker import roster
+    ids, ours = watch_list(), roster.YOUTUBE
+    # Our roster: the whole feed (15 videos; Shorts posted after a stream began pushed it past the 4 newest) and two
+    # weeks back (a stream scheduled days ahead carries the date it was scheduled)
+    for cid, items in zip(ids, _pool.map(lambda c_: _rss(c_, 15) if c_ in ours else _rss(c_), ids)):
         for vid, ts, name in items:
-            if now - ts < 2 * 86400 and _WSEEN.get(vid, ("", 0))[0] != "done":
+            if now - ts < (14 if cid in ours else 2) * 86400 and _WSEEN.get(vid, ("", 0))[0] != "done":
                 cand[vid] = (cid, name)
     if not cand:
         return 0
@@ -3151,6 +3156,11 @@ def _event_on_air() -> bool:
 def cycle(now: float = None) -> dict:
     now = now or time.time()
     found, errors = {}, {}
+    try:
+        from tracker import roster
+        roster.ensure(now)
+    except Exception as e:
+        errors["roster"] = str(e)[:120]
     blk = blocked()
     sd = seeds()
     _KSEED.clear()
