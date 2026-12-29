@@ -958,7 +958,7 @@ def _health() -> dict:
         "scan": {"last_saved_min_ago": round((now - (sc_._SCANMEM.get("saved") or sc_._SCANMEM.get("ts") or 0)) / 60, 1),
                  "running_for_s": round(now - cyc["started"]) if cyc.get("running") else 0,
                  "last_took_s": cyc.get("took"), "live": cyc.get("live"), "fetch_s": cyc.get("fetch_s"),
-                 "store_s": cyc.get("store_s"), "overloaded": sc_.overloaded()},
+                 "store_s": cyc.get("store_s"), "parts": cyc.get("parts"), "overloaded": sc_.overloaded()},
         "write_lock": {"held_s": round(now - h["at"], 1), "by": h.get("where"), "thread": h.get("thread")} if h.get("at") else "free",
         "wal_emergency": __import__("tracker.store", fromlist=["x"]).EMERG,
         "wal_mb": round(wal / 1e6), "db_mb": round(os.path.getsize(db) / 1e6) if os.path.exists(db) else 0,

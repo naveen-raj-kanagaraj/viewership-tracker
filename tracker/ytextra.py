@@ -464,29 +464,38 @@ def looks_indian(m: dict) -> bool:
     return len(_INDIC.findall(t)) >= .4 * len(letters)
 
 
+_SWEEP = {"at": 0.0}     # save_stats: when the whole-table steps last ran
+
+
 def save_stats(got: dict, cats: dict = None):
     """Store today's (subs, views, videos) for channels and the details read with them (topic, country, name, logo).
     cats: {channel id: YouTube category} known from where the channel was found (a category chart)."""
     d = _day()
     now = int(time.time())
-    with store._lock:
-        c = _db()
-        c.executemany("INSERT OR REPLACE INTO sc_chstats VALUES (?,?,?,?,?,?)",
-                      [(d, "yt:" + cid, s, v, n, now) for cid, (s, v, n) in got.items()])
-        c.executemany("INSERT OR IGNORE INTO sc_intra VALUES (?,?,?,?)", [("yt:" + cid, now, s, v) for cid, (s, v, n) in got.items()])
-        c.execute("DELETE FROM sc_intra WHERE ts<?", (now - INTRA_DAYS * 86400,))
-        meta = [(m["topic"], m["country"], m["name"], m["logo"], "yt:" + cid) for cid, m in _META.items() if cid in got]
-        c.executemany("""UPDATE sc_channels SET topic=COALESCE(NULLIF(?,''), topic),
+    _db()                                     # the tables exist
+    # In pieces; the two steps that go through a whole table (old readings, Indian channels not marked yet) read outside
+    # the write lock and only now and then (29 Dec: every call did both under it, 39 s)
+    store.write_slices("INSERT OR REPLACE INTO sc_chstats VALUES (?,?,?,?,?,?)",
+                       [(d, "yt:" + cid, s, v, n, now) for cid, (s, v, n) in got.items()], 200)
+    store.write_slices("INSERT OR IGNORE INTO sc_intra VALUES (?,?,?,?)", [("yt:" + cid, now, s, v) for cid, (s, v, n) in got.items()], 200)
+    meta = [(m["topic"], m["country"], m["name"], m["logo"], "yt:" + cid) for cid, m in _META.items() if cid in got]
+    store.write_slices("""UPDATE sc_channels SET topic=COALESCE(NULLIF(?,''), topic),
                          country=CASE WHEN ?!='' THEN ? ELSE country END, name=COALESCE(NULLIF(?,''), name),
-                         logo=COALESCE(NULLIF(?,''), logo) WHERE sid=?""",
-                      [(t, ct, ct, n, lg, sid) for t, ct, n, lg, sid in meta])
-        c.executemany("UPDATE sc_channels SET india=1 WHERE sid=? AND COALESCE(country,'')='' AND COALESCE(india,0)=0",
-                      [("yt:" + cid,) for cid, m in _META.items() if cid in got and not m.get("country") and looks_indian(m)])
-        if cats:
-            c.executemany("UPDATE sc_channels SET ytcat=? WHERE sid=? AND COALESCE(ytcat,'')=''",
-                          [(cat, "yt:" + cid) for cid, cat in cats.items() if cat and cid in got])
-        c.execute("UPDATE sc_channels SET india=1 WHERE country='IN' AND platform='youtube' AND COALESCE(india,0)=0")
-        c.commit()
+                         logo=COALESCE(NULLIF(?,''), logo),
+                         india=CASE WHEN ?='IN' AND platform='youtube' THEN 1 ELSE india END WHERE sid=?""",
+                       [(t, ct, ct, n, lg, ct, sid) for t, ct, n, lg, sid in meta], 200)
+    store.write_slices("UPDATE sc_channels SET india=1 WHERE sid=? AND COALESCE(country,'')='' AND COALESCE(india,0)=0",
+                       [("yt:" + cid,) for cid, m in _META.items() if cid in got and not m.get("country") and looks_indian(m)], 200)
+    if cats:
+        store.write_slices("UPDATE sc_channels SET ytcat=? WHERE sid=? AND COALESCE(ytcat,'')=''",
+                           [(cat, "yt:" + cid) for cid, cat in cats.items() if cat and cid in got], 200)
+    if now - _SWEEP["at"] >= 3600:
+        _SWEEP["at"] = now
+        with store.reading():
+            ids = [(r[0],) for r in _db().execute("SELECT sid FROM sc_channels WHERE country='IN' AND platform='youtube' "
+                                                  "AND COALESCE(india,0)=0").fetchall()]
+        store.write_slices("UPDATE sc_channels SET india=1 WHERE sid=? AND country='IN'", ids, 200)
+        store.delete_found("sc_intra", "ts < ?", (now - INTRA_DAYS * 86400,))
     for cid in got:
         _META.pop(cid, None)
 
