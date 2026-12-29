@@ -392,8 +392,11 @@ def export_once(tmp: str, now: float = None, batch: int = None, full: bool = Tru
     c = _ro()
     run = _Run(tmp)
     marks, behind = {}, False
+    # Heavy tables (lists over WEEKLY_ROWS, yt_vhist): never with the day's normal data, one per run after it, so a
+    # slow or cut one loses only itself (29 Dec: hours on chat_aud and nothing had reached GitHub for a day)
+    more_was, more, heavy = bool(store.kv_get("datarepo_more")) and not full, False, 1 if full else 0
     try:
-        tables = _tables(c)
+        tables = sorted(_tables(c), key=lambda t: t == "chat_aud")        # the slowest one last
         done_days = set(store.kv_get("datarepo_days") or [])
         sunday = datetime.fromtimestamp(now, IST).weekday() == 6
         first = store.kv_get("datarepo_first_day")
@@ -418,7 +421,7 @@ def export_once(tmp: str, now: float = None, batch: int = None, full: bool = Tru
         for t in tables:
             cols = _cols(c, t)
             kind = _kind(t, cols)
-            if not full and kind not in ("append", "day") and not (kind == "byts" and store.kv_get(f"datarepo_pass:{t}")):
+            if not full and kind not in ("append", "day") and not more_was:
                 continue
             RUN["step"] = f"reading {t} ({run.total:,} rows so far)"
             if kind == "append":
@@ -451,8 +454,13 @@ def export_once(tmp: str, now: float = None, batch: int = None, full: bool = Tru
                 # it, and the whole run was lost (29 Dec). Now short reads in key order, PASS_SECS a run; the next run
                 # carries on from the saved place.
                 ps = store.kv_get(f"datarepo_pass:{t}") or None
-                if not ps and store.kv_get("datarepo_behind") is not False:
-                    continue                          # a new pass only after catch-up
+                if not ps and (store.kv_get("datarepo_behind") is not False
+                               or int(store.kv_get(f"datarepo_ts:{t}") or 0) >= t_today - 1):
+                    continue                          # a new pass only after catch-up, once a day
+                if heavy:
+                    more = True
+                    continue
+                heavy = 1
                 RUN["step"] = f"reading {t}"
                 ps = ps or {"lo": int(store.kv_get(f"datarepo_ts:{t}") or 0), "hi": t_today - 1, "at": ["", 0]}
                 cat, name, gz = _place(t)
@@ -469,7 +477,7 @@ def export_once(tmp: str, now: float = None, batch: int = None, full: bool = Tru
                     at = (rows[-1][cols.index("vid")], rows[-1][tsi])
                     if time.time() - began > PASS_SECS:
                         marks[f"datarepo_pass:{t}"] = {**ps, "at": list(at)}
-                        behind = True
+                        more = True
                         break
                     time.sleep(PASS_REST)             # no read open: the log can be reset
             elif kind == "day":
@@ -487,6 +495,12 @@ def export_once(tmp: str, now: float = None, batch: int = None, full: bool = Tru
                     n = c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
                 if n > WEEKLY_ROWS and (not sunday and prev or store.kv_get("datarepo_behind") is not False):
                     continue                          # big lists: weekly, and only once the days have caught up (20 Dec)
+                if n > WEEKLY_ROWS:
+                    if heavy:
+                        more = True
+                        continue
+                    heavy = 1
+                    RUN["step"] = f"reading {t} (about {n:,} rows)"
                 o = run.out(f"reference/{LISTS.get(t, t)}", cols, n > BIG_LIST, "put")
                 try:
                     top = c.execute(f"SELECT MAX(rowid) FROM {t}").fetchone()[0] or 0
@@ -496,6 +510,7 @@ def export_once(tmp: str, now: float = None, batch: int = None, full: bool = Tru
                 for r in rows:
                     o.row(r)
                 marks[f"datarepo_state:{t}"] = int(now)
+        marks["datarepo_more"] = more
         if "ev_streams" in tables:
             for k in todo:
                 _summaries(c, run, k)
@@ -633,7 +648,7 @@ def _run(now: float = None, batch: int = None, full: bool = None) -> dict:
         for k, v in marks.items():
             store.kv_set(k, v)
         store.kv_set("datarepo_behind", behind)
-        if not behind and (full or store.kv_get("datarepo_full") == _day(now)):   # the lists went out in an earlier run today
+        if not behind and not store.kv_get("datarepo_more") and (full or store.kv_get("datarepo_full") == _day(now)):   # the lists went out in an earlier run today
             store.kv_set("datarepo_daily", _day(now))
         out = {"result": "ok", "commit": commit[:10], "rows": rows, "mb": round(mb, 1), "files": len(files),
                "behind": behind, "full": full, "secs": round(time.time() - t0), "ts": int(now)}
@@ -658,7 +673,7 @@ def status() -> dict:
     return {"repo": REPO, "pubkey": pub, "last": last, "daily_done": store.kv_get("datarepo_daily"),
             "running": {"min": round((time.time() - RUN["since"]) / 60), "step": RUN["step"]} if RUN["since"] else None,
             "free_gb": round(_free() / 1e9, 1), "min_free_gb": MIN_FREE / 1e9, "due": due(),
-            "catching_up": bool(store.kv_get("datarepo_behind")),
+            "catching_up": bool(store.kv_get("datarepo_behind") or store.kv_get("datarepo_more")),
             "state": "ok" if res == "ok" else ("waiting for the deploy key" if not last or "denied" in res
                                                or "publickey" in res or "not found" in res.lower() else "error")}
 
@@ -680,7 +695,7 @@ def due(now: float = None):
         return None
     if last and last.get("result") != "ok" and gap < 3600:
         return None
-    if store.kv_get("datarepo_behind") and gap >= 900:
+    if (store.kv_get("datarepo_behind") or store.kv_get("datarepo_more")) and gap >= 900:
         return "catchup"
     if store.kv_get("datarepo_daily") != _day(now) and (n.hour, n.minute) >= (4, 30) and gap >= 900:
         return "daily"

@@ -152,12 +152,29 @@ store.kv_set("datarepo_ts:yt_vhist", y - 10)
 store.kv_set("datarepo_daily", "2026-01-01")
 datarepo.PASS_STEP, datarepo.PASS_SECS, keep = 30, -1, (datarepo.PASS_STEP, datarepo.PASS_SECS)
 runs = 0
-while runs == 0 or store.kv_get("datarepo_behind"):
+def datarepo_heavy():
+    c = datarepo._ro()
+    out = [t for t in ("sc_channels", "yt_videos", "chat_aud", "bigl") if (store.kv_get(f"datarepo_state:{t}") or 0) >= int(n3)
+           and t in datarepo._tables(c) and (c.execute(f"SELECT MAX(rowid) FROM {t}").fetchone()[0] or 0) > datarepo.WEEKLY_ROWS]
+    c.close()
+    return out
+with store._lock:
+    for t in ("bigl", "chat_aud"):
+        store.conn().execute(f"DROP TABLE IF EXISTS {t}")
+        store.conn().execute(f"CREATE TABLE {t} (sid TEXT, h INTEGER)")
+        store.conn().executemany(f"INSERT INTO {t} VALUES (?,?)", [("a", i) for i in range(40)])
+    store.conn().commit()
+datarepo.WEEKLY_ROWS, wk = 20, datarepo.WEEKLY_ROWS                    # some lists count as heavy too: one per run
+seen = []
+while runs == 0 or store.kv_get("datarepo_more"):
     out = datarepo.run(n3 + runs)
-    assert out["result"] == "ok" and runs < 10, out
+    assert out["result"] == "ok" and runs < 20, out
     runs += 1
-    assert (store.kv_get("datarepo_daily") == datarepo._day(n3)) is (not store.kv_get("datarepo_behind"))
-assert runs == 4 and store.kv_get("datarepo_pass:yt_vhist") is None and store.kv_get("datarepo_ts:yt_vhist") == datarepo._start(datarepo._day(n3)) - 1
+    assert out["full"] is (runs == 1)
+    seen.append({k for k in datarepo_heavy() if k not in set().union(*seen)} if seen else set(datarepo_heavy()))
+    assert (store.kv_get("datarepo_daily") == datarepo._day(n3)) is (not store.kv_get("datarepo_more"))
+assert runs >= 5 and all(len(x) <= 1 for x in seen[1:]), (runs, seen)
+assert store.kv_get("datarepo_pass:yt_vhist") is None and store.kv_get("datarepo_ts:yt_vhist") == datarepo._start(datarepo._day(n3)) - 1
 got = []
 for p in ls():
     if p.startswith(datarepo.folder(datarepo._day(y))) and "video-stats-history" in p:
@@ -165,6 +182,8 @@ for p in ls():
 got = [g for g in got if g[1] >= y]
 assert len(got) == 100 and len(set(got)) == 100, len(got)
 datarepo.PASS_STEP, datarepo.PASS_SECS = keep
+datarepo.WEEKLY_ROWS = wk
+assert "reference/bigl.csv" in ls() and "reference/chat-audience.csv" in ls()
 # 8) the schedule: 01:00-12:00 IST, daily once after 04:30
 store.kv_set("datarepo_behind", False)
 store.kv_set("datarepo_daily", "2026-12-12")
