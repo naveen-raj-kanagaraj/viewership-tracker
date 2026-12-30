@@ -323,8 +323,39 @@ def _stop_rankings() -> int:
     return n
 
 
-def _restart(why: str):
+# Why the tracker last restarted (30 Dec: the site went down for a minute during Skyesports Day 4 and nothing said why;
+# the health page's log starts empty after a restart). _restart leaves its reason in a file; the new process reads it.
+# No file = the old process never got to say anything: killed (out of memory), crashed, or the server / service restarted.
+_WHYF = os.path.join(ROOT, "data", "restart_why.json")
+_HISTF = os.path.join(ROOT, "data", "restarts.json")
+RESTARTS = []
+
+
+def _note_start():
+    import json
+    try:
+        try:
+            up = int(float(_read("/proc/uptime").split()[0]))
+        except (ValueError, IndexError):
+            up = None
+        why = json.loads(_read(_WHYF) or "null") or {
+            "why": "server rebooted" if up is not None and up < 600 else "no reason left: killed, crashed or stopped from outside"}
+        _write(_WHYF, "")
+        old = json.loads(_read(_HISTF) or "[]")
+        RESTARTS[:] = ([{"started": int(_BOOT), **why}] + old)[:15]
+        _write(_HISTF, json.dumps(RESTARTS))
+    except Exception as e:
+        print(f"Restart note: {str(e)[:120]}", flush=True)
+
+
+def _restart(why: str, more: str = ""):
     print(f"Restarting in place: {why}", flush=True)
+    try:
+        import json
+        _write(_WHYF, json.dumps({"why": why[:200], "at": int(time.time()), "up_min": round((time.time() - _BOOT) / 60),
+                                  "load": [round(x, 1) for x in os.getloadavg()], **({"threads": more[:2500]} if more else {})}))
+    except Exception as e:
+        print(f"Restart reason not saved: {str(e)[:100]}", flush=True)
     try:
         from tracker import events
         if _on_air():
@@ -369,8 +400,8 @@ def watchdog():
                 ok = False
             misses = 0 if ok else misses + 1
             if misses >= 4:
+                stuck = []
                 try:
-                    stuck = []
                     for tid, fr in sys._current_frames().items():
                         st = traceback.extract_stack(fr)
                         here = [f"{os.path.basename(x.filename)}:{x.lineno} {x.name}" for x in st if "/tracker/" in x.filename][-3:]
@@ -379,7 +410,7 @@ def watchdog():
                     print("Watchdog: the site has not answered for 2 minutes. Threads: " + " | ".join(sorted(set(stuck))[:40]), flush=True)
                 except Exception:
                     pass
-                _restart("watchdog (site not answering)")
+                _restart("watchdog (site not answering)", " | ".join(sorted(set(stuck))[:25]))
     threading.Thread(target=loop, daemon=True, name="watchdog").start()
 
 
@@ -388,6 +419,7 @@ LAST = {}     # the last check and the last change (health page): live-list upda
 
 
 def start():
+    _note_start()
     watchdog()
     guard()
     if os.getenv("AUTO_UPDATE", "true").lower() != "true":
