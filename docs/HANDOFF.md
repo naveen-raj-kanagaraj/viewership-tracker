@@ -1042,6 +1042,8 @@ As of 26 Oct 2026:
   closed other threads' read connections while they were reading, which crashes the process with nothing in the log (reproduced
   every time). store._stop_readers now interrupts them and lets each connection close by itself. Never close() a connection another
   thread may be using. Test: tests/test_reader_stop.py. If restarts go on, /api/health "restarts" says why.
+- 30 Dec (198): an ended thread's read connection (and its cache) waited for the garbage collector; now closed with its
+  thread (test_reader_leak.py). The tracker held 15.5 GB after 8 hours (4.8 GB free): watch tracker_memory in /api/health.
 - Not merged: the broadcast-desk theme (midnight ink / petrol blue, 24 Dec), marked local preview only. Its patch conflicts with scenepage.py on main.
 
 ## Ideas not built yet

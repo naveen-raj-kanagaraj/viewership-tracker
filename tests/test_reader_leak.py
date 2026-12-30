@@ -19,6 +19,11 @@ def job(_):
         return store.conn().execute("SELECT 1").fetchone()[0]
 
 
+gc.disable()                                         # freed as the thread ends, not at the next collection (30 Dec:
+for _ in range(20):                                  # ended threads kept their connections and caches)
+    t = __import__("threading").Thread(target=job, args=(0,)); t.start(); t.join()
+assert len(store._ALL_READERS) == 0, len(store._ALL_READERS)
+gc.enable()
 base = fds()
 for _ in range(60):                                  # what each poll does: a new pool, threads that read, then end
     with ThreadPoolExecutor(8) as p:

@@ -148,8 +148,17 @@ class reading:
 
 
 class _Holder:
-    """A thread's read connection. Kept in an object, so the checkpointer can take it away without closing it."""
+    """A thread's read connection. Kept in an object, so the checkpointer can take it away without closing it, and
+    closed when the thread ends (Python's own connection object otherwise waits for the garbage collector)."""
     rc = None
+
+    def __del__(self):
+        c, self.rc = self.rc, None
+        try:
+            if c is not None:
+                c.close()
+        except Exception:
+            pass
 
 
 def _holder() -> _Holder:
@@ -205,7 +214,7 @@ def _reader() -> sqlite3.Connection:
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA busy_timeout=5000")
         c.execute("PRAGMA query_only=1")
-        c.holder = h
+        c.holder = weakref.ref(h)                 # weak: a pair holding each other outlives its thread until a gc
         h.rc, _tl.rc_path, _tl.rc_at, _tl.rc_gen = c, DB_PATH, time.time(), _RGEN[0]
         _ALL_READERS.add(c)
         if not getattr(_tl, "protected", False):   # long background jobs (rankings) are never interrupted
@@ -273,7 +282,7 @@ def _stop_readers(which):
     for rc in list(which):
         try:
             rc.interrupt()
-            h = getattr(rc, "holder", None)
+            h = getattr(rc, "holder", lambda: None)()
             if h is not None and h.rc is rc:
                 h.rc = None
         except Exception:
