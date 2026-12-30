@@ -1038,6 +1038,10 @@ As of 26 Oct 2026:
   only India game pages had finished events (unlabelled cards). Now scene.past_events (/api/events) lists every tracked event (plus
   finished tournaments the scan recorded, 1,000+ peak), drawn by tracker/pastpage.py on game pages, the esports page, every event
   page and /events (filter per game), with "Past events" in the menus. Test: tests/test_past_events.py.
+- 30 Dec (197): likely cause of (195) and of a second restart at 07:40 UTC: when the database log would not shrink, the checkpointer
+  closed other threads' read connections while they were reading, which crashes the process with nothing in the log (reproduced
+  every time). store._stop_readers now interrupts them and lets each connection close by itself. Never close() a connection another
+  thread may be using. Test: tests/test_reader_stop.py. If restarts go on, /api/health "restarts" says why.
 - Not merged: the broadcast-desk theme (midnight ink / petrol blue, 24 Dec), marked local preview only. Its patch conflicts with scenepage.py on main.
 
 ## Ideas not built yet
