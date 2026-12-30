@@ -4454,6 +4454,63 @@ def _tracked_events(region: str) -> list:
     return list(_TRK["v"])
 
 
+def past_events(region: str = "in") -> dict:
+    """Every event tracked, finished and running, newest first (the owner's "past events" list: tracker/pastpage.py).
+    This site's trackers with the peak their own page shows, then finished tournaments the scan recorded that have no
+    tracker (over 1,000 watching at once). Hidden events and ones with nothing recorded are left out."""
+    region = _region(region)
+    today = datetime.now(events.REPORT_TZ).date().isoformat()
+    day = lambda ts: datetime.fromtimestamp(ts, events.REPORT_TZ).date().isoformat() if ts else None
+    out, names, tags = [], set(), set()
+    trk, have = _tracked_events(region), set(events.PRESETS)
+    for key, ev in events.events().items():       # an event whose preset is gone still has its page and its readings
+        if key in have:
+            continue
+        with store.reading():
+            pk = events._db().execute("SELECT ts, total FROM ev_ticks WHERE event=? ORDER BY total DESC LIMIT 1", (key,)).fetchone()
+            nw = events._db().execute("SELECT ts, total FROM ev_ticks WHERE event=? ORDER BY ts DESC LIMIT 1", (key,)).fetchone()
+        g = events.opt(ev, "game", "") or ""
+        if pk and (region != "in" or g in INDIA_GAMES | {""}):
+            live = bool(ev.get("active") and nw[1] and time.time() - nw[0] < 300)
+            trk.append({"key": key, "name": ev.get("name") or key.upper(), "game": g, "url": f"/e/{key}/", "world": False, "peak": pk[1],
+                        "peak_at": pk[0], "last_ts": nw[0], "live": live, "ended": not live and time.time() - nw[0] > 3 * 86400,
+                        "summary": _trk_summary(key)})
+    for e in trk:
+        names |= {e["name"], e.get("tour")}
+        if not e.get("lp"):
+            tags.add(tour_tag(e["name"]))
+        if events.PRESETS.get(e["key"], {}).get("hidden") or not e.get("peak"):
+            continue
+        sm = e.get("summary") or {}
+        # finished: the number its page shows (its saved copy); running: the counter's, never behind the page
+        peak = events.peak_floor(e["key"], (sm.get("peak") if e["ended"] else 0) or e["peak"])
+        lp = _lp_named(e.get("tour") or "") or _lp_named(e["name"]) or {}
+        start, end = e.get("start") or lp.get("start"), e.get("end") or lp.get("end")
+        if not start:                                # no announced dates: the days it was counted
+            with store.reading():
+                r = events._db().execute("SELECT MIN(ts) FROM ev_ticks WHERE event=?", (e["key"],)).fetchone()
+            start = day(r and r[0])
+        out.append({"key": e["key"], "name": e["name"], "game": e["game"], "url": e["url"], "tracked": True, "world": e["world"],
+                    "state": "live" if e["live"] else "ended" if e["ended"] or (end and end < today) else "on",
+                    "first": start, "last": end or day(e["last_ts"]),
+                    "peak": peak, "hw": sm.get("hours") or 0})
+    with store.reading():
+        rec = _db().execute("SELECT tour, peak, last_ts, hw FROM sc_tour WHERE region=? AND peak>=1000", (region,)).fetchall()
+    rp = "/global" if region == "global" else "/india"
+    for name, peak, last, hw in rec:
+        lp = _lp_named(name)
+        if not lp or not lp.get("game") or name in names or tour_tag(name) in tags or not (lp.get("end") and lp["end"] < today) \
+                or not tour_show(name, region, lp["game"]):
+            continue
+        r = tour_fix(name, {"peak": peak, "hw": round(hw or 0)}, region)
+        out.append({"key": "", "name": name, "game": lp["game"], "url": f"{rp}/t/{slug(name)}", "tracked": False, "world": False,
+                    "state": "ended", "first": lp.get("start"), "last": lp["end"], "peak": r["peak"], "hw": r["hw"]})
+    rank = {"live": 0, "on": 1, "ended": 2}
+    out.sort(key=lambda x: x["last"] or "", reverse=True)
+    out.sort(key=lambda x: (not x["tracked"], rank[x["state"]]))
+    return {"events": out}
+
+
 def _trk_summary(key: str):
     """A tracker's whole-tournament summary (hours watched, its channels) from its page's copy, or None."""
     try:

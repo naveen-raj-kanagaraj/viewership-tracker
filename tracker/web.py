@@ -73,7 +73,7 @@ class _GlobalPaths:
 app.wsgi_app = _GlobalPaths(app.wsgi_app)
 
 
-CACHE = {"/global": 5, "/china": 300, "/api/china": 60, "/api/cats": 60, "/api/catmonths": 600, "/categories": 300, "/india/categories": 300, "/privacy": 3600, "/terms": 3600, "/api/chlive": 2, "/badge": 1800, "/api/badges": 600, "/api/home": 120, "/api/compare": 30, "/compare": 300, "/india/compare": 300, "/api/topch": 120, "/api/videos": 300, "/api/lookup": 600, "/api/moments": 20, "/moments": 300, "/india/moments": 300, "/api/ytsearch": 600, "/api/past": 300, "/api/rank": 30, "/rankings": 300, "/india/rankings": 300, "/api/channel": 20, "/map": 300, "/api/geo": 5, "/api/search": 30, "/india": 30, "/india/data": 20, "/api/scene": 20, "/api/scene/live": 2, "/": 5, "/data": 2, "/series": 60, "/predict": 30, "/predict/api/board": 5, "/predict/og.png": 3600}   # seconds Cloudflare (or any CDN) may reuse a response
+CACHE = {"/events": 60, "/api/events": 60, "/global": 5, "/china": 300, "/api/china": 60, "/api/cats": 60, "/api/catmonths": 600, "/categories": 300, "/india/categories": 300, "/privacy": 3600, "/terms": 3600, "/api/chlive": 2, "/badge": 1800, "/api/badges": 600, "/api/home": 120, "/api/compare": 30, "/compare": 300, "/india/compare": 300, "/api/topch": 120, "/api/videos": 300, "/api/lookup": 600, "/api/moments": 20, "/moments": 300, "/india/moments": 300, "/api/ytsearch": 600, "/api/past": 300, "/api/rank": 30, "/rankings": 300, "/india/rankings": 300, "/api/channel": 20, "/map": 300, "/api/geo": 5, "/api/search": 30, "/india": 30, "/india/data": 20, "/api/scene": 20, "/api/scene/live": 2, "/": 5, "/data": 2, "/series": 60, "/predict": 30, "/predict/api/board": 5, "/predict/og.png": 3600}   # seconds Cloudflare (or any CDN) may reuse a response
 
 
 
@@ -2471,31 +2471,18 @@ def world_map_india():
 
 @app.route("/events")
 def events_index():
-    return _memo("/events", 30, _events_html, "text/html")
+    """Every event tracked, by game: /events, /events?game=BGMI, /events?region=global."""
+    from tracker import pastpage
+    region = "global" if request.args.get("region") == "global" else "in"
+    return _memo(f"/events:{region}", 60, lambda: pastpage.build_html(region), "text/html")
 
 
-def _events_html():
-    import html as _h
-    from tracker import events, platforms
-    rows = []
-    for ev in sorted(events.events().values(), key=lambda e: -(e.get("created") or 0)):
-        pr = events.preset(ev["key"])
-        state = "ended" if pr.get("ended") else "live tracking" if ev.get("active") else "paused"
-        plats = ["YouTube"] + [platforms.NAMES[p] for p in platforms.enabled(ev, pr)]
-        rows.append(f'<a class="r" href="/e/{_h.escape(ev["key"])}/"><b>{_h.escape(ev["name"])}</b>'
-                    f'<span>{_h.escape(pr.get("game") or "")}</span><span>{_h.escape(" + ".join(plats))}</span>'
-                    f'<i class="{state.split()[0]}">{state.upper()}</i></a>')
-    return ("<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,"
-            "initial-scale=1'><title>Events</title><style>:root{color-scheme:dark}body{margin:0;background:#0b0b12;"
-            "color:#eee;font:15px system-ui,sans-serif}main{max-width:760px;margin:0 auto;padding:24px 16px}"
-            "h1{font-size:22px}.r{display:grid;grid-template-columns:1fr auto auto auto;gap:12px;align-items:center;"
-            "padding:14px;border:1px solid #23233a;margin:8px 0;color:inherit;text-decoration:none;background:#12121c}"
-            ".r span{color:#9a9ab0;font-size:13px}.r i{font:normal 11px monospace;padding:2px 6px;border:1px solid}"
-            ".live{color:#b6f23a}.ended{color:#9a9ab0}.paused{color:#f5a524}@media(max-width:560px){.r{grid-template-"
-            "columns:1fr auto}.r span{display:none}}</style></head><body><main><h1>Tracked events</h1>"
-            + ("".join(rows) or "<p>No events yet.</p>")
-            + '<a class="r" href="/india"><b>India live streaming rankings</b><span>every game</span><span>YouTube + Kick + Twitch</span>'
-            '<i class="live">ALWAYS ON</i></a></main></body></html>')
+@app.route("/api/events")
+def api_events():
+    """/api/events?region=global|in: every event tracked, finished and running (scene.past_events)."""
+    from tracker import scene
+    region = "global" if request.args.get("region") == "global" else "in"
+    return _memo(f"/api/events:{region}", 60, _jdump(lambda: scene.past_events(region)), "application/json")
 
 
 @app.route("/privacy")

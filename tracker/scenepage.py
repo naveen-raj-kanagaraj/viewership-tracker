@@ -268,7 +268,7 @@ body{font-size:14px}.wrap{padding:0 12px 20px}
 <nav class="secnav" id="secnav"></nav></div>
 <div class="wrap">
 <div class="crumb" id="crumb"></div>
-<h1 id="h1"></h1><p class="intro" id="intro"></p><div id="g6cd" style="display:none"></div>__EVBANNER__
+<h1 id="h1"></h1><p class="intro" id="intro"></p>__PASTBTN__<div id="g6cd" style="display:none"></div>__EVBANNER__
 <div class="hero" id="hero"><div class="kpis">
  <div class="kpi main"><div class="k" id="k1l">Watching now</div><div class="v mono" id="k1">-</div><div class="bar" id="pbar"></div><div class="leg" id="pleg"></div><button class="btn shr" data-share="now">SHARE</button></div>
  <div class="kpi"><div class="k">Live channels</div><div class="v mono" id="k2">-</div><div class="s" id="k2s">streaming right now</div></div>
@@ -282,6 +282,7 @@ __ASKBOX__<div id="evwrap"></div>
 <div class="otgrid"><div><div class="osh" id="otah"></div><div class="ott" id="ott"></div><div class="otmore" id="otmore"></div></div><aside class="otside" id="otside"></aside></div></div>
 <div class="hbar" id="hbar"><div><div class="lbl">Today</div><h2 id="hbt">Top today</h2></div><div class="qf" id="qf"></div><label class="hsel"><span>Category</span><select id="hcat"><option value="">All categories</option></select></label><a class="hopen" id="hopen" style="display:none"></a><div class="pulse" id="pulse" style="display:none"></div></div>
 <div class="hcs" id="hcs"></div>
+__PASTEV__
 <div class="card" id="histcard" style="display:none"><div class="head"><div><div class="lbl" id="hl">Past events</div><h2 id="hh">Peak viewers of past tournaments</h2><div class="sub">Highest number watching at once, official broadcast plus co-streams.</div></div><button class="btn" data-share="hist">SHARE</button></div><div class="hchart"><canvas id="hc"></canvas></div></div>
 <div class="card" id="secard"><div class="head"><div><div class="lbl">Sections</div><h2>What people are watching</h2><div class="sub">Viewers right now in each section. Tap one to open it.</div></div><button class="btn" data-share="sections">SHARE</button></div><div class="secs" id="secs"></div></div>
 <div class="card" id="gcard"><div class="head"><div><div class="lbl" id="gl">Games</div><h2 id="gh">Games live now</h2><div class="sub">Tap one for its streams and top streamers.</div></div><button class="btn" data-share="cats">SHARE</button></div><div class="grid" id="grid"></div><button class="more gmore" id="gmore"></button></div>
@@ -554,7 +555,7 @@ function otRender(){const j=OTJ;if(!j)return;
 function render(){if(!D)return;const K=D.kpis||{};
  updLabel();
  const S=D.sections||[];
- setH('secnav',`<a href="${HOME}" class="${!SEC&&!CAT?'on':''}"><i>${svg('overview',14)}</i>Overview<b>${D.fresh?fmt(D.india_total):''}</b></a>${G6?`<a href="${RP}/c/gta-6" class="g6${CAT==='gta-6'?' on':''}"><i>${svg('gaming',14)}</i>GTA 6<b>${(((D.categories||[]).find(g=>g.slug==='gta-6')||{}).viewers)?fmt(D.categories.find(g=>g.slug==='gta-6').viewers):''}</b></a>`:''}<a href="${RP}/rankings" class="mapl"><i>${svg('rank',14)}</i>Rankings</a><a href="${RP}/charts" class="mapl"><i>${svg('rank',14)}</i>Daily charts</a><a href="${RP}/categories" class="mapl"><i>${svg('overview',14)}</i>Categories</a><a href="/map" class="mapl"><i>${svg('globe',14)}</i>World map</a><a href="${RP}/compare" class="mapl"><i>${svg('overview',14)}</i>Compare</a>${GL?`<a href="/global/china" class="mapl"><i>${svg('globe',14)}</i>China</a>`:''}`+S.slice().sort((a,b)=>b.viewers-a.viewers).map(s=>`<a href="${SU(s.key)}" class="${SEC===s.key?'on':''}${s.viewers?'':' z'}"><i>${svg(s.key,14)}</i>${esc(s.name)}<b>${s.viewers?fmt(s.viewers):''}</b></a>`).join(''));
+ setH('secnav',`<a href="${HOME}" class="${!SEC&&!CAT?'on':''}"><i>${svg('overview',14)}</i>Overview<b>${D.fresh?fmt(D.india_total):''}</b></a>${G6?`<a href="${RP}/c/gta-6" class="g6${CAT==='gta-6'?' on':''}"><i>${svg('gaming',14)}</i>GTA 6<b>${(((D.categories||[]).find(g=>g.slug==='gta-6')||{}).viewers)?fmt(D.categories.find(g=>g.slug==='gta-6').viewers):''}</b></a>`:''}<a href="${RP}/rankings" class="mapl"><i>${svg('rank',14)}</i>Rankings</a><a href="${RP}/charts" class="mapl"><i>${svg('rank',14)}</i>Daily charts</a><a href="/events${GL?'?region=global':''}" class="mapl"><i>${svg('esports',14)}</i>Past events</a><a href="${RP}/categories" class="mapl"><i>${svg('overview',14)}</i>Categories</a><a href="/map" class="mapl"><i>${svg('globe',14)}</i>World map</a><a href="${RP}/compare" class="mapl"><i>${svg('overview',14)}</i>Compare</a>${GL?`<a href="/global/china" class="mapl"><i>${svg('globe',14)}</i>China</a>`:''}`+S.slice().sort((a,b)=>b.viewers-a.viewers).map(s=>`<a href="${SU(s.key)}" class="${SEC===s.key?'on':''}${s.viewers?'':' z'}"><i>${svg(s.key,14)}</i>${esc(s.name)}<b>${s.viewers?fmt(s.viewers):''}</b></a>`).join(''));
  if(!window._navScrolled){const on=document.querySelector('.secnav a.on');if(on&&on.scrollIntoView){on.scrollIntoView({inline:'center',block:'nearest'});window._navScrolled=1}}
  setT('k1l','Watching now'+(CAT||SEC?' · '+(CAT?CATNAME:SECNAME[SEC]):''));if(D.fresh)tw('k1',K.watching,full);else setT('k1','-');
  const tot=K.watching||1;setH('pbar',(D.platforms||[]).map(p=>`<div style="width:${100*p.viewers/tot}%;background:${COL[p.platform]}"></div>`).join(''));
@@ -599,7 +600,8 @@ function render(){if(!D)return;const K=D.kpis||{};
   <p><b>Sections</b> come from the stream's category (Kick, Twitch) or title (YouTube). <b>Esports</b> streams are detected from tournament names in the title (VCT, LCK, IEM, BGIS, PMGC ...) and grouped with their co-streams. <b>Not a census:</b> YouTube has no complete list of live streams, so YouTube totals are a floor.${miss.length?` ${miss.join(' and ')} keys are missing, so those platforms are partly covered.`:''}</p>`);
 }
 function cdTxt(ns){const l=ns-Date.now()/1000;if(l<=0)return 'STARTING SOON';const d=Math.floor(l/86400),h=Math.floor(l%86400/3600),m=Math.floor(l%3600/60),s=Math.floor(l%60),p=n=>String(n).padStart(2,'0');return (d?d+'D ':'')+`${p(h)}:${p(m)}:${p(s)}`}
-function renderEvents(){const E=(D.events||[]).filter(e=>e.state!=='off');
+function renderEvents(){const E=(D.events||[]).filter(e=>e.state!=='off'&&!(e.state==='ended'&&document.getElementById('past')));   // finished ones: the list with dates (tracker/pastpage.py)
+
  setH('evwrap',E.length?`<div class="evs">${E.map(e=>`<a class="ev ${e.state}" href="${esc(e.url)}"><span><div class="st">${e.state==='live'?'● LIVE NOW · OUR TRACKER':e.state==='upcoming'?'STARTS IN':'FINISHED'}</div><div class="n">${esc(e.name)}</div></span><span class="v" data-ns="${e.state==='upcoming'?e.next_start:''}">${e.state==='live'?full(e.now):e.state==='upcoming'?cdTxt(e.next_start):'Peak '+fmt(e.peak)}</span></a>`).join('')}</div>`:'')}
 function renderHist(){const H=D.history||[];document.getElementById('histcard').style.display=H.length?'':'none';if(!H.length)return;
  const G=D.history_game||CATNAME;setT('hl',G+' viewership till date');setT('hh',`${G} tournaments: peak viewers, every event`);drawHistCanvas()}
@@ -951,7 +953,9 @@ def build_html(cat: str = "", cat_name: str = "", region: str = "in", sec: str =
     from tracker import askbox                 # the Ask box: worldwide and India hubs only (hidden until it's on)
     from tracker import ask as _ask       # owner, 5 Dec: not on the site until it is switched on for everyone;
     ask_html = askbox.html(region) if not cat and not sec and _ask.enabled() else ""   # tested on /admin/ask
-    return (PAGE.replace("__ASKBOX__", ask_html).replace("__SK__", sharekit.TAG).replace("__G6__", "true" if __import__("tracker").scene.gta6_on() else "false").replace("__EVBANNER__", banner).replace("__QS__", qs).replace("__PANEL_JS__", PANEL_JS).replace("__PANEL_CSS__", PANEL_CSS).replace("__TITLE__", html.escape(title)).replace("__DESC__", html.escape(desc))
+    from tracker import pastpage
+    past = pastpage.widget(cat_name, region, need=bool(cat)) if cat or sec == "esports" else ""
+    return (PAGE.replace("__PASTEV__", past).replace("__PASTBTN__", pastpage.BTN if cat else "").replace("__ASKBOX__", ask_html).replace("__SK__", sharekit.TAG).replace("__G6__", "true" if __import__("tracker").scene.gta6_on() else "false").replace("__EVBANNER__", banner).replace("__QS__", qs).replace("__PANEL_JS__", PANEL_JS).replace("__PANEL_CSS__", PANEL_CSS).replace("__TITLE__", html.escape(title)).replace("__DESC__", html.escape(desc))
                 .replace("__CATNAME__", json.dumps(cat_name)).replace("__CAT__", json.dumps(cat))
                 .replace("__SEC__", json.dumps(sec)).replace("__REGION__", json.dumps(region))
                 .replace("__SECTIONS__", json.dumps(scene.SECTIONS)).replace("__ALLG__", json.dumps([{"game": g, "slug": scene.slug(g)} for g, _ in scene.GAMES if scene.shown(g)])).replace("__TOPICS__", json.dumps(__import__("tracker.ytextra", fromlist=["x"]).CATEGORIES)).replace("__HOME__", home)
