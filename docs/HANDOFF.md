@@ -1031,6 +1031,17 @@ As of 26 Oct 2026:
   channel pages up to 6 hours old. Now `web._memo_full` builds the full answer without a request. Test: tests/test_visitor_copy.py.
 - 30 Dec (194): a channel with no Live tab (Triggered Insaan, Vanshaj) had its uploads listed as past streams: YouTube answers
   /streams with the home page. `ytextra._yt_past` now keeps only items YouTube marks "Streamed". Test: tests/test_past.py.
+- 30 Dec (195): 06:32 UTC, Skyesports Day 4 on air: the site answered 502 and the tracker restarted by itself after 94
+  minutes; no update, no low-memory note, cause not known. /api/health "restarts" now keeps the last 15 with the reason
+  (watchdog ones with the stuck threads); "no reason left" = killed or crashed. Test: tests/test_restart_why.py.
+- 30 Dec (196): owner: "why am i not seeing an option to check past events tracked?" /events existed but nothing linked to it, and
+  only India game pages had finished events (unlabelled cards). Now scene.past_events (/api/events) lists every tracked event (plus
+  finished tournaments the scan recorded, 1,000+ peak), drawn by tracker/pastpage.py on game pages, the esports page, every event
+  page and /events (filter per game), with "Past events" in the menus. Test: tests/test_past_events.py.
+- 30 Dec (197): likely cause of (195) and of a second restart at 07:40 UTC: when the database log would not shrink, the checkpointer
+  closed other threads' read connections while they were reading, which crashes the process with nothing in the log (reproduced
+  every time). store._stop_readers now interrupts them and lets each connection close by itself. Never close() a connection another
+  thread may be using. Test: tests/test_reader_stop.py. If restarts go on, /api/health "restarts" says why.
 - Not merged: the broadcast-desk theme (midnight ink / petrol blue, 24 Dec), marked local preview only. Its patch conflicts with scenepage.py on main.
 
 ## Ideas not built yet

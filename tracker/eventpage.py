@@ -911,6 +911,7 @@ def build_html(key: str = None, live: bool = False, style: str = None) -> str:
                 .replace("__ROSTERN__", json.dumps([n for _, n, _ in (events.roster(key or "") or events.ROSTER)])).replace("__DNAME__", json.dumps(d.get("name") or "Event")).replace("__DSTART__", json.dumps(events.next_start(key) if key else None))
                 .replace("__REFRESH__", str(REFRESH_SEC))
                 .replace("__SOCIAL__", _social())
+                .replace("__PASTEV__", __import__("tracker.pastpage", fromlist=["x"]).widget(_preset(key).get("game") or "BGMI", "in", key))
                 .replace("__GAMESLUG__", __import__("tracker.scene", fromlist=["x"]).slug(_preset(key).get("game") or "BGMI"))
                 .replace("__GAMENAME__", html.escape(_preset(key).get("game") or "BGMI"))
                 .replace("__PWB__", _hero(key) + _pmgc_banner(key) + _winners(key) + ("" if (_ended(key) or not _preset(key).get("predict")) else (PWC if _pw_closed() else PWB) if predict_open() else (PWR if os.getenv("PREDICT_SPLIT", "1") == "1" else "")))
@@ -1155,10 +1156,11 @@ tr.fu td.num{animation:fu 1.2s}tr.fd td.num{animation:fd 1.2s}@keyframes fu{0%{c
  <span class="pill" title="Time since the newest reading">UPDATED <span id="ago">-</span></span>
  <span class="pill" id="nx"><svg class="ring" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><circle class="p" id="rp" cx="10" cy="10" r="7" stroke-dasharray="44" stroke-dashoffset="0"/></svg>NEXT <span id="nxt">-</span></span>
 </div></div>
-<nav class="snav" aria-label="Site"><div class="in"><a href="/india">India overview</a><a href="/india/c/__GAMESLUG__">__GAMENAME__ live</a><a href="/india/rankings">Rankings</a><a href="/map">World map</a><a href="/">Worldwide</a></div></nav>
+<nav class="snav" aria-label="Site"><div class="in"><a href="/india">India overview</a><a href="/india/c/__GAMESLUG__">__GAMENAME__ live</a><a href="#past">Past events</a><a href="/india/rankings">Rankings</a><a href="/map">World map</a><a href="/">Worldwide</a></div></nav>
 <div class="wrap" style="padding-bottom:0">__PWB__
 <div class="follow"><span>// FOLLOW FOR LIVE ESPORTS NUMBERS</span><a class="soc" href="/india"><b>INDIA LIVE</b><span>every channel, ranked &rarr;</span></a>__SOCIAL__</div></div>
 <div class="wrap" id="app"></div>
+<div class="wrap">__PASTEV__</div>
 <script>function pwGo(e,u){if(e.metaKey||e.ctrlKey||e.shiftKey||matchMedia('(prefers-reduced-motion: reduce)').matches)return true;
  const o=document.createElement('div');o.className='pwx';o.innerHTML='<b>PREDICT &amp; WIN</b>';o.style.setProperty('--x',e.clientX+'px');o.style.setProperty('--y',e.clientY+'px');
  document.body.appendChild(o);requestAnimationFrame(()=>requestAnimationFrame(()=>o.classList.add('on')));setTimeout(()=>{location.href=u},480);return false}</script>

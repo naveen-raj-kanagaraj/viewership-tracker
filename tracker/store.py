@@ -131,19 +131,32 @@ class reading:
             _GATE.wait(GATE_MAX)                # the checkpointer is resetting the log (disk emergency): a moment
         _tl.depth = getattr(_tl, "depth", 0) + 1
         if _tl.depth == 1:                      # a fresh read connection now and then: a cursor left half-read in a
-            c = getattr(_tl, "rc", None)        # long-lived thread keeps its snapshot open, and the database log can't
+            h = _holder()
+            c = h.rc                            # long-lived thread keeps its snapshot open, and the database log can't
             if c is not None and time.time() - getattr(_tl, "rc_at", 0) > 60:   # reset past it (20 Nov: 19 GB log)
                 try:
                     c.close()
                 except Exception:
                     pass
                 _READERS.discard(c)
-                _tl.rc = None
+                h.rc = None
         return self
 
     def __exit__(self, *exc):
         _tl.depth -= 1
         return False
+
+
+class _Holder:
+    """A thread's read connection. Kept in an object, so the checkpointer can take it away without closing it."""
+    rc = None
+
+
+def _holder() -> _Holder:
+    h = getattr(_tl, "holder", None)
+    if h is None:
+        h = _tl.holder = _Holder()
+    return h
 
 
 def is_reading() -> bool:
@@ -168,7 +181,7 @@ class protected:
 
     def __enter__(self):
         _tl.protected = True
-        c = getattr(_tl, "rc", None)
+        c = _holder().rc
         if c is not None:
             _READERS.discard(c)
         return self
@@ -179,10 +192,11 @@ _RGEN = [0]          # bumped when the checkpointer interrupts the readers: each
 
 
 def _reader() -> sqlite3.Connection:
-    c = getattr(_tl, "rc", None)
+    h = _holder()
+    c = h.rc
     if c is not None and getattr(_tl, "rc_gen", 0) != _RGEN[0]:
         _READERS.discard(c)
-        c = _tl.rc = None                       # dropped: its statements are finalized, its snapshot released
+        c = h.rc = None                       # dropped: its statements are finalized, its snapshot released
     if c is None or getattr(_tl, "rc_path", None) != DB_PATH:
         if _conn is None:                       # tables exist before anyone reads them; never wait on the write lock
             main()                              # otherwise (20 Nov: every new reader queued behind 36 s writes)
@@ -191,7 +205,8 @@ def _reader() -> sqlite3.Connection:
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA busy_timeout=5000")
         c.execute("PRAGMA query_only=1")
-        _tl.rc, _tl.rc_path, _tl.rc_at, _tl.rc_gen = c, DB_PATH, time.time(), _RGEN[0]
+        c.holder = h
+        h.rc, _tl.rc_path, _tl.rc_at, _tl.rc_gen = c, DB_PATH, time.time(), _RGEN[0]
         _ALL_READERS.add(c)
         if not getattr(_tl, "protected", False):   # long background jobs (rankings) are never interrupted
             _READERS.add(c)
@@ -247,6 +262,35 @@ def _tight(log_pages: int = 0) -> tuple:
     return False, ""
 
 
+def _stop_readers(which):
+    """Stop the reads running now and let go of their connections (under the write lock). Never close() them here: a
+    connection closed while its own thread is reading crashes the whole process, with nothing in the log (30 Dec:
+    the tracker went down twice in the Skyesports broadcast; tests/test_reader_stop.py crashes within seconds with
+    close()). interrupt() ends the running query, and a half-read cursor at its next row; the connection closes by
+    itself when the last code using it lets go."""
+    global _conn
+    _RGEN[0] += 1                               # every thread opens a fresh connection for its next read
+    for rc in list(which):
+        try:
+            rc.interrupt()
+            h = getattr(rc, "holder", None)
+            if h is not None and h.rc is rc:
+                h.rc = None
+        except Exception:
+            pass
+    rc = None
+    which.clear()
+    _READERS.clear()
+    if _conn is not None:                       # the shared connection too: a cursor left half-read on it (code
+        try:                                    # reading through it outside the lock) pins the log
+            if _conn.in_transaction:
+                _conn.commit()
+            _conn.interrupt()
+        except Exception:
+            pass
+        _conn = None
+
+
 def hard_reset(c) -> bool:
     """Disk emergency: hold new reads, stop every read (the long jobs' too), reset the log with the writes held."""
     import time as _t
@@ -257,23 +301,7 @@ def hard_reset(c) -> bool:
     try:
         _t.sleep(2)                                 # short reads already running finish
         with _lock:
-            _RGEN[0] += 1
-            for rc in list(_ALL_READERS):
-                try:
-                    rc.interrupt()
-                    rc.close()
-                except Exception:
-                    pass
-            _READERS.clear()
-            _ALL_READERS.clear()
-            if _conn is not None:
-                try:
-                    if _conn.in_transaction:
-                        _conn.commit()
-                    _conn.close()
-                except Exception:
-                    pass
-                _conn = None
+            _stop_readers(_ALL_READERS)
             c.execute("PRAGMA busy_timeout=20000")
             tr = c.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
             c.execute("PRAGMA busy_timeout=200")
@@ -324,23 +352,7 @@ def checkpointer(every: int = 30):
                     # connection, then reset while the tracker's writes are held. (20 Nov: the log grew 70 MB a
                     # minute for hours because a reset never found a moment without old readers.)
                     with _lock:
-                        _RGEN[0] += 1
-                        for rc in list(_READERS):
-                            try:
-                                rc.interrupt()          # a query running now stops ...
-                                rc.close()              # ... and a cursor left half-read is finalized with it
-                            except Exception:
-                                pass
-                        _READERS.clear()
-                        global _conn
-                        if _conn is not None:             # the shared connection too: a cursor left half-read on it
-                            try:                          # (code reading through it outside the lock) pins the log
-                                if _conn.in_transaction:
-                                    _conn.commit()
-                                _conn.close()
-                            except Exception:
-                                pass
-                            _conn = None
+                        _stop_readers(_READERS)
                         c.execute("PRAGMA busy_timeout=15000")
                         tr = c.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
                         c.execute("PRAGMA busy_timeout=200")

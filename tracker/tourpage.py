@@ -52,7 +52,7 @@ table{table-layout:fixed;width:100%}td:not(.l):not(.hide),th:not(.l):not(.hide){
 </style></head><body>
 <div class="top"><div class="in"><a class="brand" href="__HOME__">__BRAND__</a><span class="beta">BETA</span>
 <span class="rg"><a href="/global/t/__SLUG__" class="__GON__">GLOBAL</a><a href="/india/t/__SLUG__" class="__ION__">INDIA</a></span>
-<span class="nav"><a href="__HOME__">DASHBOARD</a><a href="__RP__/s/esports">ESPORTS</a><a href="__RP__/rankings">RANKINGS</a><a href="__RP__/categories">CATEGORIES</a></span></div></div>
+<span class="nav"><a href="__HOME__">DASHBOARD</a><a href="__RP__/s/esports">ESPORTS</a><a href="/events__EVQ__">PAST EVENTS</a><a href="__RP__/rankings">RANKINGS</a><a href="__RP__/categories">CATEGORIES</a></span></div></div>
 <div class="wrap">
 <div class="crumb"><a href="__HOME__">__WHERECAP__</a> / <a href="__RP__/s/esports">ESPORTS</a> / TOURNAMENT</div>
 <div class="hd"><img id="art" alt="" hidden><div><h1 id="h1">__TITLE__</h1><p class="sub" id="sub"></p></div></div>
@@ -122,6 +122,6 @@ def build_html(name: str, region: str) -> str:
     return (PAGE.replace("__TITLE__", html.escape(name)).replace("__BRAND__", html.escape(eventpage.BRAND))
             .replace("__WHERE__", "in India" if region == "in" else "worldwide")
             .replace("__WHERECAP__", "INDIA" if region == "in" else "WORLDWIDE").replace("__HOME__", rp).replace("__RP__", rp)
-            .replace("__SLUG__", sl).replace("__GON__", "" if region == "in" else "on").replace("__ION__", "on" if region == "in" else "")
+            .replace("__EVQ__", "" if region == "in" else "?region=global").replace("__SLUG__", sl).replace("__GON__", "" if region == "in" else "on").replace("__ION__", "on" if region == "in" else "")
             .replace("__REGIONJ__", json.dumps(region)).replace("__RPJ__", json.dumps(rp)).replace("__SLUGJ__", json.dumps(sl))
             .replace("__DATA__", data).replace("__SK__", sharekit.TAG))
