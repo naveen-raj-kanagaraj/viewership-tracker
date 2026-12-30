@@ -26,6 +26,16 @@ with store._lock:
                   (d, SID, "BGMI", pk, 0, mins, pk * mins / 60 * .7))
     c.commit()
 
+class _R:                               # a channel with no Live tab: YouTube answers with the home page (uploads)
+    def __init__(self, whens):
+        self.text = "var ytInitialData = " + __import__("json").dumps({"c": [{"videoRenderer": {"videoId": f"v{i}", "title": {"runs": [{"text": "t"}]},
+            "publishedTimeText": {"simpleText": w}, "viewCountText": {"simpleText": "10 views"}, "lengthText": {"simpleText": "1:00"}}}
+            for i, w in enumerate(whens)]}) + ";</script>"
+    def raise_for_status(self): pass
+_get = yx.events._http.get
+yx.events._http.get = lambda *a, **k: _R(["3 days ago", "Streamed 2 days ago"])
+assert [x["id"] for x in yx._yt_past("UCx")] == ["v1"] and len(yx._yt_past("UCx", "videos")) == 2
+yx.events._http.get = _get
 yx._yt_past = lambda cid, tab="streams": [
     {"id": "vbent", "title": "BENTLEY CRATE OPENING", "ts": int(now - 540), "when": "Streamed 9 minutes ago", "views": 2400000, "secs": 25468, "url": ""},
     {"id": "v8m", "title": "8 MILLION SPECIAL", "ts": int(now - 14 * 86400), "when": "Streamed 2 weeks ago", "views": 4200000, "secs": 19870, "url": ""}]

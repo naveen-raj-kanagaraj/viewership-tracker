@@ -837,7 +837,9 @@ def _yt_past(cid: str, tab: str = "streams") -> list:
     m = re.search(r'var ytInitialData\s*=\s*(\{.+?\})\s*;\s*</script>', r.text, re.S)
     if not m:
         return []
-    return _parse_tab(json.loads(m.group(1)))
+    out = _parse_tab(json.loads(m.group(1)))
+    # a channel with no Live tab answers with its home page: uploads were listed as past streams (Triggered Insaan, 30 Dec)
+    return [x for x in out if (x["when"] or "").lower().startswith("streamed")] if tab == "streams" else out
 
 
 def _parse_tab(data) -> list:
