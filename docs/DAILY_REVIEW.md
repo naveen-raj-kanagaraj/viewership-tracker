@@ -78,7 +78,11 @@ the owner hasn't used the site from this network for a week: say so in the notif
 4. Edit `overrides.json`: add to `india` / `not_india` / `block` / `category`, set `reviewed[sid]` to today's
    date for every channel checked (also the ones that were fine), and a short reason in `notes[sid]`
    ("634 followers, peak 17,184: viewbots"). A broadcaster or event channel whose big audience is real but comes
-   from outside its subscribers (JioBLAST: 43K peak on 24K subs) goes in `real` instead: it skips the follower test. Keep sids lowercase for Kick / Twitch, exact for YouTube (`yt:UC...`).
+   from outside its subscribers (JioBLAST: 43K peak on 24K subs) goes in `real` instead: it skips the follower test.
+   Known streamers (owner, 31 Dec: "if streamers are previously in any week list and if they hit new peak you can just
+   add them"): a channel already reviewed as fine, or already in an earlier week's list, that now fails the follower
+   test only because of a new peak (no loop, restream or fake signs) goes straight into `real` with a note. Don't ask
+   the owner. New or unknown channels still get the full bot test. Keep sids lowercase for Kick / Twitch, exact for YouTube (`yt:UC...`).
 5. `python3 tests/test_overrides.py` must pass. Commit on a branch, open a PR, squash-merge (the session's
    attribution lines). No deploy is needed.
 6. Tell the owner in a few lines: how many channels checked, what was blocked / moved / re-categorised and why,
