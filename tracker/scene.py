@@ -5858,13 +5858,15 @@ def _search_build():
         from tracker import ranks
         t30 = time.time() - 30 * 86400
         R = ranks._R.get("rows") or {}
+        old = {r[0]: r for r in _SIDX.get("rows") or []}
         by = {}
         for sid, x in R.items():              # 1. the rankings: every channel that streamed to 10+ viewers
-            if x.get("name"):
+            if sid in old:                    # known already: step 2 brings it up to date
+                by[sid] = old[sid]
+            elif x.get("name"):
                 by[sid] = (sid, x["name"], x["name"].lower(), "", x.get("platform") or sid.split(":")[0], x.get("url"),
                            x.get("logo") or "", None, x.get("game") or "", "", 1 if x.get("country") in ("IN", "") else 0,
                            x.get("peak_all") or 0)
-        old = {r[0]: r for r in _SIDX.get("rows") or []}
         if by and not _SIDX.get("ts"):        # nothing built yet: publish this much straight away
             _publish(by, R)
         last, tries, done = 0, 0, True        # 2. every channel ever seen, in short reads
@@ -5893,8 +5895,10 @@ def _search_build():
                 if not r[2]:
                     continue
                 recent = (r[6] or 0) >= t30
-                by[r[1]] = (r[1], r[2], r[2].lower(), (r[8] or "").lower() if recent else "", r[3], r[4], r[5], r[6],
-                            r[7], r[8] if recent else "", r[9], (by.get(r[1]) or (0,) * 12)[11] or (R.get(r[1]) or {}).get("peak_all") or 0)
+                row = (r[1], r[2], r[2].lower(), (r[8] or "").lower() if recent else "", r[3], r[4], r[5], r[6],
+                       r[7], r[8] if recent else "", r[9], (R.get(r[1]) or {}).get("peak_all") or (by.get(r[1]) or (0,) * 12)[11] or 0)
+                was = old.get(r[1])           # unchanged (nearly all of them): the same object is kept. 31 Dec: 1.25
+                by[r[1]] = was if was == row else row   # million new rows every few minutes, all day, is what memory grew on
             last = chunk[-1][0]
         if not done:                          # keep what the last full build had for channels not read this time
             for sid, r in old.items():

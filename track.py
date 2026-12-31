@@ -150,6 +150,8 @@ def cmd_run(args) -> int:
         chat.start()                       # chat speed (Twitch IRC, Kick websocket) for Moments
         from tracker import ranks
         ranks.SEPARATE = True             # its own process: a full CPU core, not a slice of the tracker's
+        from tracker import vsearch
+        vsearch.SEPARATE = True           # the video index rebuild too: its memory goes back to the server when it ends
         ranks.start()                      # channel ranks (worldwide / country / category), every 30 min
 
     from tracker import autoupdate, backup

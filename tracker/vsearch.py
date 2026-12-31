@@ -12,7 +12,7 @@ Built in the background in short reads by rowid (like the channel index, scene._
   1. count: how many videos, and how many bytes they would take, in each tier;
   2. keep: every tier from the top while the total fits VIDX_MB (and the server keeps MEM_FLOOR MB free); if the
      database ever outgrows that, the smallest videos wait and /api/health "video_index" says from what score.
-Rebuilt every REBUILD seconds (views change). Every NEW_EVERY seconds the videos added since are read (all of them,
+Rebuilt once a day in a separate process (views change). Every NEW_EVERY seconds the videos added since are read (all of them,
 in reads of 5,000) into their tier, so a new video is searchable within ten minutes.
 Live streams that aren't in yt_videos yet come from the scan's live list (a channel with one stream: its title).
 """
@@ -28,7 +28,9 @@ VIDX_MB = int(os.getenv("VIDX_MB", "3500"))            # the index's memory at m
 MEM_FLOOR = int(os.getenv("VIDX_MEM_FLOOR", "3000"))   # MB the server keeps free; below it, no more videos are added
 CHUNK = 20000
 SEG = 50000
-REBUILD = 12 * 3600
+REBUILD = 20 * 3600
+QUIET = (17, 23)                                       # UTC hours a rebuild may start in: outside Indian tournament hours
+SEPARATE = False                                       # track.py: the rebuild runs in its own process (see build_separate)
 NEW_EVERY = 600
 NB = 100                                               # tiers: int(10 x log10(score + 1)), 0..99
 _ASTRAL = re.compile(r"[\U00010000-\U0010FFFF]")
@@ -123,7 +125,11 @@ def _save():
     import gzip, pickle
     try:
         with _LOCK:
-            snap = {"tiers": {t: list(v) for t, v in _V["tiers"].items()}, "n": _V["n"], "bytes": _V["bytes"], "ts": _V["ts"],
+            tiers = {t: list(v) for t, v in _V["tiers"].items()}
+            for t, items in _V["pend"].items():         # the newest videos too: maxrow says they are in the file
+                if items:
+                    tiers.setdefault(t, []).append(_segment(list(items)))
+            snap = {"tiers": tiers, "n": _V["n"], "bytes": _V["bytes"], "ts": _V["ts"],
                     "maxrow": _V["maxrow"], "total": _V["total"], "floor": _V["floor"], "stopped": _V["stopped"], "v": 2}
         tmp = _disk_path() + ".tmp"
         with gzip.open(tmp, "wb", compresslevel=1) as f:
@@ -155,6 +161,7 @@ def _load() -> bool:
             _V.update(tiers=snap["tiers"], pend={}, n=snap["n"], bytes=snap["bytes"], ts=snap["ts"], maxrow=snap["maxrow"],
                       total=snap["total"], floor=snap["floor"], stopped=snap["stopped"], added_new=0)
         _V["loaded_s"] = round(time.time() - t0, 1)
+        _V["saved"] = int(os.path.getmtime(p))
         print(f"Video index: {snap['n']:,} videos loaded from disk in {time.time() - t0:.0f}s")
         return True
     except Exception as e:
@@ -164,7 +171,67 @@ def _load() -> bool:
         _V["phase"] = ""
 
 
-def build():
+def _child():
+    """Entry point of the separate process: reads only, then the finished index goes to the file on disk."""
+    from tracker import scene, store
+    try:
+        os.nice(10)
+    except OSError:
+        pass
+    scene._SCHEMA_OK[store.DB_PATH] = True             # the tracker made the tables; the child never writes the database
+    build(wait_mem=6 * 3600)
+    if _V["failed"] or _V["stopped"] or not _V.get("saved"):
+        raise SystemExit(f"video index not built: {_V['stopped'] or _V.get('last_error') or 'not saved'}")
+
+
+def build_separate() -> bool:
+    """The rebuild in its own process (31 Dec: inside the tracker it held a second copy of the index and millions of
+    small objects for almost four hours, and most of that memory never went back to the server). The index in use keeps
+    answering and keeps taking new videos meanwhile; the finished file replaces it."""
+    import subprocess, sys, tempfile
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    t0 = time.time()
+    _V["phase"] = "building (separate process)"
+    try:
+        with tempfile.TemporaryFile("w+") as err:
+            p = subprocess.Popen([sys.executable, "-c", "from tracker import vsearch; vsearch._child()"], cwd=root,
+                                 stdout=subprocess.DEVNULL, stderr=err)
+            while True:
+                try:
+                    p.wait(timeout=NEW_EVERY)
+                    break
+                except subprocess.TimeoutExpired:
+                    if time.time() - t0 > 12 * 3600:
+                        p.kill()
+                    else:
+                        add_new()
+            if p.returncode != 0:
+                err.seek(0)
+                raise RuntimeError(((err.read() or "").strip().splitlines() or [f"exit {p.returncode}"])[-1])
+        if _mem_free() < _V["bytes"] / 1e6 + MEM_FLOOR:   # no room for two copies: the old one goes first
+            with _LOCK:
+                _V.update(tiers={}, pend={}, bytes=0)
+        if not _load():
+            raise RuntimeError("the new file could not be read")
+        _V["build_s"] = round(time.time() - t0)
+        add_new()
+        return True
+    except Exception as e:
+        _V["failed"] += 1
+        _V["last_error"] = str(e)[:200]
+        print(f"Video index build: {str(e)[:200]}", flush=True)
+        return False
+    finally:
+        _V["phase"] = ""
+
+
+def _due() -> bool:
+    if not _V["ts"]:
+        return True
+    return time.time() - _V["ts"] > REBUILD and QUIET[0] <= time.gmtime().tm_hour < QUIET[1]
+
+
+def build(wait_mem: int = 0):
     """One pass over yt_videos in rowid order, no joins (24 Dec: the old build joined every row to sc_vstreams and
     sc_channels, random reads on the VM's disk: ~5K rows a minute, days for 11M). Live peaks and Indian channels are
     read into memory first, each in its own short reads."""
@@ -212,6 +279,9 @@ def build():
             seen += len(rows)
             last = rows[-1][0]
             _V.update(read=sum(cnt), scanned=seen, rowid=last)
+            t1 = time.time()
+            while wait_mem and _mem_free() < MEM_FLOOR and time.time() - t1 < wait_mem:
+                time.sleep(30)                          # the rankings job is running: carry on when it is done
             if _mem_free() < MEM_FLOOR:
                 stop = f"stopped at {sum(cnt):,} videos: the server had less than {MEM_FLOOR} MB free"
                 break
@@ -227,6 +297,8 @@ def build():
                       floor=min_score, stopped=stop, build_s=round(time.time() - t0), added_new=0)
         print(f"Video index: {kept:,} of {total:,} videos ({seen:,} rows), {size / 1e6:.0f} MB, in {time.time() - t0:.0f}s"
               + (f", from score {min_score:,}" if min_score else "") + (f"; {stop}" if stop else ""))
+        if stop and wait_mem:                           # part of an index never replaces the whole one on disk
+            return
         _V["phase"] = "saving"
         _save()
     except Exception as e:
@@ -276,20 +348,17 @@ def loop():
     time.sleep(int(os.getenv("VIDX_DELAY", "240")))     # after the start's own work
     if _load():                                        # the last run's index: searchable within seconds of a restart
         add_new()
-        until = _V["ts"] + REBUILD
-        while time.time() < until:
-            time.sleep(NEW_EVERY)
-            add_new()
+    tried = 0
     while True:
-        build()
-        if not _V["ts"]:                    # it didn't finish: again in 10 minutes, not in 12 hours
-            time.sleep(NEW_EVERY)
-            continue
-        until = time.time() + REBUILD
-        while time.time() < until:
-            time.sleep(NEW_EVERY)
-            if add_new() and time.time() - (_V.get("saved") or 0) > 3 * 3600:
-                _save()                         # the new videos too, every few hours
+        if _due() and time.time() - tried > 3600:        # a build that failed is tried again an hour later
+            if SEPARATE:
+                build_separate()
+            else:
+                build()
+            tried = time.time()
+        time.sleep(NEW_EVERY)
+        if add_new() and time.time() - (_V.get("saved") or 0) > 3 * 3600:
+            _save()                                     # the new videos too, every few hours
 
 
 def _words(q: str) -> list:
