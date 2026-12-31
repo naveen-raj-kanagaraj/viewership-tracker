@@ -5999,6 +5999,7 @@ def mem_loop():
     scan saved for SCAN_ALERT_MIN minutes sends the owner a Telegram alert, at most once an hour."""
     time.sleep(60)
     boot, sent, trimmed = time.time(), 0, 0
+    metered = boot - 1200                     # the first one ten minutes after the start
     while True:
         try:
             mem_guard()
@@ -6007,6 +6008,17 @@ def mem_loop():
         if time.time() - trimmed > TRIM_SEC:
             trimmed = time.time()
             _trim()
+        if time.time() - metered > 1800:      # every half hour: what the memory is, for /api/health (31 Dec: the tracker
+            metered = time.time()             # grew ~10 MB a minute and nothing on the health page said where)
+            try:
+                from tracker import memdiag
+                t0 = time.time()
+                m = {**memdiag.meter(), "rss_mb": _rss_mb(), "up_min": round((time.time() - boot) / 60)}
+                MEM_STATUS["parts"] = memdiag.estimate()
+                m["took_s"] = round(time.time() - t0, 1)
+                MEM_STATUS["log"] = (MEM_STATUS.get("log") or [])[-23:] + [m]
+            except Exception as e:
+                print(f"Memory meter: {str(e)[:100]}", flush=True)
         try:
             age = time.time() - (_SCANMEM.get("saved") or boot)
             if age > SCAN_ALERT_MIN * 60 and time.time() - boot > 1800 and time.time() - sent > 3600:

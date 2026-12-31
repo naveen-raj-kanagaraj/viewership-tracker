@@ -1213,11 +1213,25 @@ def kick_info(slug: str) -> dict:
         r = events._http.get(f"https://kick.com/api/v2/channels/{slug}", timeout=10,
                              headers={"User-Agent": events._UA, "Accept": "application/json"})
         if r.status_code == 200:
-            j = r.json()
+            j = _kick_slim(r.json())
     except Exception:
         pass
-    _KINFO[slug] = (time.time(), j)
+    now = time.time()
+    if len(_KINFO) > 3000:
+        for s in [s for s, v in list(_KINFO.items()) if now - v[0] > 3600]:
+            _KINFO.pop(s, None)
+    _KINFO[slug] = (now, j)
     return j
+
+
+def _kick_slim(j: dict) -> dict:
+    """Only what the site reads. The full answer lists the channel's past streams, and every Kick channel ever asked
+    about was kept whole until the next restart (31 Dec: the tracker's memory grew ~10 MB a minute)."""
+    u = j.get("user") or {}
+    return {"followers_count": j.get("followers_count") or j.get("followersCount"),
+            "chatroom": {"id": (j.get("chatroom") or {}).get("id")},
+            "user": {k: u.get(k) for k in ("profile_pic", "bio", "instagram", "twitter", "youtube", "tiktok", "facebook",
+                                           "discord")} if u else {}}
 
 
 def lookup(q: str, wait: float = 6.0) -> dict:

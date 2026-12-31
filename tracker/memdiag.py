@@ -1,6 +1,7 @@
 """What holds the tracker's memory (owner-only /api/memdiag): the size of each big in-memory structure, and object
 counts by type. 9 Dec: after an OOM outage the tracker still grew ~100 MB a minute; this shows which part grows."""
 import gc
+import itertools
 import sys
 import time
 from collections import Counter
@@ -38,6 +39,83 @@ def sizes() -> dict:
                     except Exception:
                         pass
             out[f"{mod.__name__.split('.')[-1]}.{nm}"] = e
+    return out
+
+
+def _deep(x, budget: list, seen: set) -> int:
+    """Bytes held by x and what is in it (plain containers only), at most budget[0] objects."""
+    if budget[0] <= 0 or id(x) in seen:
+        return 0
+    seen.add(id(x))
+    budget[0] -= 1
+    n = sys.getsizeof(x, 0)
+    try:
+        if isinstance(x, dict):
+            for k, v in list(x.items()):
+                n += _deep(k, budget, seen) + _deep(v, budget, seen)
+        elif isinstance(x, (list, tuple, set, frozenset)) or type(x).__name__ == "deque":
+            for v in list(x):
+                n += _deep(v, budget, seen)
+    except Exception:
+        pass
+    return n
+
+
+def _est_mb(x, samples: int = 12) -> float:
+    """Rough MB of a container: a few items measured whole, times how many there are."""
+    n = _n(x) or 0
+    if not n:
+        return 0.0
+    try:
+        step = max(1, n // samples)
+        if isinstance(x, dict):
+            it = itertools.islice(x.items(), 0, None, step)
+        else:
+            it = itertools.islice(x, 0, None, step)
+        got = [_deep(v, [20000], set()) for v in itertools.islice(it, samples)]
+    except Exception:                          # changed while being read
+        return 0.0
+    return (sys.getsizeof(x, 0) + sum(got) / max(1, len(got)) * n) / 1e6
+
+
+def estimate(top: int = 20) -> list:
+    """[name, items, about MB] of the tracker's biggest module-level containers, and of what sits one level inside the
+    small ones ({"rows": ...}). Objects in two containers count twice; an item over 20,000 objects counts as less."""
+    out = []
+    for mn, m in list(sys.modules.items()):
+        if not mn.startswith("tracker."):
+            continue
+        for k, v in list(vars(m).items()):
+            if not (isinstance(v, (dict, list, set)) or type(v).__name__ == "deque") or k.startswith("__"):
+                continue
+            inner = list(v.items()) if isinstance(v, dict) and 0 < len(v) < 60 else None
+            if inner:
+                for kk, vv in inner:
+                    big_ = [vv] if not isinstance(vv, tuple) else list(vv)[:6]
+                    mb = sum(_est_mb(z) for z in big_ if isinstance(z, (dict, list, set, frozenset, tuple)))
+                    out.append((f"{mn[8:]}.{k}[{str(kk)[:30]}]", sum(_n(z) or 0 for z in big_ if not isinstance(z, str)), round(mb, 1)))
+            else:
+                out.append((f"{mn[8:]}.{k}", _n(v), round(_est_mb(v), 1)))
+    out.sort(key=lambda x: -x[2])
+    return out[:top]
+
+
+def meter() -> dict:
+    """Is it live objects or freed memory the process still holds? blocks = objects Python has now; malloc_used /
+    malloc_free = what the C library has given out / keeps for later."""
+    out = {"at": int(time.time()), "blocks_m": round(sys.getallocatedblocks() / 1e6, 1)}
+    try:
+        import ctypes
+
+        class MI(ctypes.Structure):
+            _fields_ = [(f, ctypes.c_size_t) for f in ("arena", "ordblks", "smblks", "hblks", "hblkhd", "usmblks", "fsmblks",
+                                                       "uordblks", "fordblks", "keepcost")]
+        fn = ctypes.CDLL("libc.so.6").mallinfo2
+        fn.restype = MI
+        i = fn()
+        out.update(malloc_used=i.uordblks // 10**6, malloc_free=i.fordblks // 10**6, mmapped=i.hblkhd // 10**6)
+    except Exception:
+        pass
     return out
 
 
