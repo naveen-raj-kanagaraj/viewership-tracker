@@ -52,3 +52,16 @@ vsearch._V["ts"] = 0; vsearch.time.gmtime = lambda *a: T(9)
 assert vsearch._due()
 vsearch.time.gmtime = g
 print("VIDEO INDEX IN ITS OWN PROCESS OK")
+
+# titles are UTF-8 bytes: one Hindi title does not double the other 50,000; a file saved the old way still loads
+its = [(100 - i, f"vid{i:08d}", t, 1) for i, t in enumerate(["bgmi finals day one", "बीजीएमआई फाइनल live", "gta v rp"])]
+g_ = vsearch._segment(list(its))
+assert isinstance(g_["text"], bytes)
+old = dict(g_, text="\n".join(x[2] for x in its) + "\n", starts=None)
+new = vsearch._to_bytes(old)
+assert new["text"] == g_["text"] and new["starts"] == g_["starts"]
+for q, want in (("फाइनल", ["vid00000001"]), ("live", ["vid00000001"]), ("finals bgmi", ["vid00000000"]), ("gta", ["vid00000002"])):
+    out = []
+    vsearch._seg_find(new, max(q.split(), key=len), q.split(), True, out, 5)
+    assert [v for _, v in out] == want, (q, out)
+print("VIDEO TITLES AS UTF-8 OK")
