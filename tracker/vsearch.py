@@ -5,7 +5,7 @@ based on number of views").
 An in-memory index of every video title in yt_videos (YouTube videos and live streams, Twitch / Kick VODs), in tiers
 by how watched it is (score = views + 20 x live peak; tier = a tenth of a power of ten), biggest tier first, so a
 search's first hits are the biggest videos. Each tier is a few segments of up to SEG rows: lower-case titles in one
-string (emoji dropped, so 1 to 2 bytes a character), ids in another, plus arrays of offsets and scores and a bytearray
+UTF-8 bytes object (emoji dropped), ids in another, plus arrays of offsets and scores and a bytearray
 of India flags: about 100 to 150 bytes a video.
 
 Built in the background in short reads by rowid (like the channel index, scene._search_build), twice:
@@ -53,8 +53,7 @@ def _tier(score: int) -> int:
 
 def _est(title: str, vid: str) -> int:
     """Bytes a video takes in the index (title 1 or 2 bytes a character, id, offsets, score, flag)."""
-    w = 2 if any(ord(ch) > 255 for ch in title) else 1
-    return (len(title) + 1) * w + len(vid) + 1 + 13
+    return len(title.encode("utf-8", "replace")) + 1 + len(vid) + 1 + 13
 
 
 def _mem_free() -> int:
@@ -104,14 +103,29 @@ def _segment(items: list) -> dict:
     items.sort(reverse=True)
     starts, vst, parts, ids, pos, vp = array.array("I"), array.array("I"), [], [], 0, 0
     for sc, vid, low, _ in items:
+        low = low.encode("utf-8", "replace")
         starts.append(pos)
         parts.append(low)
         pos += len(low) + 1
         vst.append(vp)
         ids.append(vid)
         vp += len(vid) + 1
-    return {"text": "\n".join(parts) + "\n", "starts": starts, "vids": "\n".join(ids) + "\n", "vst": vst,
+    return {"text": b"\n".join(parts) + b"\n", "starts": starts, "vids": "\n".join(ids) + "\n", "vst": vst,
             "score": array.array("I", (it[0] for it in items)), "india": bytearray(it[3] for it in items), "n": len(items)}
+
+
+def _to_bytes(s: dict) -> dict:
+    """A segment saved before 31 Dec: its titles as UTF-8 (one Hindi title made Python keep all 50,000 at 2 bytes a
+    letter: the index took 4 GB, not the 2 GB counted)."""
+    if isinstance(s["text"], bytes):
+        return s
+    parts, starts, pos = [t.encode("utf-8", "replace") for t in s["text"][:-1].split("\n")], array.array("I"), 0
+    for t in parts:
+        starts.append(pos)
+        pos += len(t) + 1
+    if len(starts) != s["n"]:
+        raise ValueError(f"segment has {len(starts)} titles for {s['n']} videos")
+    return {**s, "text": b"\n".join(parts) + b"\n", "starts": starts}
 
 
 def _disk_path() -> str:
@@ -157,8 +171,12 @@ def _load() -> bool:
             snap = pickle.load(f)
         if snap.get("v") != 2:
             return False
+        tiers = snap["tiers"]
+        for segs in tiers.values():
+            for i, s in enumerate(segs):
+                segs[i] = _to_bytes(s)
         with _LOCK:
-            _V.update(tiers=snap["tiers"], pend={}, n=snap["n"], bytes=snap["bytes"], ts=snap["ts"], maxrow=snap["maxrow"],
+            _V.update(tiers=tiers, pend={}, n=snap["n"], bytes=snap["bytes"], ts=snap["ts"], maxrow=snap["maxrow"],
                       total=snap["total"], floor=snap["floor"], stopped=snap["stopped"], added_new=0)
         _V["loaded_s"] = round(time.time() - t0, 1)
         _V["saved"] = int(os.path.getmtime(p))
@@ -367,6 +385,7 @@ def _words(q: str) -> list:
 
 def _seg_find(s: dict, key: str, ws: list, ind: bool, out: list, want: int):
     text, starts, n = s["text"], s["starts"], s["n"]
+    key, ws = key.encode("utf-8", "replace"), [w.encode("utf-8", "replace") for w in ws]
     pos, looked = 0, 0
     while len(out) < want and looked < 5000:
         i = text.find(key, pos)
