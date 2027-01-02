@@ -52,7 +52,7 @@ GH_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi
 PRIVATE = {"users", "api_keys", "api_use", "kv", "pw_players", "pw_picks", "pw_bmsd_picks", "pg_entries", "pg_refs", "pg_seen",
            "stat_req", "log", "usage", "spend", "eval", "eval_runs", "eval_sched", "picks", "sqlite_sequence"}
 APPEND = {"sc_samples", "ev_samples", "ev_fine", "ev_ticks", "ev_anomalies", "sc_cat", "sc_reg", "sc_intra",
-          "sc_refile_log", "moments"}          # insert-only, by rowid
+          "sc_refile_log", "moments", "live_curve"}          # insert-only, by rowid
 BYTS = {"yt_vhist"}                             # insert-only but WITHOUT ROWID: by ts
 STATE_DAY = {"chat_aud"}                        # has a day column but it is a last-seen mark: a list, not a day
 # table: (category folder, file name, big = gzipped). Tournament tables go one folder per tournament.
@@ -61,6 +61,7 @@ NAMES = {
     "sc_daily": ("channels", "daily-peaks", False),
     "sc_chstats": ("channels", "subscribers-and-views", False),
     "sc_intra": ("channels", "subscribers-and-views-through-the-day", True),
+    "live_curve": ("channels", "big-streams-every-10-seconds", True),
     "sc_india_title": ("channels", "india-stream-titles", False),
     "sc_titles": ("channels", "stream-titles", False),
     "sc_cat": ("games", "game-viewers", True),

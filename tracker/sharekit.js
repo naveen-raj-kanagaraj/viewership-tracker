@@ -171,7 +171,7 @@
     if (d.date) pill(x, px, y, String(d.date).toUpperCase(), {line: o.paper ? C.pLine : 'rgba(255,255,255,.22)', fg: o.paper ? C.pInk : C.ink});
     y += 40 + (L.sq ? 22 : 30);
     const maxW = W - 2 * M - (o.rightPad || 0);
-    const tl = titleLines(x, String(d.title || '').toUpperCase(), maxW, o.size || (L.sq ? 84 : 100), o.min || 52, o.lines || 2);
+    const tl = titleLines(x, String(d.title || '').toUpperCase(), maxW - (o.titlePad || 0), o.size || (L.sq ? 84 : 100), o.min || 52, o.lines || 2);
     tl.L.forEach((l, i) => T(x, l, M - 3, y + tl.s * .8 + i * tl.s * .9, F(700, tl.s), o.paper ? C.pInk : C.ink));
     y += tl.s * .8 + (tl.L.length - 1) * tl.s * .9;
     if (d.sub && !o.noSub) { const f = fit(x, d.sub, maxW, 500, 30, 22, false); y += 46; T(x, f.t, M, y, f.font, o.paper ? C.pMute : C.mute); }
@@ -470,16 +470,19 @@
     if (bk) cur.push(bk); if (cur.length) out.push(cur);
     return out;
   };
-  const spanOk = d => { const P = (d.series || []).filter(p => p[1] > 0); return P.length > 4 && P[P.length - 1][0] - P[0][0] >= 5400; };
+  const spanOk = d => { const P = (d.series || []).filter(p => p[1] > 0); return P.length > 4 && P[P.length - 1][0] - P[0][0] >= 1500; };   // 25 minutes: Scout's 51-minute stream had no viewer line (1 Jan)
   D.curve = {name: 'Viewer line', ok: d => spanOk(d) || (d.days || []).length > 2, async draw(x, L, d) {
     await bgDark(x, L, d);
-    const {M, W} = L; let y = header(x, L, d, {size: L.sq ? 76 : 88});
+    const {M, W} = L, av = d.avatar ? await SK.img(d.avatar) : null, ar = L.sq ? 58 : 66;
+    let y = header(x, L, d, {size: L.sq ? 76 : 88, rightPad: 0, lines: av ? 1 : 2, titlePad: av ? 2 * ar + 30 : 0});
+    if (av) face(x, av, W - M - ar, L.top + ar, ar, {c: C.lime, w: 4, gap: 5}, d.title);
     const hv = d.hero && d.hero.value; y += L.st ? 120 : L.sq ? 50 : 80;
     if (hv) { spaced(x, String(d.hero.label || 'PEAK VIEWERS').toUpperCase(), M, y, F(700, 24), C.lime, 4);
       const b = fit(x, val(hv, d.hero.f), W - 2 * M, 700, L.st ? 190 : L.sq ? 120 : 150, 80); T(x, b.t, M - 5, y + b.s * .9, b.font, C.ink); y += b.s * .9 + 20; }
     const P0 = spanOk(d) ? (d.series || []).filter(p => p[1] > 0) : [], days = d.days || [];
-    const bottom = L.st ? L.H - 330 : L.H - 120, daysH = days.length > 1 && P0.length ? (L.sq ? 0 : 190) : 0;
-    const X0 = M, X1 = W - M - 92, Y0 = y + 40, Y1 = bottom - daysH - 70;
+    const bottom = L.st ? L.H - 330 : L.H - 120, daysH = days.length > 1 && P0.length ? (L.sq ? 0 : 190) : 0,
+      st4 = !daysH && P0.length ? (d.stats || []).filter(z => z && z.value).slice(0, 4) : [], statH = st4.length > 1 ? (L.sq ? 130 : 170) : 0;
+    const X0 = M, X1 = W - M - 92, Y0 = y + 40, Y1 = bottom - daysH - statH - 70;
     if (P0.length && Y1 - Y0 > 160) {
       const t0 = P0[0][0], t1 = P0[P0.length - 1][0], mx = Math.max(...P0.map(p => p[1])) * 1.18;
       const X = t => X0 + (X1 - X0) * (t - t0) / ((t1 - t0) || 1), Y = v => Y1 - (Y1 - Y0) * v / mx;
@@ -503,8 +506,9 @@
       const ticks = []; for (let k = 0; k < 5; k++) { const t = t0 + (t1 - t0) * k / 4, s0 = multi ? fmtD(t) : fmtT(t); if (!ticks.some(z => z[1] === s0)) ticks.push([t, s0]); }
       ticks.forEach(([t, s0], k) => T(x, s0, X(t), Y1 + 36, F(600, 23), C.mute, k === 0 ? 'left' : t === t1 || k === ticks.length - 1 && X(t) > X1 - 60 ? 'right' : 'center'));
     }
+    if (statH) statRow(x, L, bottom - statH + 20, st4);      // one stream: its other numbers under the line
     const db = daysH ? bottom - daysH + 10 : P0.length ? 0 : Y0;
-    if (days.length > 1 && db) {     // peak by day, as bars
+    if (days.length > 1 && db && !statH) {     // peak by day, as bars
       const DY0 = db + 30, DY1 = bottom - 46, ds = days.slice(-(L.st ? 14 : 10)), mxd = Math.max(...ds.map(z => z.value || 0), 1), sw = (W - 2 * M) / ds.length;
       spaced(x, 'PEAK BY DAY', M, db, F(700, 22), C.mute, 3);
       ds.forEach((z, i) => { const h = Math.max(4, (DY1 - DY0 - 30) * (z.value || 0) / mxd), bx = M + sw * i + sw * .18, top = DY1 - h; const best = z.value === mxd;

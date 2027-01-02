@@ -336,13 +336,17 @@ async function dayCard(d,withLogo){const c=CDATA||{},W=1080,H=1350,cv=document.c
  T(`${ctm(P.length?P[P.length-1][0]:Date.now()/1000,{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:true}).replace(/\b(am|pm)\b/gi,m=>m.toLowerCase())} ${CZ.lb} // @letsgrowesports`,80,H-52,M(24),'#0a0a14');
  return new Promise(r=>{try{cv.toBlob(r,'image/png')}catch(e){r(null)}})}
 async function dayShare(day,btn){if(btn)btn.disabled=true;try{const d=await (await fetch(`/api/streamday?sid=${encodeURIComponent(SID)}&day=${day}`)).json();if(!d||!d.day)return;
- if(window.SK){const c=CDATA||{},S=d.streams||[],EV=d.event&&d.event.peak?d.event:null,P=(EV?EV.series:(d.series||[])).filter(p=>p[1]>0),avg=P.length?Math.round(P.reduce((a,p)=>a+p[1],0)/P.length):0;
+ if(window.SK){const c=CDATA||{},S=d.streams||[],EV=d.event&&d.event.peak?d.event:null,P=(EV?EV.series:(d.series||[])).filter(p=>p[1]>0).map(p=>p.slice()),avg=!EV&&d.avg||(P.length?Math.round(P.reduce((a,p)=>a+p[1],0)/P.length):0);
+  // the line reaches the peak itself: the scan's reading nearest to it is a little lower than the 2-second counter's
+  if(!EV&&P.length&&d.peak_at&&d.peak>Math.max(...P.map(p=>p[1]))){const n=P.reduce((a,p)=>Math.abs(p[0]-d.peak_at)<Math.abs(a[0]-d.peak_at)?p:a,P[0]);if(Math.abs(n[0]-d.peak_at)<900)n[1]=d.peak}
+  const hm_=t=>ctm(t,{hour:'numeric',minute:'2-digit'}),one=S.length===1&&S[0].ts&&S[0].secs?S[0]:null,
+   span=one?hm_(one.ts)+' to '+hm_(one.ts+one.secs):P.length>1?hm_(P[0][0])+' to '+hm_(P[P.length-1][0]):'';
   const ttl=cleanT((S[0]||{}).title)||c.name||'',WP=EV&&(EV.watch_parties||[]).length?EV.watch_parties:null;
-  const data={kicker:'Live day',date:sdl(d.day),title:EV?EV.name:ttl,sub:[c.name,NAMES[c.platform]].filter(Boolean).join(' · '),avatar:c.logo,loc:SKLOC,tz:CZ,path:location.pathname,
+  const data={kicker:EV?'Live day':'Live stream',date:sdl(d.day),title:EV?EV.name:c.name||ttl,sub:(EV?[c.name,NAMES[c.platform]]:[S.length>1?S.length+' streams':ttl!==c.name?ttl:'',NAMES[c.platform],span&&span+' '+CZ.lb]).filter(Boolean).join(' · '),avatar:c.logo,loc:SKLOC,tz:CZ,path:location.pathname,
    hero:{value:EV?EV.peak:d.peak,label:'Peak viewers',note:S.length>1?'all '+S.length+' streams at once':'watching at once',at:(EV?EV.peak_at:d.peak_at)?'at '+ctm(EV?EV.peak_at:d.peak_at,{hour:'numeric',minute:'2-digit'})+' '+CZ.lb:''},
-   stats:[{label:'Average viewers',value:avg,f:'short'},d.hw?{label:'Hours watched',value:d.hw,f:'short'}:null,d.views?{label:'Views',value:d.views,f:'short'}:null,d.live_mins?{label:'Minutes live',value:d.live_mins}:null].filter(Boolean),
+   stats:[{label:'Avg viewers',value:avg,f:'short'},d.hw?{label:'Hours watched',value:d.hw,f:'short'}:null,d.views?{label:'Views',value:d.views,f:'short'}:null,!EV&&d.likes?{label:'Likes',value:d.likes,f:'short'}:null,d.live_mins?{label:'Minutes live',value:d.live_mins}:null].filter(Boolean),
    series:P,items:WP?WP.map(w=>({name:w.channel,value:w.peak})):[],itemsTitle:'Watch party leaders',metric:'peak viewers'};
-  SK.open({data,designs:['peak','curve','tiles','board'],extra:[{id:'classic',name:'Classic',blob:async()=>await dayCard(d,true)||await dayCard(d,false)}],file:(ttl||'live-day')+'-'+d.day,title:ttl,
+  SK.open({data,designs:EV?['peak','curve','tiles','board']:['curve','peak','tiles','board'],extra:[{id:'classic',name:'Classic',blob:async()=>await dayCard(d,true)||await dayCard(d,false)}],file:(ttl||'live-day')+'-'+d.day,title:ttl,
    text:`${ttl}: peak ${full(data.hero.value)} watching live${S.length>1?' across '+S.length+' streams':''}. ${location.href} @letsgrowesports`});return}
  try{await document.fonts.ready}catch(e){}SBLOB=await dayCard(d,true)||await dayCard(d,false);if(!SBLOB)return;
  const ttl=cleanT(((d.streams||[])[0]||{}).title)||(CDATA&&CDATA.name)||'';window.SHNAME=(ttl||'live-day').replace(/\W+/g,'-').slice(0,60);

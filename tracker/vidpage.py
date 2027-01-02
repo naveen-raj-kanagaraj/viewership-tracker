@@ -112,6 +112,10 @@ def _curve_from_samples(sid: str, t0: int, t1: int, vid: str = "") -> list:
         with store.reading():
             S = scene._db().execute("SELECT ts, MAX(viewers) FROM sc_samples WHERE sid=? AND ts>=? AND ts<=? GROUP BY ts ORDER BY ts",
                                     (sid, t0 - 60, t1 + 60)).fetchall()
+    from tracker import livecurve
+    fine = livecurve.points(sid, t0 - 60, t1 + 60)
+    if len(fine) >= 10:                           # the 2-second counter's own line (from 2 Jan)
+        return livecurve.merged([list(r) for r in S], fine)
     out = {}
     for ts, v in S:
         b = int(ts // CURVE_STEP * CURVE_STEP)
@@ -184,6 +188,8 @@ def run():
 
 
 def start():
+    from tracker import livecurve
+    livecurve.start()
     threading.Thread(target=run, daemon=True).start()
 
 

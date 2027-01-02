@@ -978,11 +978,17 @@ def stream_day(sid: str, day: str) -> dict:
     for x in P:
         v = likes.get(x.get("id")) or {}
         streams.append({"vid": x.get("id"), "title": x["title"], "views": x.get("views") if x.get("views") is not None else v.get("views"),
-                        "likes": v.get("likes"), "secs": x.get("secs") or 0, "peak": x.get("peak"), "url": x.get("url")})
+                        "likes": v.get("likes"), "secs": x.get("secs") or 0, "peak": x.get("peak"), "url": x.get("url"), "ts": x.get("ts")})
+    from tracker import livecurve
+    S = livecurve.merged([list(r) for r in S], livecurve.points(sid, d0, d0 + 86400))
+    peak, pat = (D[0] or 0) if D else 0, pat[0] if pat else None
+    top = max(S, key=lambda p: p[1], default=None)
+    if top and peak and top[1] >= peak * .999:    # the detailed line has the peak itself: its real time, not the scan's
+        pat = top[0]
     streams.sort(key=lambda z: -(z["views"] or 0))
     lk = [z["likes"] for z in streams if z["likes"] is not None]
-    return {"sid": sid, "day": day, "peak": (D[0] or 0) if D else 0, "peak_at": pat[0] if pat else None,
-            "hw": round(D[1] or 0) if D else 0, "live_mins": round(D[2] or 0) if D else 0,
+    return {"sid": sid, "day": day, "peak": peak, "peak_at": pat,
+            "hw": round(D[1] or 0) if D else 0, "avg": round(D[1] / (D[2] / 60)) if D and D[1] and D[2] else None, "live_mins": round(D[2] or 0) if D else 0,
             "views": sum(z["views"] or 0 for z in streams), "likes": sum(lk) if lk else None,
             "secs": max((z["secs"] for z in streams), default=0), "streams": streams, "series": [[a, b] for a, b in S],
             "event": _safe_d(sid, day)}
