@@ -283,7 +283,9 @@ def guard():
                             _mark_bad(new)
                             _git("reset", "--hard", "-q", old)
                             _write(_PREV, "")
-                            _restart(f"rolled back {new[:7]}: {u} answered {code}")
+                            from tracker import web
+                            why = (web.PAGE_ERR.get(u.split("?")[0]) or [0, ""])[1]      # what failed, and where
+                            _restart(f"rolled back {new[:7]}: {u} answered {code}" + (f" ({why[:300]})" if why else ""))
                     except Exception as e:
                         print(f"Auto-update guard failed: {e}")
                     return
@@ -352,7 +354,7 @@ def _restart(why: str, more: str = ""):
     print(f"Restarting in place: {why}", flush=True)
     try:
         import json
-        _write(_WHYF, json.dumps({"why": why[:200], "at": int(time.time()), "up_min": round((time.time() - _BOOT) / 60),
+        _write(_WHYF, json.dumps({"why": why[:500], "at": int(time.time()), "up_min": round((time.time() - _BOOT) / 60),
                                   "load": [round(x, 1) for x in os.getloadavg()], **({"threads": more[:2500]} if more else {})}))
     except Exception as e:
         print(f"Restart reason not saved: {str(e)[:100]}", flush=True)
