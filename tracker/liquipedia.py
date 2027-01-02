@@ -334,10 +334,15 @@ def _merge_hand(allt: list) -> list:
         except (TypeError, ValueError):
             return False
     for h in hand:
+        if h.get("stages"):                     # one tournament from its first stage to its final: its stages on the
+            pre = h["name"].lower()              # automatic list ('BGIS 2027: The Grind') are not events of their own
+            allt = [t for t in allt if t.get("hand") or t.get("game") != h["game"] and t.get("wiki") != h.get("wiki")
+                    or not t["name"].lower().startswith(pre)]
         same = [t for t in allt if not t.get("hand") and (t["name"].lower() == h["name"].lower() or t.get("game") == h["game"] and
                 near(t.get("start"), h.get("start")) and (near(t.get("end"), h.get("end")) or not h.get("end")) and _words(t) & _words(h))]
         extra = {k: h[k] for k in ("alias", "youtube", "twitch", "queries", "gl", "games") if h.get(k)}
         if same:
+            same[0]["india_hand"] = h.get("india")
             for k, v in extra.items():
                 same[0].setdefault(k, v)
             if h.get("start") and same[0]["name"].lower() == h["name"].lower():
@@ -347,7 +352,7 @@ def _merge_hand(allt: list) -> list:
         if not end and h.get("start"):          # not announced: open_days after the start (the page shows the start only)
             extra["open_end"] = (datetime.fromisoformat(h["start"]) + timedelta(days=h.get("open_days") or 7)).date().isoformat()
         allt.append({"id": "hand/" + h["name"], "wiki": h.get("wiki") or "", "game": h["game"], "page": "", "name": h["name"],
-                     "full": h.get("full") or h["name"], "series": h.get("series") or h["name"], "status": "ongoing",
+                     "full": h.get("full") or h["name"], "series": h.get("series") or h["name"], "status": "ongoing", "india_hand": h.get("india"),
                      "start": h.get("start"), "end": end, "url": "", "hand": True, **extra})
     return allt
 
@@ -357,6 +362,8 @@ _IN_NAME = re.compile(r"\b(?:[Ii]ndian?|INDIAN?|BGMI|BGIS|BMPS|BMIC|BMSD|BMOC|Ba
 
 def is_india(t: dict) -> bool:
     """An Indian tournament: its page says India, it is BGMI, or its name says so."""
+    if t.get("india_hand"):
+        return True
     c = (t.get("country") or "").strip().lower()
     if c:
         return c in ("india", "in", "ind") or t.get("game") == "BGMI"
