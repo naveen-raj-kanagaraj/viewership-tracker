@@ -3723,6 +3723,9 @@ _VPEAK = {}          # YouTube video id -> highest 2-second reading since the la
 def _fast_seen(sid: str, v: int):
     if v and v > _FPEAK.get(sid, 0):
         _FPEAK[sid] = v
+    if v and v >= 500:
+        from tracker import livecurve
+        livecurve.add(sid, v, bool((_LIVE.get(sid) or {}).get("india")))
 
 
 YT_FAST_N = int(os.getenv("SCENE_YT_FAST_N", "40"))   # biggest YouTube channels re-counted every FAST_SEC

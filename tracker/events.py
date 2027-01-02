@@ -3089,7 +3089,10 @@ def stats(key: str, since: float = 0, until: float = None) -> dict:
                    "split": {k: t[k] for k in ("official", "watch", "community")}}
             sess.append(cur)
     if sess:
-        ls = dict(sess[-1])
+        k = len(sess) - 1                      # a few leftover streams after the show are not the last broadcast (2 Jan:
+        while k and sess[k]["start"] - sess[k - 1]["end"] < 6 * 3600 and sess[k]["peak"] < .05 * sess[k - 1]["peak"]:
+            k -= 1                             # PMGC's card said 8,142 for finals day, which peaked at 1.64M)
+        ls = dict(sess[k])
         per, sums = {}, {}
         for x in samples:
             if ls["start"] - 60 <= x["ts"] <= ls["end"] + 60 and x["viewers"] > 0:
