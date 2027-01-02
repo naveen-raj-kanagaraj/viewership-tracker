@@ -28,6 +28,10 @@ CASES = {
 }
 bad = [(t, scene.classify("", t), want) for t, want in CASES.items() if scene.classify("", t) != want]
 assert not bad, bad
+for t, want in (("Triplo-duplo do Jokic no jogo de ontem", "Other"), ("New multiplayer horror map with friends", "Other"),
+                ("NBA | IND vs DET AO VIVO", "Sports"), ("IND vs PAK live", "Cricket"), ("IPL 2027 auction live", "Cricket"), ("ipl2027 live", "Cricket"),
+                ("INDIA VS ENGLAND 3rd ODI", "Cricket"), ("T20 World Cup LIVE", "Cricket"), ("#ipl2027 #cricketlovers", "Cricket")):
+    assert scene.classify("", t) == want, (t, scene.classify("", t))
 assert scene.section_of("Sports") == "sports"
 for t, want in (("Celtics, Magic e mais jogos no CrunchTime | NBA AO VIVO COM IMAGENS", "Sports"), ("IND vs AUS T20 LIVE", "Cricket"),
                 ("Rangpur vs Dhaka | Bangladesh Premier League", "Cricket"), ("football and cricket talk", "Cricket")):
