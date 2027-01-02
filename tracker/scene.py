@@ -2036,6 +2036,10 @@ def _title_games(t: str) -> list:
             continue
         tt = re.sub(r"#\S+", " ", t) if g == "GTA 6" else t   # "#gta6" tags on a GTA V short are not GTA 6
         hits = [(tt.find(w), w) for w in words if w in tt]
+        if g == "Cricket":                  # whole words: 'ipl' is also in 'triplo-duplo' and 'multiplayer'
+            hits = [(m.start(), m.group(0)) for m in [_CRICKET.search(tt)] if m]
+            if hits and _OTHER_SPORT.search(tt) and not _CRICKET_SURE.search(tt):
+                hits = []                   # 'NBA | IND vs DET': Indiana
         if g == "GTA 6":
             m = _G6RX.search(tt)
             if m:
@@ -2091,8 +2095,8 @@ def classify(category: str, title: str) -> str:
         gc = next((g for g, words in GAMES if any(w in cat for w in words)), None)
         if gc in _hidden():
             return "Other"                  # GTA VI category before release: reaction streams
-        if gc == "Cricket" and _OTHER_SPORT.search(tn) and not any(w in tn for w in dict(GAMES)["Cricket"]):
-            return "Sports"                 # YouTube's own card said Cricket under 'NBA AO VIVO' (NBA Brasil, 2 Jan)
+        if gc == "Cricket" and _OTHER_SPORT.search(tn) and not _CRICKET_SURE.search(tn):
+            return "Sports"                 # a Cricket label under 'NBA AO VIVO' 
         fams = ({"GTA 6", "GTA V"}, {"BGMI", "PUBG Mobile", "PUBG: Battlegrounds"})
         named = [n for n in named if not (n[3].strip() in _BARE.get(n[2], ()) and any(  # '#pubgm' next to 'bgmi': one game
             m[2] != n[2] and m[3].strip() not in _BARE.get(m[2], ()) and any({m[2], n[2]} <= f for f in fams) for m in named))]
@@ -2132,6 +2136,8 @@ _SPORT_LEAGUE = re.compile(r"\b(ncaa[fbm]?|college (football|basketball)|nfl|nba
 # Another sport named outright (no 'premier league': cricket has those too).
 _OTHER_SPORT = re.compile(r"\b(ncaa[fbm]?|nfl|nba|nhl|mlb|wnba|football|soccer|futbol|f[uú]tbol|futebol|basketball|baseball|"
                           r"ice hockey|kabaddi|rugby)\b")
+_CRICKET = re.compile(r"\bipl(?![a-z])|\b(ind|india) vs\b|\b(w?t20\w*|odi)\b|\btest match|cricket|\bwcc ?3\b")
+_CRICKET_SURE = re.compile(r"\bipl(?![a-z])|\b(w?t20\w*|odi)\b|\btest match|cricket")
 # Sports video games played as games ('NBA 2K26 MyCareer | Lakers vs Celtics') stay games, unless the stream passes a
 # simulation off as the real match ('HIGHLIGHTS & GOALS | Bundesliga 2026 | eFootball PES 21').
 _SPORT_GAME = re.compile(r"\b(nba ?2k\d*|madden|mlb the show|nhl ?2\d|wwe ?2k\d*|fc ?2[4-9]|pes ?(20)?\d\d|efootball)\b")
