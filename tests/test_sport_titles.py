@@ -29,4 +29,7 @@ CASES = {
 bad = [(t, scene.classify("", t), want) for t, want in CASES.items() if scene.classify("", t) != want]
 assert not bad, bad
 assert scene.section_of("Sports") == "sports"
+for t, want in (("Celtics, Magic e mais jogos no CrunchTime | NBA AO VIVO COM IMAGENS", "Sports"), ("IND vs AUS T20 LIVE", "Cricket"),
+                ("Rangpur vs Dhaka | Bangladesh Premier League", "Cricket"), ("football and cricket talk", "Cricket")):
+    assert scene.classify("Cricket", t) == want, t      # YouTube's card is wrong under another sport's title
 print("SPORT TITLES OK")
