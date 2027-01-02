@@ -2091,6 +2091,8 @@ def classify(category: str, title: str) -> str:
         gc = next((g for g, words in GAMES if any(w in cat for w in words)), None)
         if gc in _hidden():
             return "Other"                  # GTA VI category before release: reaction streams
+        if gc == "Cricket" and _OTHER_SPORT.search(tn) and not any(w in tn for w in dict(GAMES)["Cricket"]):
+            return "Sports"                 # YouTube's own card said Cricket under 'NBA AO VIVO' (NBA Brasil, 2 Jan)
         fams = ({"GTA 6", "GTA V"}, {"BGMI", "PUBG Mobile", "PUBG: Battlegrounds"})
         named = [n for n in named if not (n[3].strip() in _BARE.get(n[2], ()) and any(  # '#pubgm' next to 'bgmi': one game
             m[2] != n[2] and m[3].strip() not in _BARE.get(m[2], ()) and any({m[2], n[2]} <= f for f in fams) for m in named))]
@@ -2127,6 +2129,9 @@ _SPORT_LEAGUE = re.compile(r"\b(ncaa[fbm]?|college (football|basketball)|nfl|nba
                            r"bundesliga|la ?liga|serie a|ligue 1|liga portugal|s[uü]per l[iı]g|champions league|"
                            r"europa league|conference league|uefa|mls|libertadores|brasileir[aã]o|eredivisie|"
                            r"football|soccer|futbol|f[uú]tbol|futebol|basketball|baseball|ice hockey|kabaddi|rugby)\b")
+# Another sport named outright (no 'premier league': cricket has those too).
+_OTHER_SPORT = re.compile(r"\b(ncaa[fbm]?|nfl|nba|nhl|mlb|wnba|football|soccer|futbol|f[uú]tbol|futebol|basketball|baseball|"
+                          r"ice hockey|kabaddi|rugby)\b")
 # Sports video games played as games ('NBA 2K26 MyCareer | Lakers vs Celtics') stay games, unless the stream passes a
 # simulation off as the real match ('HIGHLIGHTS & GOALS | Bundesliga 2026 | eFootball PES 21').
 _SPORT_GAME = re.compile(r"\b(nba ?2k\d*|madden|mlb the show|nhl ?2\d|wwe ?2k\d*|fc ?2[4-9]|pes ?(20)?\d\d|efootball)\b")
