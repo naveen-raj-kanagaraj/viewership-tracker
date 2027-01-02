@@ -41,6 +41,8 @@ ytextra.past_streams = lambda s: {"streams": [{"id": "v1", "title": "WE ARE BACK
 ytextra.channel_videos = lambda s, force=False: []
 d = ytextra.stream_day(S, day)
 assert d["peak"] == 531892 and d["peak_at"] == T + 1400 and len(d["series"]) > 300 and d["avg"] == round(380027 / (55 / 60)) and d["streams"][0]["ts"] == T, {k: d[k] for k in d if k != "series"}
+ytextra.channel_videos = lambda s, force=False: [{"vid": "v1", "views": 5, "likes": 1, "ts": T - 360, "approx": False}]
+assert ytextra.stream_day(S, day)["streams"][0]["ts"] == T - 360      # YouTube's own start, not our first reading
 # the video page's line too
 cv = vidpage._curve_from_samples(S, T, T + 3060, "v1")
 assert len(cv) > 300 and max(p[1] for p in cv) == 531892

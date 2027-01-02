@@ -978,7 +978,8 @@ def stream_day(sid: str, day: str) -> dict:
     for x in P:
         v = likes.get(x.get("id")) or {}
         streams.append({"vid": x.get("id"), "title": x["title"], "views": x.get("views") if x.get("views") is not None else v.get("views"),
-                        "likes": v.get("likes"), "secs": x.get("secs") or 0, "peak": x.get("peak"), "url": x.get("url"), "ts": x.get("ts")})
+                        "likes": v.get("likes"), "secs": x.get("secs") or 0, "peak": x.get("peak"), "url": x.get("url"),
+                        "ts": v["ts"] if v.get("ts") and not v.get("approx") else x.get("ts")})   # YouTube's own start time when known
     from tracker import livecurve
     S = livecurve.merged([list(r) for r in S], livecurve.points(sid, d0, d0 + 86400))
     peak, pat = (D[0] or 0) if D else 0, pat[0] if pat else None
