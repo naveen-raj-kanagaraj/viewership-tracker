@@ -3,7 +3,10 @@ wiki, read every 6 hours. Streams are matched to a tournament by its name in the
 channel broadcasting or co-streaming it, in any country or language, counts towards one combined number.
 
 Liquipedia content is CC-BY-SA 3.0; pages that use it link back to it. Their rules for automated reading: a
-descriptive User-Agent, gzip, and no more than one page every 2 seconds (we read one every 4)."""
+descriptive User-Agent, gzip, no fast reading. 2 Jan: a list every 6 s got the server blocked after the first few each
+time, so the later games were never read (BGIS 2027 was missing). Now one request every SPACING seconds at most: every
+game's list once a day, India's games twice, then the pages of the tournaments coming up (country, exact dates,
+official channels), up to BATCH of them in one request. Nobody has to add an Indian tournament by hand."""
 import os
 import json
 import re
@@ -14,8 +17,14 @@ from datetime import datetime, timedelta, timezone
 from tracker import events, store
 
 UA = "letsgrowesports-live/1.1 (https://live.letsgrowesports.com; mail2lge@gmail.com)"
-EVERY = 6 * 3600
-GAP = 6
+GAP = 60                # seconds between team-logo pages (tracker/pmgc.py)
+SPACING = int(os.getenv("LP_SPACING_SEC", "600"))    # at most one request this often, restarts included
+INDIA_WIKIS = ("pubgmobile", "freefire", "valorant", "pubg")      # read first, twice a day
+LIST_EVERY = 24 * 3600
+LIST_EVERY_IN = 12 * 3600
+BATCH = 20               # tournament pages asked for in one request
+AHEAD = 45               # days ahead a tournament's page is read (and India's are listed)
+INFO_EVERY = 3 * 86400   # a page is read again after this; the day before it starts, after a day
 
 
 class Busy(Exception):
@@ -39,12 +48,13 @@ def _refused(r):
     store.kv_set("lp_cool", {"until": time.time() + step, "step": step})
 
 
-def page(wiki: str, title: str) -> str:
-    """One page's wikitext, through the documented API. Raises Busy when resting or refused."""
+def pages(wiki: str, titles: list) -> dict:
+    """{title asked for: wikitext} in one request, through the documented API. Raises Busy when resting or refused."""
     if cool_left() > 0:
         raise Busy("resting")
-    r = events._http.get(f"https://liquipedia.net/{wiki}/api.php", timeout=20,
-                         params={"action": "query", "prop": "revisions", "rvprop": "content", "rvslots": "main", "titles": title,
+    store.kv_set("lp_asked", time.time())
+    r = events._http.get(f"https://liquipedia.net/{wiki}/api.php", timeout=30,
+                         params={"action": "query", "prop": "revisions", "rvprop": "content", "rvslots": "main", "titles": "|".join(titles),
                                  "redirects": 1, "format": "json", "formatversion": 2},
                          headers={"User-Agent": UA, "Accept-Encoding": "gzip"})
     if r.status_code == 429:
@@ -54,8 +64,22 @@ def page(wiki: str, title: str) -> str:
         raise RuntimeError(f"HTTP {r.status_code}")
     if store.kv_get("lp_cool"):
         store.kv_set("lp_cool", None)
-    pg = ((r.json().get("query") or {}).get("pages") or [{}])[0]
-    return ((((pg.get("revisions") or [{}])[0]).get("slots") or {}).get("main") or {}).get("content") or ""
+    q = r.json().get("query") or {}
+    moved = {x["from"]: x["to"] for k in ("normalized", "redirects") for x in q.get(k) or [] if x.get("from")}
+    got = {pg.get("title"): ((((pg.get("revisions") or [{}])[0]).get("slots") or {}).get("main") or {}).get("content") or ""
+           for pg in q.get("pages") or []}
+    out = {}
+    for t in titles:
+        k = t
+        for _ in range(3):                     # underscores to spaces, then a renamed page
+            k = moved.get(k, k)
+        out[t] = got.get(k) or got.get(t.replace("_", " ")) or (next(iter(got.values())) if len(titles) == len(got) == 1 else "")
+    return out
+
+
+def page(wiki: str, title: str) -> str:
+    """One page's wikitext."""
+    return pages(wiki, [title])[title]
 
 # Liquipedia wiki -> (game name used on this site, other names the platforms use for it)
 WIKIS = {
@@ -151,64 +175,140 @@ STATUS = {}      # each wiki's last read (health page): tournaments found, or wh
                  # Force read at all?)
 
 
-def fetch_once(only=None) -> int:
-    """Read every wiki's tournament list (one page every GAP seconds), or just the wikis in `only` (a game added to
-    WIKIS is read at the next start, not up to 6 hours later). Keeps the last good list of a wiki that fails."""
+def read_list(wiki: str) -> bool:
+    """Read one game's tournament list. A game whose read fails keeps its last good list."""
+    reads = store.kv_get("lp_reads") or {}
+    try:
+        text = page(wiki, "Liquipedia:Tournaments")
+        if "*" not in text:
+            raise RuntimeError("empty list")
+        new = parse(wiki, text)
+    except Busy as e:                      # refused: nobody else is asked until the rest is over, this one goes first then
+        STATUS[wiki] = {"ts": int(time.time()), "error": str(e)}
+        print(f"Tournament lists: {e}, next try in {cool_left() / 3600:.1f} h")
+        return False
+    except Exception as e:
+        print(f"Liquipedia {wiki}: {str(e)[:100]}")
+        STATUS[wiki] = {"ts": int(time.time()), "error": str(e)[:100]}
+        store.kv_set("lp_reads", {**reads, wiki: time.time()})     # its next turn comes with the next round
+        return False
     have = store.kv_get("lp_tours") or {}
-    by_wiki = {}
-    for t in have.get("tours", []):
-        by_wiki.setdefault(t["wiki"], []).append(t)
-    n = 0
-    for wiki in (only or WIKIS):
-        try:
-            text = page(wiki, "Liquipedia:Tournaments")
-            if "*" in text:
-                by_wiki[wiki] = parse(wiki, text)
-                n += 1
-                STATUS[wiki] = {"ts": int(time.time()), "tours": len(by_wiki[wiki])}
-            else:
-                STATUS[wiki] = {"ts": int(time.time()), "error": "empty list"}
-        except Busy as e:                      # refused: nobody else is asked until the rest is over
-            STATUS[wiki] = {"ts": int(time.time()), "error": str(e)}
-            print(f"Tournament lists: {e}, next try in {cool_left() / 3600:.1f} h")
-            break
-        except Exception as e:
-            print(f"Liquipedia {wiki}: {str(e)[:100]}")
-            STATUS[wiki] = {"ts": int(time.time()), "error": str(e)[:100]}
-        time.sleep(GAP)
-    tours = [t for w in by_wiki.values() for t in w]
-    if tours:
-        done = not only and n == len(WIKIS)    # a round cut short is not a round: the rest are read after the rest
-        store.kv_set("lp_tours", {"ts": time.time() if done or (not only and not cool_left()) else have.get("ts") or time.time(), "tours": tours})
-        _CACHE["ts"] = 0
-        try:
-            from tracker import autoev
-            autoev._LAST["ts"] = 0         # look for new tournaments to track on the next discovery poll
-        except Exception:
-            pass
-        try:
-            from tracker import scene
-            scene.merge_aliases()          # readings filed under a league name move onto the edition on now
-        except Exception as e:
-            print(f"Tournament merge: {str(e)[:120]}")
-    return n
+    store.kv_set("lp_tours", {"ts": time.time(), "tours": [t for t in have.get("tours") or [] if t["wiki"] != wiki] + new})
+    store.kv_set("lp_reads", {**reads, wiki: time.time()})
+    STATUS[wiki] = {"ts": int(time.time()), "tours": len(new)}
+    _changed()
+    try:
+        from tracker import scene
+        scene.merge_aliases()              # readings filed under a league name move onto the edition on now
+    except Exception as e:
+        print(f"Tournament merge: {str(e)[:120]}")
+    return True
+
+
+def _changed():
+    _CACHE["ts"] = 0
+    try:
+        from tracker import autoev
+        autoev._LAST["ts"] = 0             # look for new tournaments to track on the next discovery poll
+    except Exception:
+        pass
+
+
+_FIELD = re.compile(r"\|\s*((?:youtube|twitch|kick)\d*|country|type|sdate|edate|date|liquipediatier)\s*=\s*([^|\n]*)", re.I)
+
+
+def info_of(text: str) -> dict:
+    """What a tournament's page says in its box: country, online or not, exact dates, tier, official channels (kept as
+    the box's own lines, which autoev.links reads)."""
+    i = (text or "").lower().find("{{infobox league")
+    if i < 0:
+        return {}
+    box = text[i:]                       # the box ends at a line of its own: '}}'
+    m = re.search(r"^\}\}", box, re.M)
+    box = box[:m.start()] if m else box[:6000]
+    f = {}
+    for k, v in _FIELD.findall(re.sub(r"<!--.*?-->", "", box, flags=re.S)):
+        if v.strip(" }"):
+            f.setdefault(k.lower(), v.strip(" }"))
+    day = lambda v: v if re.fullmatch(r"20\d\d-\d\d-\d\d", v or "") else None
+    return {"country": f.get("country", ""), "type": f.get("type", "").lower(), "tier": f.get("liquipediatier", ""),
+            "start": day(f.get("sdate") or f.get("date")), "end": day(f.get("edate") or f.get("date")),
+            "text": "\n".join(f"|{k}={v}" for k, v in f.items() if re.match(r"youtube|twitch|kick|country", k))}
+
+
+def _info_due(wiki: str, now: float) -> list:
+    """Tournaments of a game whose page should be read: on now or starting within AHEAD days."""
+    info, today, out = store.kv_get("lp_info") or {}, _today(), []
+    for t in (store.kv_get("lp_tours") or {}).get("tours") or []:
+        if t["wiki"] != wiki or not t.get("start") or not t.get("page"):
+            continue
+        s, e = t["start"], t.get("end") or t["start"]
+        if s > (today + timedelta(days=AHEAD)).isoformat() or e < today.isoformat():
+            continue
+        near = s <= (today + timedelta(days=2)).isoformat()
+        age = now - ((info.get(t["id"]) or {}).get("ts") or 0)
+        if age > (86400 if near else INFO_EVERY):
+            out.append((not near, s, t))
+    return [t for _, _, t in sorted(out, key=lambda x: x[:2])]
+
+
+def read_info(wiki: str, due: list) -> int:
+    due = due[:BATCH]
+    try:
+        got = pages(wiki, [t["page"] for t in due])
+    except Exception as e:
+        print(f"Liquipedia pages {wiki}: {str(e)[:100]}")
+        if isinstance(e, Busy):
+            return 0
+        got = {}                               # broken, not refused: asked again in a day, not every ten minutes
+    info, now = store.kv_get("lp_info") or {}, int(time.time())
+    for t in due:
+        new = info_of(got.get(t["page"]) or "")
+        info[t["id"]] = {**(info.get(t["id"]) or {}), **new, "ts": now}
+    keep = {t["id"] for t in (store.kv_get("lp_tours") or {}).get("tours") or []}
+    store.kv_set("lp_info", {k: v for k, v in info.items() if k in keep})
+    _changed()
+    return len(got)
+
+
+def step(now: float = None) -> str:
+    """At most one request: the list most overdue (India's games first), else a batch of tournament pages."""
+    now = now or time.time()
+    if cool_left() > 0 or now - (store.kv_get("lp_asked") or 0) < SPACING:
+        return ""
+    reads = store.kv_get("lp_reads") or {}
+    for group, every in ((INDIA_WIKIS, LIST_EVERY_IN), ([w for w in WIKIS if w not in INDIA_WIKIS], LIST_EVERY)):
+        late = [w for w in group if now - (reads.get(w) or 0) > every]
+        if late:
+            w = min(late, key=lambda w: reads.get(w) or 0)
+            read_list(w)
+            return f"list {w}"
+        for w in group:
+            due = _info_due(w, now)
+            if due:
+                read_info(w, due)
+                return f"pages {w}"
+    return ""
 
 
 def loop():
     time.sleep(20)
-    tried = set()
     while True:
-        if cool_left() > 0:
-            time.sleep(600)
-            continue
-        have = store.kv_get("lp_tours") or {}
-        new = [w for w in WIKIS if w not in {t["wiki"] for t in have.get("tours") or []} and w not in tried]
-        if time.time() - (have.get("ts") or 0) > EVERY - 60:
-            fetch_once()
-        elif new and have.get("tours"):
-            tried.update(new)                 # once per start: a wiki that has no list stays quiet until the 6-hour read
-            fetch_once(only=new)
-        time.sleep(600)
+        try:
+            step()
+        except Exception as e:
+            print(f"Tournament lists: {str(e)[:120]}")
+        time.sleep(30)
+
+
+def health() -> dict:
+    """For the health page: how old each game's list is, and India's tournaments coming up."""
+    now, reads = time.time(), store.kv_get("lp_reads") or {}
+    return {"read_h_ago": {w: round((now - reads[w]) / 3600, 1) for w in WIKIS if reads.get(w)},
+            "never_read": [w for w in WIKIS if not reads.get(w)], "pages": len(store.kv_get("lp_info") or {}),
+            "errors": {w: v["error"] for w, v in STATUS.items() if v.get("error")},
+            "india_next": [[t["name"], t["game"], t["start"]] for t in sorted(
+                (t for t in tours() if t.get("india") and t.get("start") and t["status"] != "completed"), key=lambda t: t["start"])[:20]]}
 
 
 _CACHE = {"ts": 0, "all": [], "active": []}
@@ -252,6 +352,17 @@ def _merge_hand(allt: list) -> list:
     return allt
 
 
+_IN_NAME = re.compile(r"\b(?:[Ii]ndian?|INDIAN?|BGMI|BGIS|BMPS|BMIC|BMSD|BMOC|Battlin|(?i:skyesports|upthrust|jioblast|nodwin|krafton india))\b")
+
+
+def is_india(t: dict) -> bool:
+    """An Indian tournament: its page says India, it is BGMI, or its name says so."""
+    c = (t.get("country") or "").strip().lower()
+    if c:
+        return c in ("india", "in", "ind") or t.get("game") == "BGMI"
+    return t.get("game") == "BGMI" or bool(_IN_NAME.search(f"{t.get('name', '')} {t.get('full', '')}"))
+
+
 def _today():
     """Today in India (a function so tests can set the day)."""
     return datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
@@ -263,11 +374,18 @@ def tours() -> list:
         with _LOCK:
             have = store.kv_get("lp_tours") or {}
             allt = _merge_hand([dict(t) for t in have.get("tours") or []])
-            fix = _dates_by_hand()
+            fix, info = _dates_by_hand(), store.kv_get("lp_info") or {}
             for t in allt:                 # dates Liquipedia's list leaves out, given by hand (tracker/live/tour_dates.json)
                 if t.get("wiki") == "pubgmobile" and t.get("game") == "PUBG Mobile" and \
                         (_BGMI.search(t["name"]) or _BGMI.search(t.get("full") or "")):
                     t["game"] = "BGMI"         # read before a BGMI name was known (Battlin, 29 Nov)
+                f = info.get(t["id"]) or {}
+                t["country"], t["online"] = f.get("country") or "", f.get("type") == "online"
+                if f.get("start"):             # the page's own dates have the year; the list leaves it out
+                    t["start"], t["end"] = f["start"], f.get("end") or t.get("end") or f["start"]
+                if t.get("wiki") == "pubgmobile" and t["country"].strip().lower() in ("india", "in"):
+                    t["game"] = "BGMI"         # PUBG Mobile is banned in India
+                t["india"] = is_india(t)
                 d = fix.get(t["name"]) or fix.get(t.get("page", ""))
                 if d and not t.get("start"):
                     t["start"], t["end"] = d[0], (d[1] if len(d) > 1 else d[0])

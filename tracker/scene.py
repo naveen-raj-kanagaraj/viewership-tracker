@@ -4430,7 +4430,7 @@ def tour_show(name: str, region: str, game: str = None) -> bool:
         return False
     if region == "in":
         g = (trk or {}).get("game") or (lp or {}).get("game") or game or ""
-        return g in INDIA_GAMES
+        return g in INDIA_GAMES or bool((lp or {}).get("india") or (trk or {}).get("india"))    # an Indian event, any game
     return True
 
 
@@ -4456,7 +4456,7 @@ def _tracked_events(region: str) -> list:
                 out.append({"name": pr.get("name") or key.upper(), "game": pr.get("game") or "", "url": f"/e/{key}/",
                             "ended": bool(pr.get("ended")), "last_ts": nw[0] if nw else 0,
                             "hw_trk": (sm or {}).get("hours") or 0, "summary": sm,
-                            "key": key, "world": bool(pr.get("scene_world")),
+                            "key": key, "world": bool(pr.get("scene_world")), "india": bool(pr.get("india")),
                             "tracked": True, "viewers": nw[1] if live else 0, "live": live, "lp": bool(pr.get("lp")),
                             "tour": pr.get("tour") or pr.get("lp_name"), "start": pr.get("start"), "end": pr.get("end"),
                             "peak": pk[1] if pk else 0, "peak_at": pk[0] if pk else None, "art": tour_art(pr.get("game") or "")})
@@ -4464,7 +4464,7 @@ def _tracked_events(region: str) -> list:
             print(f"Tracked events: {str(e)[:100]}")
         _TRK.update(ts=time.time(), v=out)
     if region == "in":
-        return [e for e in _TRK["v"] if (e.get("game") or "") in INDIA_GAMES | {""}]
+        return [e for e in _TRK["v"] if (e.get("game") or "") in INDIA_GAMES | {""} or e.get("india")]
     return list(_TRK["v"])
 
 
@@ -4706,6 +4706,7 @@ def tours_overview(region: str = "global") -> dict:
     tags = {tour_tag(e["name"]) for e in trk if not e.get("lp")}   # a hand-made tracker covers its edition's name too
     other, upcoming = [], []
     soon = (datetime.now(events.REPORT_TZ).date() + timedelta(days=14)).isoformat()
+    far = (datetime.now(events.REPORT_TZ).date() + timedelta(days=liquipedia.AHEAD)).isoformat()     # India's: further ahead
     act = {t["id"] for t in liquipedia.active()}
     for t in liquipedia.tours():
         if t["name"] in have or tour_tag(t["name"]) in tags or not tour_show(t["name"], region, t["game"]):
@@ -4714,7 +4715,7 @@ def tours_overview(region: str = "global") -> dict:
                "end": t["end"]}
         if t["id"] in act and t["status"] == "ongoing" and not (t.get("end") and t["end"] < today):
             other.append(row)
-        elif t["status"] == "upcoming" and t.get("start") and today < t["start"] <= soon:
+        elif t["status"] == "upcoming" and t.get("start") and today < t["start"] <= (far if t.get("india") else soon):
             upcoming.append(row)
         have.add(t["name"])
     upcoming.sort(key=lambda x: x["start"])
@@ -6408,7 +6409,8 @@ def search_tours(q: str, region: str = "global", limit: int = 6) -> list:
     hit = lambda n: q in n.lower() or q == tour_tag(n) or q.replace(" ", "") in n.lower().replace(" ", "")
     for key, pr in list(events.PRESETS.items()):
         nm = pr.get("name") or key.upper()
-        if pr.get("ended") or not (hit(nm) or q == key) or (region == "in" and (pr.get("game") or "") not in INDIA_GAMES | {""}):
+        if pr.get("ended") or not (hit(nm) or q == key) or (
+                region == "in" and not pr.get("india") and (pr.get("game") or "") not in INDIA_GAMES | {""}):
             continue
         g = pr.get("game") or ""
         out.append({"name": nm, "game": g, "art": tour_art(g), "url": f"/e/{key}/", "status": "tracked", "start": pr.get("start"),
