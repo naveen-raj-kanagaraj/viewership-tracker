@@ -12,14 +12,16 @@ import hmac
 import json
 import logging
 import os
+import sqlite3
 import sys
 import threading
 import time
+import traceback
 import queue
 import re
 from urllib.parse import quote, urlparse
 
-from flask import Flask, Response, redirect, request
+from flask import Flask, Response, got_request_exception, redirect, request
 
 from tracker import eventpage, predict, predictpage, store, visitors
 
@@ -469,6 +471,26 @@ def _swr_drop(prefix: str):
         _SWR.pop(k, None)
 
 
+PAGE_ERR = {}          # path -> [when, what failed and where]: the last error 500 of each page (health page, update guard)
+
+
+def _note_error(sender, exception=None, **_):
+    """2 Jan: an update was rolled back for '/api/scene/live answered 500' and nothing said what had failed."""
+    try:
+        fr = [f for f in traceback.extract_tb(exception.__traceback__) if "/tracker/" in f.filename][-3:]
+        at = " < ".join(f"{os.path.basename(f.filename)}:{f.lineno} {f.name}" for f in reversed(fr))
+        msg = f"{type(exception).__name__}: {re.sub(r'https?://[^ ]+', 'url', str(exception))[:160]} at {at}"
+        if len(PAGE_ERR) > 200:
+            PAGE_ERR.clear()
+        PAGE_ERR[request.path[:100]] = [int(time.time()), msg]
+        print(f"Page error {request.path[:80]}: {msg}", flush=True)
+    except Exception:
+        pass
+
+
+got_request_exception.connect(_note_error, app)
+
+
 def _memo(key, ttl, build, mimetype):
     """Stale-while-revalidate: a fresh copy is served as is; an expired one is served immediately while one
     background thread rebuilds it, so nobody waits on a slow build except the very first visitor."""
@@ -502,7 +524,12 @@ def _memo(key, ttl, build, mimetype):
         with lock:
             hit = _MEMO.get(key)
             if not (hit and time.time() - hit[0] < ttl):
-                hit = _memo_build(key, build)
+                try:
+                    hit = _memo_build(key, build)
+                except sqlite3.OperationalError as e:      # a read the checkpointer stopped, or a busy database: once more
+                    print(f"Page build {key[:60]}: {str(e)[:80]}, trying once more")
+                    time.sleep(0.5)
+                    hit = _memo_build(key, build)
     _, body, gz = hit
     if gz is not None and "gzip" in request.headers.get("Accept-Encoding", ""):
         r = Response(gz, mimetype=mimetype)
@@ -1033,6 +1060,7 @@ def _health() -> dict:
         "live_counter": (lambda e: {**e.FASTLOOP, "beat": round(now - e.FASTLOOP["beat"], 1) if e.FASTLOOP["beat"] else None,
                                     "at": fast_at})(__import__("tracker.events", fromlist=["x"])),   # beat: seconds since
         "busy_threads": busy[:40],
+        "page_errors": dict(sorted(list(PAGE_ERR.items()), key=lambda kv: -kv[1][0])[:10]),
         "recent": [f"{time.strftime('%H:%M:%S', time.gmtime(t))}Z {s}" for t, s in list(sys.stdout.lines)[-40:]]
                   if isinstance(sys.stdout, _Tee) else [],
     }
