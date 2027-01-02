@@ -2,9 +2,10 @@
 
 Every 6 hours (right after the Liquipedia tournament lists are read) the ongoing and upcoming tournaments are
 looked at. The ones that matter here get their own tracker at /e/<key>/, the same as a hand-made one (PMGC, CEGC):
-  - games played in India (BGMI, PUBG Mobile, Free Fire, PUBG), starting within 2 days or on now, or
+  - every Indian tournament, in any game (its page says India, or its name does), starting within 2 days or on now,
+  - the world's in games played in India (BGMI, PUBG Mobile, Free Fire, PUBG), or
   - any other tournament Indian channels watched (5,000+ viewers at once in India in the last 3 days).
-At most AUTO_MAX run at once (the biggest first), so the site's own scans never slow down.
+At most AUTO_IN_MAX Indian and AUTO_MAX other ones run at once, so the site's own scans never slow down.
 
 Each tracker then follows the events.poll loop: off air it only checks the official channels (from the
 tournament's Liquipedia page: its YouTube, Twitch and Kick links); once one goes live it searches YouTube, Kick
@@ -24,6 +25,7 @@ from datetime import date, timedelta
 from tracker import events, store
 
 AUTO_MAX = int(os.getenv("AUTO_EVENTS_MAX", "4"))
+AUTO_IN_MAX = int(os.getenv("AUTO_EVENTS_IN_MAX", "12"))     # Indian events have their own places
 AUTO_ON = os.getenv("AUTO_EVENTS", "1") == "1"
 IN_PEAK = int(os.getenv("AUTO_EVENTS_IN_PEAK", "5000"))
 GAMES = {"BGMI", "PUBG Mobile", "Free Fire", "PUBG: Battlegrounds"}
@@ -118,16 +120,13 @@ def links(text: str) -> dict:
 
 
 def _page(t: dict) -> str:
-    from tracker import liquipedia
-    if t.get("hand") or not t.get("page"):
-        return ""
-    try:
-        text = liquipedia.page(t["wiki"], t["page"])
-        time.sleep(liquipedia.GAP)
-        return text
-    except Exception as e:
-        print(f"Liquipedia page {t['id']}: {str(e)[:100]}")
-        return ""
+    """The lines of the tournament's page a tracker needs (country, official channels), already read by
+    liquipedia.read_info. Never a request of its own."""
+    return ((store.kv_get("lp_info") or {}).get(t["id"]) or {}).get("text") or ""
+
+
+def _known(t: dict) -> bool:
+    return bool(t.get("hand") or t["id"] in (store.kv_get("lp_info") or {}))
 
 
 def build(t: dict, page: str) -> dict:
@@ -159,6 +158,7 @@ def build(t: dict, page: str) -> dict:
         "all_watch": has_off,                   # with an official broadcast every other stream is a co-stream
         "need_official": has_off,               # without one: on air whenever streams of it are live
         "match": [name.lower()], "queries": list(dict.fromkeys(q))[:6],
+        "india": bool(t.get("india")) or game == "BGMI", "src": page or "",
         "ended": False, "v": 3,                 # no links out: everything stays on the site (owner)
     }
 
@@ -179,7 +179,8 @@ def _india_peaks() -> dict:
 FOREIGN_RX = re.compile(r"\b(PK|PAK|Pakistan|NP|Nepal|BD|Bangladesh|SL|Sri ?Lanka|ID|Indonesia|MY|Malaysia|SG|VN|Vietnam|TH|"
                         r"Thailand|PH|Philippines|KR|Korea|JP|Japan|CN|China|TW|Taiwan|MN|Mongolia|BR|Brazil|Brasil|LATAM|"
                         r"LAFF|NA|SA|EU|EMEA|MENA|ME|Arab|TR|Turkey|T[uü]rkiye|CIS|RU|Russia|KZ|UZ|Uzbekistan|IQ|Iraq|EG|Egypt)\b", re.I)
-INDIA_RX = re.compile(r"\b(India|Indian|IN|BGMI|BGIS|BMPS|BMIC|BMSD|Skyesports|Upthrust|Jio|Krafton India)\b", re.I)
+REGIONS = {"world", "international", "global", "asia", "south asia", "asia-pacific", "apac", "europe", "americas"}   # not one country
+INDIA_RX = re.compile(r"\b(India|Indian|BGMI|BGIS|BMPS|BMIC|BMSD|Skyesports|Upthrust|Jio|Krafton India)\b", re.I)
 
 
 def candidates(tours: list, today: date, peaks: dict) -> list:
@@ -199,11 +200,12 @@ def candidates(tours: list, today: date, peaks: dict) -> list:
         if not s or s > today + timedelta(days=2) or (e and e < today):
             continue
         pk = peaks.get(t["name"], 0)
-        if (t["game"] not in GAMES or t.get("hand")) and pk < IN_PEAK:   # added by hand: listed anyway, a tracker if India watches
-            continue
         nm = f"{t.get('name', '')} {t.get('full', '')}"
-        india = t["game"] == "BGMI" or bool(INDIA_RX.search(nm))
-        if not india and FOREIGN_RX.search(nm) and pk < IN_PEAK:
+        india = bool(t.get("india")) or t["game"] == "BGMI" or not t.get("country") and bool(INDIA_RX.search(nm))
+        if not india and (t["game"] not in GAMES or t.get("hand")) and pk < IN_PEAK:   # added by hand: listed anyway, a tracker if India watches
+            continue
+        foreign = FOREIGN_RX.search(nm) or t.get("online") and t.get("country") and t["country"].strip().lower() not in REGIONS
+        if not india and foreign and pk < IN_PEAK:
             continue                          # another country's league nobody in India watched
         if scene.tour_tag(t["name"]) in taken:
             continue                          # a hand-made tracker already follows it
@@ -236,28 +238,32 @@ def sync(force: bool = False) -> dict:
     pk_in = _india_peaks()
     for k, p in auto.items():                 # another country's league holding a slot (PMCB PK, 1 Dec): stopped
         nm = p.get("name") or ""
-        if not p.get("ended") and FOREIGN_RX.search(nm) and not INDIA_RX.search(nm) and p.get("game") != "BGMI" \
+        if not p.get("ended") and not p.get("india") and FOREIGN_RX.search(nm) and not INDIA_RX.search(nm) and p.get("game") != "BGMI" \
                 and pk_in.get(nm, 0) < IN_PEAK:
             p["ended"] = True
             changed = True
             done.append(nm)
     running = [k for k, p in auto.items() if not p.get("ended")]
     lp = {t["id"]: t for t in liquipedia.tours()}
-    for k in running:                         # made by an older build (v3, 28 Nov: official by name, world queries)
-        p = auto[k]
-        if p.get("v") != 3 and p.get("lp") in lp:
-            auto[k] = {**build(lp[p["lp"]], _page(lp[p["lp"]])), "start": p.get("start"), "end": p.get("end")}
+    for k in running:                         # made by an older build, or its page now names other channels (a tracker
+        p = auto[k]                           # is often made before the organiser's channel is on the page)
+        t = lp.get(p.get("lp"))
+        if t and (p.get("v") != 3 or _page(t) and _page(t) != p.get("src", "")):
+            auto[k] = {**build(t, _page(t)), "start": t.get("start") or p.get("start"), "end": t.get("end") or p.get("end")}
             changed = True
+    room = {True: AUTO_IN_MAX, False: AUTO_MAX}
+    for k in running:
+        room[bool(auto[k].get("india"))] -= 1
     for t in candidates(liquipedia.tours(), today, pk_in):
-        if len(running) >= AUTO_MAX:
-            break
         k = key_of(t)
-        if k in auto:
-            if not auto[k].get("ended") and k not in running:
-                running.append(k)
+        india = bool(t.get("india")) or t["game"] == "BGMI"
+        if k in auto or any(not p.get("ended") and p["name"].lower() == t["name"].lower() for p in auto.values()):
+            continue                          # the same event, first kept by hand and then found on the list
+        if room[india] <= 0 or not _known(t) and t["status"] == "upcoming":   # its page is read before it starts
             continue
         auto[k] = build(t, _page(t))
         running.append(k)
+        room[india] -= 1
         made.append(t["name"])
         changed = True
     if changed:

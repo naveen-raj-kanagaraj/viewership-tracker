@@ -1048,8 +1048,7 @@ def _health() -> dict:
         "lifetime_videos": __import__("tracker.deep", fromlist=["x"]).LIFE,
         "platform_probe": store.kv_get("plat_probe"),
         "tiktok": __import__("tracker.tiktok", fromlist=["x"]).status(),
-        "liquipedia": {w: v for w, v in __import__("tracker.liquipedia", fromlist=["x"]).STATUS.items()
-                       if w in ("crossfire", "deltaforce") or v.get("error")},
+        "liquipedia": __import__("tracker.liquipedia", fromlist=["x"]).health(),
         "tour_lists_rest_h": round(__import__("tracker.liquipedia", fromlist=["x"]).cool_left() / 3600, 1),
         "tour_search": __import__("tracker.scene", fromlist=["x"])._TOURQ["stats"],     # channels found per tournament
         "tour_fix": store.kv_get("scene_fix_tours_28nov_c") or store.kv_get("scene_fix_tours_err"),   # one-time tournament clean-up   # channels whose every past video is in   # the last weekly / monthly data zip: size, parts, result   # the last daily CSV to the owner's Telegram bot: file and result
