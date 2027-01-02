@@ -103,4 +103,13 @@ liquipedia._CACHE["ts"] = 0
 assert "BGIS 2027: The Grind" in {t["name"] for t in liquipedia.tours()}
 h = liquipedia.health()
 assert not h["never_read"] and h["india_next"][0][0] in up, h
+# kept by hand from first stage to final: the stage on the automatic list is not a second event
+import json
+liquipedia.HAND_FILE = os.environ["TRACKER_DB"] + ".json"
+json.dump({"tours": [{"name": "BGIS 2027", "game": "BGMI", "wiki": "pubgmobile", "start": "2027-01-25", "end": "2027-04-04", "stages": True},
+                     {"name": "Pune Cup", "game": "Clash Royale", "wiki": "clashroyale", "start": "2027-01-25", "end": "2027-01-26", "india": True}]},
+          open(liquipedia.HAND_FILE, "w"))
+liquipedia._CACHE["ts"] = 0
+n = {t["name"]: t for t in liquipedia.tours()}
+assert "BGIS 2027: The Grind" not in n and n["BGIS 2027"]["india"] and n["Pune Cup"]["india"] and "Summer Show 2027" in n
 print("LP DAILY OK")
